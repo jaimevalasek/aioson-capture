@@ -1,0 +1,141 @@
+/*
+ * Visualizador de capturas do histórico. Fica sobre a tela de gravações para que
+ * avançar e retroceder não custe uma ida e volta ao editor.
+ */
+
+.history-viewer {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  inset: 0;
+  padding: var(--space-6);
+}
+
+.history-viewer__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 7, 8, 0.82);
+  border: 0;
+}
+
+.history-viewer__panel {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  width: min(1180px, 100%);
+  height: min(860px, 100%);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.history-viewer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.history-viewer__header h2 {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  font: 600 var(--text-md) / 1.3 inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-viewer__stage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 0;
+  padding: var(--space-3);
+  background: var(--color-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.history-viewer__stage[data-busy="true"] {
+  cursor: progress;
+}
+
+.history-viewer__image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.history-viewer__state {
+  color: var(--color-muted);
+  font: 500 var(--text-sm) / 1.4 inherit;
+  text-align: center;
+}
+
+.viewer-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 72px;
+  color: var(--color-ink);
+  font: 400 26px / 1 inherit;
+  background: var(--color-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+.viewer-step:hover:not(:disabled) {
+  background: var(--color-surface);
+  border-color: var(--border-strong);
+}
+
+.viewer-step:disabled {
+  color: var(--color-faint);
+  cursor: default;
+  opacity: 0.45;
+}
+
+.viewer-step:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.history-viewer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.history-viewer__footer code {
+  overflow: hidden;
+  color: var(--color-muted);
+  font: 400 var(--text-xs) / 1.4 var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (width <= 720px) {
+  .history-viewer {
+    padding: var(--space-2);
+  }
+
+  .viewer-step {
+    width: 32px;
+    height: 56px;
+  }
+
+  .history-viewer__footer code {
+    display: none;
+  }
+}

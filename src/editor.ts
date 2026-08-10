@@ -1,12 +1,14 @@
 import type { CaptureAsset, HotkeySettings } from "./models";
 import type { NativeBridge } from "./native-bridge";
-import { NativeBridgeError } from "./native-bridge";
+import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
+import { appChromeMarkup, wireAppChrome } from "./chrome";
 
 export interface CaptureEditorOptions {
   listenForCaptureEvents?: boolean;
   onReviewRequested?: () => void;
   onHistoryRequested?: () => void;
   onStorageRequested?: () => void;
+  onAccountRequested?: () => void;
   openHotkeysOnMount?: boolean;
 }
 
@@ -23,12 +25,109 @@ export interface NormalizedBox extends NormalizedPoint {
   height: number;
 }
 
+export interface TextStyle {
+  color: string;
+  /** `null` desenha o texto direto sobre a captura, sem tarja atrás. */
+  background: string | null;
+  /** Multiplicador sobre o tamanho base, que já acompanha a resolução da captura. */
+  scale: number;
+}
+
 export type Annotation =
   | { kind: "redact"; box: NormalizedBox }
   | { kind: "rectangle"; box: NormalizedBox }
   | { kind: "arrow"; start: NormalizedPoint; end: NormalizedPoint }
-  | { kind: "text"; at: NormalizedPoint; value: string }
+  | { kind: "text"; at: NormalizedPoint; value: string; style: TextStyle }
   | { kind: "marker"; at: NormalizedPoint; number: number };
+
+export type TextAnnotation = Extract<Annotation, { kind: "text" }>;
+
+export const TEXT_COLORS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "#ffffff", label: "Branco" },
+  { value: "#ff655f", label: "Vermelho" },
+  { value: "#a6ef70", label: "Verde" },
+  { value: "#e7b95c", label: "Âmbar" },
+  { value: "#050708", label: "Preto" },
+];
+
+export const TEXT_BACKGROUNDS: ReadonlyArray<{ value: string | null; label: string }> = [
+  { value: "rgba(5, 7, 8, 0.88)", label: "Escuro" },
+  { value: "rgba(255, 255, 255, 0.92)", label: "Claro" },
+  { value: null, label: "Sem fundo" },
+];
+
+export const DEFAULT_TEXT_STYLE: TextStyle = {
+  color: "#ffffff",
+  background: "rgba(5, 7, 8, 0.88)",
+  scale: 1,
+};
+
+export const MIN_TEXT_SCALE = 0.5;
+export const MAX_TEXT_SCALE = 4;
+export const TEXT_SCALE_STEP = 0.25;
+
+export function clampTextScale(scale: number): number {
+  if (!Number.isFinite(scale)) return DEFAULT_TEXT_STYLE.scale;
+  const stepped = Math.round(scale / TEXT_SCALE_STEP) * TEXT_SCALE_STEP;
+  return Math.min(MAX_TEXT_SCALE, Math.max(MIN_TEXT_SCALE, Number(stepped.toFixed(2))));
+}
+
+/** Fonte única para medir e para desenhar; se divergirem, a caixa não bate no texto. */
+export function textFont(fontSize: number): string {
+  return `600 ${fontSize}px system-ui, sans-serif`;
+}
+
+/**
+ * Tamanho em pixels do canvas. Acompanha a resolução da captura — um recorte de
+ * 4K não pode receber a mesma fonte de um de 400 px — e só então aplica o
+ * multiplicador escolhido pelo usuário.
+ */
+export function textFontSize(style: TextStyle, canvasWidth: number, canvasHeight: number): number {
+  const resolution = Math.max(1, Math.min(canvasWidth, canvasHeight) / 700);
+  return Math.max(10, Math.round(20 * resolution * clampTextScale(style.scale)));
+}
+
+export function textPadding(fontSize: number): number {
+  return Math.max(5, Math.round(fontSize * 0.3));
+}
+
+export interface TextBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Caixa desenhada do texto, em pixels do canvas. `measureWidth` é injetado porque
+ * a largura real vem do contexto 2D: assim a geometria — que decide o acerto do
+ * clique e o arrasto — fica verificável sem um canvas de verdade.
+ *
+ * A âncora `at` é a linha de base do texto, como no desenho: a caixa sobe a
+ * altura da fonte a partir dela.
+ */
+export function textAnnotationBounds(
+  annotation: TextAnnotation,
+  canvasWidth: number,
+  canvasHeight: number,
+  measureWidth: (value: string, fontSize: number) => number,
+): TextBounds {
+  const fontSize = textFontSize(annotation.style, canvasWidth, canvasHeight);
+  const padding = textPadding(fontSize);
+  return {
+    x: annotation.at.x * canvasWidth - padding,
+    y: annotation.at.y * canvasHeight - fontSize - padding,
+    width: measureWidth(annotation.value, fontSize) + padding * 2,
+    height: fontSize + padding * 2,
+  };
+}
+
+export function boundsContainPoint(bounds: TextBounds, x: number, y: number): boolean {
+  return x >= bounds.x
+    && x <= bounds.x + bounds.width
+    && y >= bounds.y
+    && y <= bounds.y + bounds.height;
+}
 
 const TOOL_LABELS: Record<EditorTool, string> = {
   redact: "Redact",
@@ -52,6 +151,7 @@ export function settingsMenuMarkup(): string {
       <div class="settings-menu__panel" role="menu" aria-label="Opções de configurações">
         <button class="settings-menu__item" data-action="open-hotkeys" type="button" role="menuitem">Atalhos globais</button>
         <button class="settings-menu__item" data-action="open-storage" type="button" role="menuitem">Armazenamento e retenção</button>
+        <button class="settings-menu__item" data-action="open-account" type="button" role="menuitem">Conta AIOSON</button>
       </div>
     </details>
   `;
@@ -164,6 +264,12 @@ export class CaptureEditor {
   #tool: EditorTool = "redact";
   #dragStart: NormalizedPoint | null = null;
   #pointerId: number | null = null;
+  /** Índice em `#annotations` do texto selecionado; `null` sem seleção. */
+  #selectedText: number | null = null;
+  /** Estilo aplicado a textos novos, e espelho do selecionado enquanto houver um. */
+  #textStyle: TextStyle = { ...DEFAULT_TEXT_STYLE };
+  /** Distância entre o ponto agarrado e a âncora, para o texto não pular no arrasto. */
+  #textGrab: NormalizedPoint | null = null;
   #keyboardPoint: NormalizedPoint = { x: 0.5, y: 0.5 };
   #keyboardStart: NormalizedPoint | null = null;
   #autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -185,15 +291,15 @@ export class CaptureEditor {
     this.#root.className = "surface surface--editor";
     this.#root.innerHTML = `
       <section class="editor-shell" aria-labelledby="editor-title">
+        ${appChromeMarkup({ windowControls: isNativeRuntime() })}
         <header class="editor-topbar">
           <div class="brand-lockup">
             <span class="brand-lockup__mark" aria-hidden="true"></span>
             <div><p class="eyebrow">AIOSON CAPTURE</p><h1 id="editor-title">Evidência atual</h1></div>
           </div>
           <div class="editor-topbar__actions">
+            ${this.#options.onReviewRequested === undefined ? "" : '<button class="button button--ghost" data-action="back-review" type="button" title="Voltar à lista de frames da sequência">← Voltar aos frames</button>'}
             <button class="button button--ghost" data-action="open-history" type="button">Histórico</button>
-            <button class="button button--ghost" data-action="new-capture" type="button">Nova captura</button>
-            <button class="button button--ghost" data-action="new-recording" type="button">Gravar 30 s</button>
             <button class="button button--primary" data-action="copy-path" type="button" disabled title="Copia o caminho absoluto do arquivo para a área de transferência (atalho: Ctrl+C).">Copiar caminho</button>
             ${settingsMenuMarkup()}
           </div>
@@ -240,7 +346,30 @@ export class CaptureEditor {
               <p class="eyebrow">FERRAMENTA</p>
               <strong data-role="tool-label">Redact</strong>
               <p data-role="tool-help">Arraste sobre dados sensíveis. O PNG salvo não mantém os pixels ocultos.</p>
-              <label data-role="text-option" hidden><span>Texto da anotação</span><input data-role="annotation-text" maxlength="120" value="Observação" /></label>
+              <div class="text-options" data-role="text-option" hidden>
+                <label><span>Texto da anotação</span><input data-role="annotation-text" maxlength="120" placeholder="Digite e clique na imagem" /></label>
+                <div class="text-options__row">
+                  <span class="eyebrow">COR</span>
+                  <div class="swatches" role="group" aria-label="Cor do texto">
+                    ${TEXT_COLORS.map((color) => `<button class="swatch" data-action="text-color" data-value="${color.value}" type="button" style="--swatch: ${color.value}" title="${color.label}" aria-label="${color.label}"></button>`).join("")}
+                  </div>
+                </div>
+                <div class="text-options__row">
+                  <span class="eyebrow">FUNDO</span>
+                  <div class="swatches" role="group" aria-label="Fundo do texto">
+                    ${TEXT_BACKGROUNDS.map((background) => `<button class="swatch ${background.value === null ? "swatch--none" : ""}" data-action="text-background" data-value="${background.value ?? ""}" type="button" style="--swatch: ${background.value ?? "transparent"}" title="${background.label}" aria-label="${background.label}"></button>`).join("")}
+                  </div>
+                </div>
+                <div class="text-options__row">
+                  <span class="eyebrow">TAMANHO</span>
+                  <div class="stepper">
+                    <button data-action="text-smaller" type="button" aria-label="Diminuir o texto">−</button>
+                    <output data-role="text-scale">100%</output>
+                    <button data-action="text-larger" type="button" aria-label="Aumentar o texto">+</button>
+                  </div>
+                </div>
+                <p class="text-options__hint" data-role="text-hint"></p>
+              </div>
             </div>
             <div class="inspector-actions">
               <button class="button button--secondary" data-action="copy-image" type="button" disabled aria-describedby="copy-image-hint" title="Coloca esta imagem na área de transferência para colar em outro programa. Para copiar o caminho do arquivo, use Ctrl+C.">Copiar imagem</button>
@@ -313,6 +442,10 @@ export class CaptureEditor {
     this.#asset = asset;
     this.#annotations = [];
     this.#draft = null;
+    // A captura anterior foi achatada no PNG: um índice guardado apontaria para
+    // uma anotação que não existe mais.
+    this.#selectedText = null;
+    this.#textGrab = null;
     this.#keyboardPoint = { x: 0.5, y: 0.5 };
     this.#keyboardStart = null;
     const shell = this.#root.querySelector<HTMLElement>('[data-role="canvas-shell"]');
@@ -372,14 +505,29 @@ export class CaptureEditor {
     const capture = (): void => safeNavigate(() => {
       void this.#bridge.beginRegionCapture().catch((error: unknown) => this.#report(error));
     });
-    this.#root.querySelector('[data-action="new-capture"]')?.addEventListener("click", capture);
-    this.#root.querySelector('[data-action="empty-capture"]')?.addEventListener("click", capture);
-    this.#root.querySelector('[data-action="new-recording"]')?.addEventListener("click", () => {
+    const record = (): void => {
       safeNavigate(() => void this.#bridge.beginRecording().catch((error: unknown) => this.#report(error)));
-    });
-    this.#root.querySelector('[data-action="back-review"]')?.addEventListener("click", () => {
-      safeNavigate(() => this.#options.onReviewRequested?.());
-    });
+    };
+    this.#root.querySelector('[data-action="empty-capture"]')?.addEventListener("click", capture);
+    // As duas ações de captura moraram na topbar do editor; agora vivem na barra
+    // de título, que aparece nas quatro telas. Aqui elas ganham a mesma proteção
+    // de sempre: qualquer anotação pendente é gravada antes de sair da tela.
+    if (this.#abortController !== null) {
+      wireAppChrome(
+        this.#root,
+        this.#bridge,
+        { onCapture: capture, onRecord: record },
+        this.#abortController.signal,
+      );
+    }
+    // Dois caminhos de volta para a sequência: o botão da barra, que é o
+    // descobrível, e o card do trilho, que o `.evidence-rail` esconde abaixo de
+    // 560 px. `querySelector` pegaria só o primeiro e deixaria o outro morto.
+    for (const back of this.#root.querySelectorAll('[data-action="back-review"]')) {
+      back.addEventListener("click", () => {
+        safeNavigate(() => this.#options.onReviewRequested?.());
+      });
+    }
     this.#root.querySelector('[data-action="open-history"]')?.addEventListener("click", () => {
       safeNavigate(() => this.#options.onHistoryRequested?.());
     });
@@ -396,7 +544,12 @@ export class CaptureEditor {
       closeSettingsMenu(this.#root);
       this.#options.onStorageRequested?.();
     });
+    this.#root.querySelector('[data-action="open-account"]')?.addEventListener("click", () => {
+      closeSettingsMenu(this.#root);
+      this.#options.onAccountRequested?.();
+    });
     this.#root.querySelector('[data-action="undo"]')?.addEventListener("click", () => this.#undo());
+    this.#bindTextOptions();
     for (const button of this.#root.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
       button.addEventListener("click", () => {
         const tool = button.dataset.tool as EditorTool | undefined;
@@ -419,6 +572,19 @@ export class CaptureEditor {
       const tagName = target?.tagName ?? "";
       const textual = tagName.toLowerCase() === "input" || tagName.toLowerCase() === "textarea" || (target?.isContentEditable ?? false);
       if (target === canvas && this.#handleCanvasKeydown(event)) {
+        return;
+      }
+      if (!textual && this.#selectedText !== null
+        && (event.key === "Delete" || event.key === "Backspace")) {
+        event.preventDefault();
+        this.#deleteSelectedText();
+        return;
+      }
+      if (event.key === "Escape" && this.#selectedText !== null) {
+        // Soltar a seleção vem antes de fechar a janela: quem tem um texto pego
+        // está a meio caminho de uma edição.
+        event.preventDefault();
+        this.#selectText(null);
         return;
       }
       if (event.key === "Escape") {
@@ -482,7 +648,8 @@ export class CaptureEditor {
         input?.focus();
         this.#setStatus("Digite o texto da anotação antes de posicioná-lo.", true);
       } else {
-        this.#commit({ kind: "text", at: this.#keyboardPoint, value });
+        this.#commit({ kind: "text", at: this.#keyboardPoint, value, style: { ...this.#textStyle } });
+        this.#selectText(this.#annotations.length - 1);
       }
       return true;
     }
@@ -533,6 +700,19 @@ export class CaptureEditor {
     this.#renderCanvas();
     const textOption = this.#root.querySelector<HTMLElement>('[data-role="text-option"]');
     if (textOption !== null) textOption.hidden = tool !== "text";
+    if (tool !== "text") {
+      // Sair da ferramenta solta a seleção: o contorno pontilhado prometeria uma
+      // edição que os outros gestos não fazem.
+      this.#selectText(null);
+    }
+    this.#renderTextOptions();
+    if (tool === "text") {
+      // O campo agora só existe para esta ferramenta, então escolher Texto é o
+      // mesmo que dizer "quero digitar": o cursor vai direto para lá.
+      const input = this.#root.querySelector<HTMLInputElement>('[data-role="annotation-text"]');
+      input?.focus();
+      input?.select();
+    }
   }
 
   #pointerDown(event: PointerEvent): void {
@@ -542,6 +722,21 @@ export class CaptureEditor {
     this.#draft = null;
     this.#canvas.focus({ preventScroll: true });
     if (this.#tool === "text") {
+      // Clicar sobre um texto existente pega ele; o resto do canvas cria um novo.
+      const hit = this.#textAt(point);
+      if (hit !== null) {
+        this.#selectText(hit);
+        const existing = this.#annotations[hit];
+        if (existing?.kind === "text") {
+          this.#textGrab = {
+            x: point.x - existing.at.x,
+            y: point.y - existing.at.y,
+          };
+          this.#pointerId = event.pointerId;
+          this.#canvas.setPointerCapture(event.pointerId);
+        }
+        return;
+      }
       const input = this.#root.querySelector<HTMLInputElement>('[data-role="annotation-text"]');
       const value = input?.value.trim() ?? "";
       if (value.length === 0) {
@@ -549,9 +744,11 @@ export class CaptureEditor {
         this.#setStatus("Digite o texto da anotação antes de posicioná-lo.", true);
         return;
       }
-      this.#commit({ kind: "text", at: point, value });
+      this.#commit({ kind: "text", at: point, value, style: { ...this.#textStyle } });
+      this.#selectText(this.#annotations.length - 1);
       return;
     }
+    this.#selectText(null);
     if (this.#tool === "marker") {
       this.#commit({ kind: "marker", at: point, number: nextMarkerNumber(this.#annotations) });
       return;
@@ -562,13 +759,29 @@ export class CaptureEditor {
   }
 
   #pointerMove(event: PointerEvent): void {
-    if (this.#dragStart === null || event.pointerId !== this.#pointerId) return;
+    if (event.pointerId !== this.#pointerId) return;
+    if (this.#textGrab !== null) {
+      this.#moveSelectedText(this.#eventPoint(event));
+      return;
+    }
+    if (this.#dragStart === null) return;
     this.#draft = this.#dragAnnotation(this.#dragStart, this.#eventPoint(event));
     this.#renderCanvas();
   }
 
   #pointerUp(event: PointerEvent): void {
-    if (this.#dragStart === null || event.pointerId !== this.#pointerId || this.#canvas === null) return;
+    if (event.pointerId !== this.#pointerId || this.#canvas === null) return;
+    if (this.#textGrab !== null) {
+      this.#moveSelectedText(this.#eventPoint(event));
+      this.#canvas.releasePointerCapture(event.pointerId);
+      this.#textGrab = null;
+      this.#pointerId = null;
+      // O arrasto inteiro é uma edição só: a gravação acontece ao soltar, não a
+      // cada pixel percorrido.
+      this.#touchAnnotations("Salvando posição…");
+      return;
+    }
+    if (this.#dragStart === null) return;
     const annotation = this.#dragAnnotation(this.#dragStart, this.#eventPoint(event));
     this.#canvas.releasePointerCapture(event.pointerId);
     this.#dragStart = null;
@@ -576,6 +789,91 @@ export class CaptureEditor {
     this.#draft = null;
     if (this.#isMeaningful(annotation)) this.#commit(annotation);
     else this.#renderCanvas();
+  }
+
+  /** Índice do texto sob o ponto, do mais recente para o mais antigo. */
+  #textAt(point: NormalizedPoint): number | null {
+    const canvas = this.#canvas;
+    const context = canvas?.getContext("2d");
+    if (canvas === null || context == null) return null;
+    const x = point.x * canvas.width;
+    const y = point.y * canvas.height;
+    for (let index = this.#annotations.length - 1; index >= 0; index -= 1) {
+      const annotation = this.#annotations[index];
+      if (annotation?.kind !== "text") continue;
+      const bounds = textAnnotationBounds(
+        annotation,
+        canvas.width,
+        canvas.height,
+        (value, fontSize) => {
+          context.save();
+          context.font = textFont(fontSize);
+          const width = context.measureText(value).width;
+          context.restore();
+          return width;
+        },
+      );
+      if (boundsContainPoint(bounds, x, y)) return index;
+    }
+    return null;
+  }
+
+  #selectText(index: number | null): void {
+    if (this.#selectedText === index) {
+      this.#renderTextOptions();
+      return;
+    }
+    this.#selectedText = index;
+    const annotation = index === null ? null : this.#annotations[index];
+    if (annotation?.kind === "text") {
+      // O painel passa a refletir o texto selecionado, e o próximo texto novo
+      // herda o estilo — mudar a cor uma vez vale para o que vier depois.
+      this.#textStyle = { ...annotation.style };
+      const input = this.#root.querySelector<HTMLInputElement>('[data-role="annotation-text"]');
+      if (input !== null) input.value = annotation.value;
+    }
+    this.#renderTextOptions();
+    this.#renderCanvas();
+  }
+
+  #selectedTextAnnotation(): TextAnnotation | null {
+    const index = this.#selectedText;
+    const annotation = index === null ? undefined : this.#annotations[index];
+    return annotation?.kind === "text" ? annotation : null;
+  }
+
+  #moveSelectedText(point: NormalizedPoint): void {
+    const annotation = this.#selectedTextAnnotation();
+    const grab = this.#textGrab;
+    if (annotation === null || grab === null) return;
+    annotation.at = clampPoint({ x: point.x - grab.x, y: point.y - grab.y });
+    this.#renderCanvas();
+  }
+
+  /** Uma anotação já existente mudou no lugar: marca sujo e regrava. */
+  #touchAnnotations(message: string): void {
+    this.#revisions.markDirty();
+    this.#renderCanvas();
+    this.#setSaveState("saving", message);
+    this.#scheduleAutosave();
+  }
+
+  #updateSelectedText(change: (annotation: TextAnnotation) => void, message: string): void {
+    const annotation = this.#selectedTextAnnotation();
+    if (annotation === null) return;
+    change(annotation);
+    this.#touchAnnotations(message);
+  }
+
+  #deleteSelectedText(): void {
+    const index = this.#selectedText;
+    if (index === null || this.#annotations[index]?.kind !== "text") return;
+    this.#annotations.splice(index, 1);
+    this.#selectedText = null;
+    this.#renderUndo();
+    this.#renderTextOptions();
+    this.#touchAnnotations("Salvando remoção…");
+    this.#setStatus("Texto removido.");
   }
 
   #dragAnnotation(start: NormalizedPoint, end: NormalizedPoint): Annotation {
@@ -597,6 +895,7 @@ export class CaptureEditor {
   #cancelDraft(): void {
     this.#dragStart = null;
     this.#pointerId = null;
+    this.#textGrab = null;
     this.#keyboardStart = null;
     this.#draft = null;
     this.#renderCanvas();
@@ -622,6 +921,12 @@ export class CaptureEditor {
 
   #undo(): void {
     if (this.#annotations.pop() === undefined) return;
+    // O índice selecionado pode ter sido justamente o removido, ou passar a
+    // apontar para fora da lista.
+    if (this.#selectedText !== null && this.#selectedText >= this.#annotations.length) {
+      this.#selectedText = null;
+      this.#renderTextOptions();
+    }
     this.#revisions.markDirty();
     this.#renderCanvas();
     this.#renderUndo();
@@ -643,6 +948,9 @@ export class CaptureEditor {
     context.drawImage(base, 0, 0, canvas.width, canvas.height);
     for (const annotation of this.#annotations) this.#drawAnnotation(context, annotation);
     if (includeTransient && this.#draft !== null) this.#drawAnnotation(context, this.#draft);
+    // O contorno da seleção é andaime de edição: `includeTransient` fica falso na
+    // exportação, então ele nunca entra no PNG salvo.
+    if (includeTransient) this.#drawSelection(context);
     if (includeTransient && (document.activeElement === canvas || this.#keyboardStart !== null)) {
       const x = this.#keyboardPoint.x * canvas.width;
       const y = this.#keyboardPoint.y * canvas.height;
@@ -659,6 +967,90 @@ export class CaptureEditor {
       context.lineTo(x, y + radius * 1.5);
       context.stroke();
       context.restore();
+    }
+  }
+
+  /**
+   * Um estilo mexido com texto selecionado edita aquele texto; sem seleção, vira
+   * o padrão do próximo. Nos dois casos o painel continua mostrando o mesmo.
+   */
+  #bindTextOptions(): void {
+    const panel = this.#root.querySelector<HTMLElement>('[data-role="text-option"]');
+    if (panel === null) return;
+
+    panel.addEventListener("click", (event) => {
+      const button = event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-action]")
+        : null;
+      const action = button?.dataset.action;
+      if (action === "text-color") {
+        const color = button?.dataset.value ?? DEFAULT_TEXT_STYLE.color;
+        this.#textStyle.color = color;
+        this.#updateSelectedText((annotation) => { annotation.style.color = color; }, "Salvando cor…");
+      } else if (action === "text-background") {
+        const raw = button?.dataset.value ?? "";
+        const background = raw === "" ? null : raw;
+        this.#textStyle.background = background;
+        this.#updateSelectedText((annotation) => { annotation.style.background = background; }, "Salvando fundo…");
+      } else if (action === "text-smaller" || action === "text-larger") {
+        const delta = action === "text-larger" ? TEXT_SCALE_STEP : -TEXT_SCALE_STEP;
+        const scale = clampTextScale(this.#textStyle.scale + delta);
+        this.#textStyle.scale = scale;
+        this.#updateSelectedText((annotation) => { annotation.style.scale = scale; }, "Salvando tamanho…");
+      } else {
+        return;
+      }
+      this.#renderTextOptions();
+      this.#renderCanvas();
+    });
+
+    const input = panel.querySelector<HTMLInputElement>('[data-role="annotation-text"]');
+    input?.addEventListener("input", () => {
+      const value = input.value.trim();
+      if (value.length === 0) return;
+      // Digitar com um texto selecionado reescreve ele na hora — era o que
+      // faltava para "editar" significar editar.
+      this.#updateSelectedText((annotation) => { annotation.value = value; }, "Salvando texto…");
+    });
+  }
+
+  #drawSelection(context: CanvasRenderingContext2D): void {
+    const annotation = this.#selectedTextAnnotation();
+    if (annotation === null) return;
+    const width = context.canvas.width;
+    const height = context.canvas.height;
+    const bounds = textAnnotationBounds(annotation, width, height, (value, fontSize) => {
+      context.save();
+      context.font = textFont(fontSize);
+      const measured = context.measureText(value).width;
+      context.restore();
+      return measured;
+    });
+    context.save();
+    context.strokeStyle = "#a6ef70";
+    context.lineWidth = Math.max(2, Math.min(width, height) / 400);
+    context.setLineDash([8, 6]);
+    context.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    context.restore();
+  }
+
+  #renderTextOptions(): void {
+    const panel = this.#root.querySelector<HTMLElement>('[data-role="text-option"]');
+    if (panel === null) return;
+    for (const swatch of panel.querySelectorAll<HTMLElement>('[data-action="text-color"]')) {
+      swatch.setAttribute("aria-pressed", String(swatch.dataset.value === this.#textStyle.color));
+    }
+    for (const swatch of panel.querySelectorAll<HTMLElement>('[data-action="text-background"]')) {
+      const value = swatch.dataset.value === "" ? null : swatch.dataset.value ?? null;
+      swatch.setAttribute("aria-pressed", String(value === this.#textStyle.background));
+    }
+    const scale = panel.querySelector<HTMLElement>('[data-role="text-scale"]');
+    if (scale !== null) scale.textContent = `${Math.round(this.#textStyle.scale * 100)}%`;
+    const hint = panel.querySelector<HTMLElement>('[data-role="text-hint"]');
+    if (hint !== null) {
+      hint.textContent = this.#selectedTextAnnotation() === null
+        ? "Clique na imagem para posicionar. Clique num texto já posto para editá-lo."
+        : "Arraste para mover · Delete apaga · Esc solta a seleção.";
     }
   }
 
@@ -704,13 +1096,21 @@ export class CaptureEditor {
     } else if (annotation.kind === "text") {
       const x = annotation.at.x * width;
       const y = annotation.at.y * height;
-      const fontSize = Math.max(16, Math.round(20 * scale));
-      context.font = `600 ${fontSize}px system-ui, sans-serif`;
+      const fontSize = textFontSize(annotation.style, width, height);
+      const padding = textPadding(fontSize);
+      context.font = textFont(fontSize);
       const metrics = context.measureText(annotation.value);
-      const padding = Math.max(5, 6 * scale);
-      context.fillStyle = "rgba(5, 7, 8, 0.88)";
-      context.fillRect(x - padding, y - fontSize - padding, metrics.width + padding * 2, fontSize + padding * 2);
-      context.fillStyle = "#ffffff";
+      if (annotation.style.background !== null) {
+        context.fillStyle = annotation.style.background;
+        context.fillRect(x - padding, y - fontSize - padding, metrics.width + padding * 2, fontSize + padding * 2);
+      } else {
+        // Sem tarja o texto pode cair sobre um fundo da mesma cor; um contorno
+        // fino mantém a leitura sem cobrir a captura.
+        context.strokeStyle = annotation.style.color === "#050708" ? "#ffffff" : "rgba(5, 7, 8, 0.85)";
+        context.lineWidth = Math.max(2, fontSize / 8);
+        context.strokeText(annotation.value, x, y);
+      }
+      context.fillStyle = annotation.style.color;
       context.fillText(annotation.value, x, y);
     } else {
       const x = annotation.at.x * width;

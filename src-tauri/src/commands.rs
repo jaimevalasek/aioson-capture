@@ -18,6 +18,8 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     AppError, AppResult,
+    account::{self, AccountRuntime, AccountState},
+    autostart::{self, AutostartState},
     assets::{
         self, HotkeySettings, atomic_file,
         catalog::{self, Catalog, CatalogItem, CatalogKind},
@@ -103,6 +105,47 @@ pub fn hide_launcher(app: AppHandle) -> AppResult<()> {
 #[tauri::command]
 pub fn hide_current_window(window: tauri::WebviewWindow) -> AppResult<()> {
     window.hide()?;
+    Ok(())
+}
+
+/// A janela principal roda sem decoracao nativa, entao os tres controles e o
+/// arrasto da barra passam por aqui. Cada comando age sobre a janela que o
+/// chamou: nenhum deles aceita um identificador vindo do webview.
+#[tauri::command]
+pub fn window_minimize(window: tauri::WebviewWindow) -> AppResult<()> {
+    window.minimize()?;
+    Ok(())
+}
+
+/// Devolve o estado depois da troca para a barra reetiquetar o botao sem ter de
+/// perguntar de novo.
+#[tauri::command]
+pub fn window_toggle_maximize(window: tauri::WebviewWindow) -> AppResult<bool> {
+    if window.is_maximized()? {
+        window.unmaximize()?;
+    } else {
+        window.maximize()?;
+    }
+    Ok(window.is_maximized()?)
+}
+
+#[tauri::command]
+pub fn window_is_maximized(window: tauri::WebviewWindow) -> AppResult<bool> {
+    Ok(window.is_maximized()?)
+}
+
+#[tauri::command]
+pub fn window_close(window: tauri::WebviewWindow) -> AppResult<()> {
+    window.close()?;
+    Ok(())
+}
+
+/// Move a janela junto com o mouse. O Windows assume o arrasto a partir daqui,
+/// entao o encaixe nas bordas (Aero Snap) continua funcionando mesmo sem a barra
+/// nativa — o que nao sobrevive e o menu de Snap Layouts do botao maximizar.
+#[tauri::command]
+pub fn window_start_drag(window: tauri::WebviewWindow) -> AppResult<()> {
+    window.start_dragging()?;
     Ok(())
 }
 
@@ -1172,6 +1215,82 @@ pub fn read_history_item_preview(
     Ok(tauri::ipc::Response::new(preview))
 }
 
+/// O visualizador do historico troca de frame sem sair da tela, entao precisa de
+/// uma imagem legivel — bem maior que o thumbnail de hover, ainda longe do teto
+/// de 2048 que `make_preview_png` aceita.
+const HISTORY_VIEWER_MAX_WIDTH: u32 = 1_600;
+const HISTORY_VIEWER_MAX_HEIGHT: u32 = 1_200;
+
+/// Caixa pedida ao redimensionador para um frame do visualizador.
+///
+/// `make_preview_png` escala para caber na caixa, inclusive para cima. Reduzir a
+/// caixa ao tamanho gravado no catalogo evita que um recorte de 300 px vire um
+/// PNG de 1600 px borrado e mais pesado que o original. O `max(1)` cobre um
+/// catalogo antigo com dimensao zerada, que faria a caixa virar zero e o
+/// redimensionador recusar o pedido.
+pub fn viewer_preview_bounds(width: u32, height: u32) -> (u32, u32) {
+    (
+        HISTORY_VIEWER_MAX_WIDTH.min(width.max(1)),
+        HISTORY_VIEWER_MAX_HEIGHT.min(height.max(1)),
+    )
+}
+
+/// Imagem de um frame especifico do historico, para o visualizador. Difere de
+/// `read_history_item_preview` em dois pontos: enderecca o frame pedido em vez do
+/// primeiro utilizavel, e nao amplia capturas pequenas.
+#[tauri::command]
+pub fn read_history_frame_image(
+    app: AppHandle,
+    item_id: String,
+    frame_id: String,
+) -> AppResult<tauri::ipc::Response> {
+    let current = catalog::load(&catalog_directory(&app)?)?;
+    let item = current.find(&item_id)?;
+    let frame = item
+        .frames
+        .iter()
+        .find(|candidate| candidate.id == frame_id)
+        .ok_or_else(|| {
+            AppError::file_unavailable("O frame não pertence a este item do histórico.")
+        })?;
+    if frame.missing {
+        return Err(AppError::file_unavailable(
+            "O PNG deste frame não está mais no path registrado.",
+        ));
+    }
+    let expected = PathBuf::from(&frame.asset.path);
+    let managed = assets::validate_exact_png(&expected, &frame.asset.path)?;
+    let png = fs::read(managed)?;
+    let (max_width, max_height) = viewer_preview_bounds(frame.asset.width, frame.asset.height);
+    let preview = editor::make_preview_png(&png, max_width, max_height)?;
+    Ok(tauri::ipc::Response::new(preview))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn never_asks_the_resizer_to_enlarge_a_small_capture() {
+        assert_eq!(viewer_preview_bounds(320, 240), (320, 240));
+    }
+
+    #[test]
+    fn caps_a_large_capture_at_the_viewer_limit() {
+        assert_eq!(
+            viewer_preview_bounds(3_840, 2_160),
+            (HISTORY_VIEWER_MAX_WIDTH, HISTORY_VIEWER_MAX_HEIGHT)
+        );
+    }
+
+    /// Uma dimensao zerada num catalogo antigo faria `make_preview_png` recusar o
+    /// pedido e o frame apareceria como erro em vez de imagem.
+    #[test]
+    fn keeps_the_box_usable_when_the_catalog_records_a_zero() {
+        assert_eq!(viewer_preview_bounds(0, 0), (1, 1));
+    }
+}
+
 #[tauri::command]
 pub fn open_history_item_folder(app: AppHandle, item_id: String) -> AppResult<()> {
     let current = catalog::load(&catalog_directory(&app)?)?;
@@ -1377,6 +1496,68 @@ pub async fn save_hotkey_settings(
             .map_err(|_| AppError::internal("O worker de atalhos foi interrompido."))??;
     app.emit("hotkeys-updated", &saved)?;
     Ok(saved)
+}
+
+/// Credenciais informadas na tela de entrada. Ficam confinadas ao processo
+/// nativo: nada e persistido antes de o aioson.com confirmar a conta.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInRequest {
+    email: String,
+    password: String,
+}
+
+#[tauri::command]
+pub fn account_state(state: State<'_, AccountRuntime>) -> AppResult<AccountState> {
+    state.snapshot()
+}
+
+#[tauri::command]
+pub async fn account_sign_in(
+    app: AppHandle,
+    credentials: SignInRequest,
+) -> AppResult<AccountState> {
+    account::sign_in(&app, &credentials.email, &credentials.password).await
+}
+
+#[tauri::command]
+pub fn account_sign_out(app: AppHandle) -> AppResult<AccountState> {
+    account::sign_out(&app)
+}
+
+/// Abre uma pagina do aioson.com no navegador padrao, pelo mesmo plugin que
+/// `open_asset_folder` ja usa. O destino passa pela allowlist do processo
+/// nativo: o webview pede, mas nao escolhe o endereco.
+#[tauri::command]
+pub fn open_aioson_url(app: AppHandle, url: String) -> AppResult<()> {
+    if !account::api::allowed_external_url(&url) {
+        return Err(AppError::new(
+            "invalid_url",
+            "Este endereço não pertence ao aioson.com.",
+            false,
+        ));
+    }
+    app.opener()
+        .open_url(url.trim(), None::<&str>)
+        .map_err(|_| {
+            AppError::new(
+                "browser_unavailable",
+                "O navegador padrão não abriu a página do aioson.com.",
+                true,
+            )
+        })
+}
+
+#[tauri::command]
+pub fn get_autostart_state(app: AppHandle) -> AutostartState {
+    autostart::state(&app)
+}
+
+/// Devolve sempre o estado relido do registro: quando o Windows recusa, o toggle
+/// volta desligado com o motivo em `lastError` em vez de mentir.
+#[tauri::command]
+pub fn set_autostart_enabled(app: AppHandle, enabled: bool) -> AutostartState {
+    autostart::set_enabled(&app, enabled)
 }
 
 #[tauri::command]

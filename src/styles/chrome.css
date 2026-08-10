@@ -1,0 +1,161 @@
+/*
+ * Barra de título do app. A janela principal roda sem decoração nativa, então
+ * esta faixa é a barra de título de verdade: ela arrasta a janela, hospeda os
+ * três controles e mantém as duas ações de captura sempre à vista.
+ */
+
+.app-chrome {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  height: 40px;
+  padding-left: var(--space-4);
+  background: var(--color-sunken);
+  border-bottom: 1px solid var(--border-subtle);
+  /* A barra inteira é área de arrasto: sem isso o texto vira seleção no meio do
+     movimento da janela. */
+  user-select: none;
+}
+
+.app-chrome__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-chrome__mark {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+}
+
+.app-chrome__mark::before {
+  position: absolute;
+  inset: 3px;
+  background: var(--color-accent);
+  border-radius: 1px;
+  content: "";
+}
+
+.app-chrome__name {
+  color: var(--color-muted);
+  font: 650 var(--text-xs) / 1 var(--font-mono);
+  letter-spacing: 0.11em;
+  white-space: nowrap;
+}
+
+.app-chrome__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Só ícone: o rótulo vive no `title` e no `aria-label`. */
+.chrome-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  color: var(--color-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) ease,
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.chrome-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chrome-button:hover {
+  color: var(--color-accent);
+  background: var(--color-elevated);
+  border-color: var(--border-subtle);
+}
+
+.chrome-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.app-chrome__window {
+  display: flex;
+  align-self: stretch;
+}
+
+.window-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  padding: 0;
+  color: var(--color-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.window-control svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1;
+}
+
+.window-control:hover {
+  color: var(--color-ink);
+  background: var(--color-elevated);
+}
+
+.window-control:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.window-control--close:hover {
+  color: #fff;
+  background: var(--color-danger);
+}
+
+/* O par maximizar/restaurar vive no mesmo botão; o estado da janela escolhe qual
+   glifo aparece. */
+.window-control__glyph--restore,
+.app-chrome[data-maximized="true"] .window-control__glyph--maximize {
+  display: none;
+}
+
+.app-chrome[data-maximized="true"] .window-control__glyph--restore {
+  display: inline;
+}
+
+/* Janela estreita: a marca sai antes das ações de captura, que são o motivo da
+   barra existir. */
+@media (width <= 720px) {
+  .app-chrome {
+    gap: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .app-chrome__name {
+    display: none;
+  }
+}

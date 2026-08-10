@@ -1,13 +1,32 @@
-import type { CatalogFrame, CatalogItem, StorageSettings, TrashPurgeResult } from "./models";
+import type {
+  AutostartState,
+  CatalogFrame,
+  CatalogItem,
+  StorageSettings,
+  TrashPurgeResult,
+} from "./models";
 import type { NativeBridge } from "./native-bridge";
-import { NativeBridgeError } from "./native-bridge";
+import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { closeSettingsMenu, settingsMenuMarkup } from "./editor";
+import { appChromeMarkup, wireAppChrome } from "./chrome";
+import { buildViewerDeck, stepViewer, viewerCaption, type ViewerSlide } from "./viewer";
 import { futureSettingsNotice, validateStorageSettings } from "./settings";
 
 export type HistoryFilter = "all" | "screenshots" | "sequences" | "keep" | "trash";
 
 export function itemIsKept(item: CatalogItem): boolean {
   return item.frames.length > 0 && item.frames.every((frame) => frame.asset.kept);
+}
+
+/**
+ * Item que ainda serve para alguma coisa: tem pelo menos um frame desenhável e
+ * não está na lixeira. Vale tanto para o visualizador quanto para abrir no
+ * editor, que é a mesma condição — a lixeira preserva o path, mas o item não
+ * volta ao consumo antes de ser restaurado.
+ */
+export function itemIsUsable(item: CatalogItem): boolean {
+  return item.trashedAtMs === null
+    && item.frames.some((frame) => !frame.missing && !frame.removed);
 }
 
 export function filterHistoryItems(
@@ -99,10 +118,36 @@ export function historyEmptyMessage(
   return "Nenhum item disponível no histórico recente.";
 }
 
+export interface AutostartCopy {
+  summary: string;
+  tone: "neutral" | "error";
+}
+
+/**
+ * O texto sob o toggle descreve o que o registro do Windows realmente tem. Uma
+ * recusa aparece como erro e o toggle continua refletindo o estado real —
+ * AC-SUBSCRIBER-GATE-AUTOSTART-CONTROL-01 e -02.
+ */
+export function autostartCopy(state: AutostartState | null): AutostartCopy {
+  if (state === null) {
+    return { summary: "Lendo a inicialização do Windows…", tone: "neutral" };
+  }
+  if (state.lastError !== null) {
+    return { summary: state.lastError, tone: "error" };
+  }
+  return {
+    summary: state.enabled
+      ? "O app sobe no seu login, direto no tray, sem abrir janela."
+      : "O app só abre quando você o executa.",
+    tone: "neutral",
+  };
+}
+
 interface HistoryViewOptions {
   onBack: () => void;
   initialMode?: HistoryMode;
   onHotkeysRequested?: () => void;
+  onAccountRequested?: () => void;
 }
 
 export type HistoryMode = "history" | "settings";
@@ -189,6 +234,7 @@ export class HistoryView {
   readonly #options: HistoryViewOptions;
   #items: CatalogItem[] = [];
   #settings: StorageSettings | null = null;
+  #autostart: AutostartState | null = null;
   #mode: HistoryMode = "history";
   #filter: HistoryFilter = "all";
   #query = "";
@@ -206,6 +252,14 @@ export class HistoryView {
   #previewFailed = new Set<string>();
   #previewLoading = new Set<string>();
   #confirm: BulkAction | null = null;
+  #viewerDeck: ViewerSlide[] = [];
+  /** `null` significa fechado; o visualizador não guarda estado entre aberturas. */
+  #viewerIndex: number | null = null;
+  #viewerUrl: string | null = null;
+  #viewerError: string | null = null;
+  #viewerLoading = false;
+  /** Uma abertura por vez: a resposta de uma navegação antiga não pode repintar. */
+  #viewerRevision = 0;
 
   constructor(root: HTMLElement, bridge: NativeBridge, options: HistoryViewOptions) {
     this.#root = root;
@@ -221,12 +275,35 @@ export class HistoryView {
     const signal = this.#abortController.signal;
     this.#root.addEventListener("click", (event) => this.#handleClick(event), { signal });
     this.#root.addEventListener("input", (event) => this.#handleInput(event), { signal });
+    this.#root.addEventListener("dblclick", (event) => this.#handleDoubleClick(event), { signal });
     this.#root.addEventListener("mouseover", (event) => this.#handleHover(event), { signal });
     this.#root.addEventListener("focusin", (event) => this.#handleHover(event), { signal });
     this.#root.addEventListener("mouseleave", () => this.#clearPreview(), { signal });
     // `scroll` não borbulha: a fase de captura acompanha a rolagem da lista.
     this.#root.addEventListener("scroll", () => this.#repositionPreview(), { signal, capture: true });
+    wireAppChrome(this.#root, this.#bridge, {
+      onCapture: () => void this.#run(
+        async () => { await this.#bridge.beginRegionCapture(); },
+        "Selecione a região na tela.",
+      ),
+      onRecord: () => void this.#run(
+        async () => { await this.#bridge.beginRecording(); },
+        "Selecione a região que será gravada.",
+      ),
+    }, signal);
     window.addEventListener("keydown", (event) => {
+      // O visualizador é modal: enquanto está aberto ele fica com as setas e com
+      // o Escape, senão o Escape sairia da tela por baixo dele.
+      if (this.#viewerIndex !== null) {
+        switch (event.key) {
+          case "Escape": event.preventDefault(); this.#closeViewer(); return;
+          case "ArrowRight": event.preventDefault(); this.#moveViewer(1); return;
+          case "ArrowLeft": event.preventDefault(); this.#moveViewer(-1); return;
+          case "Home": event.preventDefault(); this.#goToSlide(0); return;
+          case "End": event.preventDefault(); this.#goToSlide(this.#viewerDeck.length - 1); return;
+          default: return;
+        }
+      }
       if (event.key === "Escape") {
         if (this.#confirm !== null) {
           event.preventDefault();
@@ -255,6 +332,7 @@ export class HistoryView {
     this.#cancelHoverTimer();
     this.#hoveredId = null;
     this.#dropPreviewCache();
+    this.#dropViewerImage();
   }
 
   async #load(): Promise<void> {
@@ -262,13 +340,17 @@ export class HistoryView {
     this.#error = null;
     this.#render();
     try {
-      const [items, settings] = await Promise.all([
+      const [items, settings, autostart] = await Promise.all([
         this.#bridge.listHistory(),
         this.#bridge.getStorageSettings(),
+        // A inicialização é lida do registro; uma falha aqui não impede o
+        // histórico de carregar.
+        this.#bridge.getAutostartState().catch(() => null),
       ]);
       if (!this.#mounted) return;
       this.#items = items;
       this.#settings = settings;
+      this.#autostart = autostart;
       // O catálogo recarregado pode ter paths novos ou removidos: previews antigos saem.
       this.#dropPreviewCache();
       this.#selectedId = items.find((item) => item.trashedAtMs === null)?.id ?? items[0]?.id ?? null;
@@ -304,6 +386,7 @@ export class HistoryView {
         : this.#mode === "settings" ? this.#settingsView() : this.#historyView();
     this.#root.innerHTML = `
       <section class="library-shell" aria-labelledby="library-title">
+        ${appChromeMarkup({ windowControls: isNativeRuntime() })}
         <header class="editor-topbar">
           <div class="brand-lockup"><span class="brand-lockup__mark" aria-hidden="true"></span><div><p class="eyebrow">BIBLIOTECA LOCAL</p><h1 id="library-title">Histórico e armazenamento</h1></div></div>
           <div class="editor-topbar__actions">
@@ -314,6 +397,7 @@ export class HistoryView {
         </header>
         ${body}
         <footer class="editor-statusbar"><span data-tone="${this.#statusError ? "error" : "neutral"}" aria-live="polite">${escapeHtml(this.#status)}</span><span>Local · sem conta · sem upload</span></footer>
+        ${this.#viewerMarkup()}
       </section>
     `;
     // O painel de hover vive fora do fluxo do render: repinta a partir do estado atual.
@@ -380,7 +464,7 @@ export class HistoryView {
   #itemRow(item: CatalogItem): string {
     const available = item.frames.filter((frame) => !frame.removed && !frame.missing).length;
     const missing = item.frames.filter((frame) => frame.missing).length;
-    return `<button class="history-row" data-action="select-history-item" data-item-id="${escapeHtml(item.id)}" type="button" aria-pressed="${item.id === this.#selectedId}">
+    return `<button class="history-row" data-action="select-history-item" data-item-id="${escapeHtml(item.id)}" type="button" aria-pressed="${item.id === this.#selectedId}" title="${itemIsUsable(item) ? "Duplo clique abre no editor" : "Item indisponível: restaure da lixeira ou verifique o arquivo"}">
       <span class="history-row__kind">${item.kind === "sequence" ? "SEQ" : "PNG"}</span>
       <span><strong>${escapeHtml(item.title)}</strong><small>${dateLabel(item.createdAtMs)} · ${available} arquivo${available === 1 ? "" : "s"}</small></span>
       <span class="history-row__badges">${itemIsKept(item) ? "Keep" : "24 h"}${missing > 0 ? ` · ${missing} ausente${missing === 1 ? "" : "s"}` : ""}${item.pendingDelete ? " · exclusão pendente" : ""}</span>
@@ -389,7 +473,6 @@ export class HistoryView {
 
   #detail(item: CatalogItem): string {
     const trashed = item.trashedAtMs !== null;
-    const available = item.frames.filter((frame) => !frame.removed && !frame.missing).length;
     const hasMissing = item.frames.some((frame) => frame.missing);
     const paths = item.frames.map((frame) => `<li data-tone="${frame.missing ? "missing" : "available"}"><span>${String(frame.index).padStart(2, "0")}${frame.edited ? " · editado" : ""}${frame.missing ? " · arquivo ausente" : ""}</span><code>${escapeHtml(frame.asset.path)}</code></li>`).join("");
     return `<div class="library-detail__header"><p class="eyebrow">DETALHE</p><h2>${escapeHtml(item.title)}</h2><span>${item.kind === "sequence" ? "Sequência" : "Screenshot"} · ${dateLabel(item.createdAtMs)}</span></div>
@@ -398,7 +481,8 @@ export class HistoryView {
       ${item.permanentPaths.length === 0 ? "" : `<div class="permanent-paths"><strong>Cópias permanentes</strong>${item.permanentPaths.map((path) => `<code>${escapeHtml(path)}</code>`).join("")}</div>`}
       <label class="permanent-destination"><span>Destino permanente</span><input data-role="permanent-destination" value="${escapeHtml(this.#settings?.permanentDirectory ?? "")}" /></label>
       <div class="library-detail__actions">
-        <button class="button button--primary" data-action="history-open" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || available === 0 ? "disabled" : ""}>Reabrir</button>
+        <button class="button button--primary" data-action="history-view" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Visualizar</button>
+        <button class="button button--secondary" data-action="history-open" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Abrir no editor</button>
         <button class="button button--secondary" data-action="history-copy" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || hasMissing ? "disabled" : ""}>Copiar path${item.frames.length === 1 ? "" : "s"}</button>
         <button class="button button--secondary" data-action="history-keep" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || hasMissing ? "disabled" : ""}>${itemIsKept(item) ? "Remover Keep" : "Keep"}</button>
         <button class="button button--secondary" data-action="history-permanent" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || hasMissing ? "disabled" : ""}>Salvar permanentemente</button>
@@ -410,8 +494,15 @@ export class HistoryView {
   #settingsView(): string {
     const settings = this.#settings;
     if (settings === null) return this.#statePanel("Configurações indisponíveis", "Tente carregar novamente.", "error", true);
+    const autostart = autostartCopy(this.#autostart);
     return `<main class="storage-settings">
-      <section><p class="eyebrow">NOVAS CAPTURAS</p><h2>Armazenamento previsível</h2><p>As alterações são persistidas localmente e valem apenas para ativos criados depois de salvar.</p></section>
+      <section><p class="eyebrow">NOVAS CAPTURAS</p><h2>Armazenamento previsível</h2><p>As alterações são persistidas localmente e valem apenas para ativos criados depois de salvar.</p>
+        <div class="autostart-control">
+          <p class="eyebrow">INICIALIZAÇÃO</p>
+          <label class="autostart-toggle"><input data-role="autostart-toggle" type="checkbox" ${this.#autostart?.enabled === true ? "checked" : ""} ${this.#autostart === null ? "disabled" : ""} /><span>Iniciar com o Windows</span></label>
+          <p data-role="autostart-summary" data-tone="${autostart.tone}">${escapeHtml(autostart.summary)}</p>
+        </div>
+      </section>
       <form data-role="storage-form">
         <label><span>Retenção (horas)</span><input data-setting="retention" type="number" min="1" max="720" value="${settings.retentionHours}" /></label>
         <label><span>Diretório temporário</span><input data-setting="capture-directory" value="${escapeHtml(settings.captureDirectory)}" /></label>
@@ -423,7 +514,64 @@ export class HistoryView {
     </main>`;
   }
 
+  /**
+   * Selecionar troca o destaque das linhas e repinta só o painel de detalhe.
+   *
+   * Repintar a tela inteira aqui quebrava o duplo clique: o `innerHTML` do render
+   * destrói a linha clicada, então o segundo clique cai num nó recém-criado e o
+   * navegador não encontra mais um ancestral comum vivo entre os dois — o
+   * `dblclick` nunca chega à linha. Também custava a rolagem da lista a cada
+   * clique.
+   */
+  #selectItem(itemId: string): void {
+    if (this.#selectedId === itemId) return;
+    this.#selectedId = itemId;
+    for (const row of this.#root.querySelectorAll<HTMLElement>(".history-row")) {
+      row.setAttribute("aria-pressed", String(row.dataset.itemId === itemId));
+    }
+    const detail = this.#root.querySelector<HTMLElement>(".library-detail");
+    if (detail === null) return;
+    const selected = this.#items.find((item) => item.id === itemId);
+    detail.innerHTML = selected === undefined
+      ? "<p>Selecione um item para ver seus paths.</p>"
+      : this.#detail(selected);
+  }
+
+  /**
+   * Duplo clique na linha faz o mesmo que "Abrir no editor": um screenshot volta
+   * para o editor e uma sequência abre a revisão de frames, que é onde se escolhe
+   * quais prints copiar. O botão continua no detalhe — o gesto não se anuncia
+   * sozinho e não existe para quem navega por teclado.
+   */
+  #handleDoubleClick(event: Event): void {
+    if (this.#viewerIndex !== null) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const itemId = target?.closest<HTMLElement>(".history-row")?.dataset.itemId;
+    if (itemId === undefined) return;
+    event.preventDefault();
+    this.#openInEditor(itemId);
+  }
+
+  /** Caminho único do botão "Abrir no editor" e do duplo clique. */
+  #openInEditor(itemId: string): void {
+    const item = this.#items.find((candidate) => candidate.id === itemId);
+    if (item === undefined || !itemIsUsable(item)) {
+      this.#status = item?.trashedAtMs == null
+        ? "Este item não tem PNG disponível para abrir."
+        : "Restaure o item da lixeira antes de abri-lo.";
+      this.#statusError = true;
+      this.#render();
+      return;
+    }
+    void this.#run(() => this.#bridge.openHistoryItem(itemId), "Item reaberto no editor.");
+  }
+
   #handleHover(event: Event): void {
+    // Com o visualizador aberto o preview de hover não tem para onde apontar: a
+    // lista está atrás do overlay.
+    if (this.#viewerIndex !== null) {
+      return;
+    }
     const target = event.target instanceof Element ? event.target : null;
     const itemId = target?.closest<HTMLElement>(".history-row")?.dataset.itemId;
     if (itemId === undefined) {
@@ -497,6 +645,124 @@ export class HistoryView {
     this.#hoverTimer = null;
   }
 
+  #viewerMarkup(): string {
+    const index = this.#viewerIndex;
+    if (index === null) {
+      return "";
+    }
+    const caption = viewerCaption(this.#viewerDeck, index);
+    const slide = this.#viewerDeck[index];
+    const stage = this.#viewerError !== null
+      ? `<p class="history-viewer__state" role="alert">${escapeHtml(this.#viewerError)}</p>`
+      : this.#viewerUrl === null
+        ? '<p class="history-viewer__state">Carregando imagem…</p>'
+        : `<img class="history-viewer__image" src="${this.#viewerUrl}" alt="${escapeHtml(caption.detail)}" />`;
+    return `
+      <div class="history-viewer" data-role="history-viewer" role="dialog" aria-modal="true" aria-label="Visualizador de capturas">
+        <div class="history-viewer__backdrop" data-action="viewer-close"></div>
+        <div class="history-viewer__panel">
+          <header class="history-viewer__header">
+            <div>
+              <p class="eyebrow">${escapeHtml(caption.position)}</p>
+              <h2>${escapeHtml(caption.detail)}</h2>
+            </div>
+            <button class="button button--ghost" data-action="viewer-close" type="button">Fechar</button>
+          </header>
+          <div class="history-viewer__stage" data-busy="${this.#viewerLoading}">
+            <button class="viewer-step" data-action="viewer-prev" type="button" aria-label="Captura anterior" title="Anterior (seta esquerda)" ${index === 0 ? "disabled" : ""}>‹</button>
+            ${stage}
+            <button class="viewer-step" data-action="viewer-next" type="button" aria-label="Próxima captura" title="Próxima (seta direita)" ${index >= this.#viewerDeck.length - 1 ? "disabled" : ""}>›</button>
+          </div>
+          <footer class="history-viewer__footer">
+            <code>${escapeHtml(slide?.path ?? "")}</code>
+            <button class="button button--primary" data-action="viewer-edit" type="button" ${slide === undefined ? "disabled" : ""}>Abrir no editor</button>
+          </footer>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * O baralho é montado a partir da lista visível, então avançar respeita a busca
+   * e o filtro que o usuário deixou na tela.
+   */
+  #openViewer(itemId: string): void {
+    // O duplo clique alcança linhas que o botão "Visualizar" mostra desabilitadas,
+    // inclusive as da lixeira: a mesma regra vale para os dois caminhos.
+    const item = this.#items.find((candidate) => candidate.id === itemId);
+    if (item === undefined || !itemIsUsable(item)) {
+      this.#status = item?.trashedAtMs == null
+        ? "Este item não tem PNG disponível para visualizar."
+        : "Restaure o item da lixeira antes de visualizá-lo.";
+      this.#statusError = true;
+      this.#render();
+      return;
+    }
+    // Baralho do item clicado: as setas percorrem os frames desta captura e param
+    // nela. `itemIsUsable` já garantiu que sobra pelo menos um frame.
+    this.#viewerDeck = buildViewerDeck(item);
+    this.#clearPreview();
+    this.#viewerIndex = 0;
+    this.#viewerError = null;
+    this.#render();
+    void this.#loadViewerImage();
+  }
+
+  #closeViewer(): void {
+    this.#viewerIndex = null;
+    this.#viewerDeck = [];
+    this.#viewerRevision += 1;
+    this.#viewerLoading = false;
+    this.#viewerError = null;
+    this.#dropViewerImage();
+    this.#render();
+  }
+
+  #moveViewer(delta: number): void {
+    if (this.#viewerIndex === null) return;
+    this.#goToSlide(stepViewer(this.#viewerIndex, delta, this.#viewerDeck.length));
+  }
+
+  #goToSlide(next: number): void {
+    if (this.#viewerIndex === null || next === this.#viewerIndex) return;
+    this.#viewerIndex = next;
+    this.#viewerError = null;
+    this.#dropViewerImage();
+    this.#render();
+    void this.#loadViewerImage();
+  }
+
+  async #loadViewerImage(): Promise<void> {
+    const index = this.#viewerIndex;
+    const slide = index === null ? undefined : this.#viewerDeck[index];
+    if (slide === undefined) return;
+    const revision = ++this.#viewerRevision;
+    this.#viewerLoading = true;
+    try {
+      const bytes = await this.#bridge.readHistoryFrameImage(slide.itemId, slide.frameId);
+      if (!this.#mounted || revision !== this.#viewerRevision) return;
+      this.#dropViewerImage();
+      this.#viewerUrl = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    } catch (error: unknown) {
+      if (!this.#mounted || revision !== this.#viewerRevision) return;
+      this.#viewerError = error instanceof NativeBridgeError
+        ? error.message
+        : "A imagem deste frame não pôde ser lida.";
+    } finally {
+      if (this.#mounted && revision === this.#viewerRevision) {
+        this.#viewerLoading = false;
+        this.#render();
+      }
+    }
+  }
+
+  #dropViewerImage(): void {
+    if (this.#viewerUrl !== null) {
+      URL.revokeObjectURL(this.#viewerUrl);
+      this.#viewerUrl = null;
+    }
+  }
+
   #previewPanel(): HTMLElement | null {
     return this.#root.querySelector<HTMLElement>('[data-role="history-preview"]');
   }
@@ -568,6 +834,11 @@ export class HistoryView {
 
   #handleInput(event: Event): void {
     const input = event.target instanceof HTMLInputElement ? event.target : null;
+    if (input?.dataset.role === "autostart-toggle") {
+      // Vale no ato e é independente do formulário de armazenamento.
+      void this.#applyAutostart(input.checked);
+      return;
+    }
     if (input?.dataset.role === "history-query") {
       this.#query = input.value;
       this.#render();
@@ -592,6 +863,7 @@ export class HistoryView {
       case "library-history": this.#mode = "history"; this.#render(); return;
       case "open-storage": this.#mode = "settings"; this.#render(); return;
       case "open-hotkeys": closeSettingsMenu(this.#root); this.#options.onHotkeysRequested?.(); return;
+      case "open-account": closeSettingsMenu(this.#root); this.#options.onAccountRequested?.(); return;
       case "library-retry": void this.#load(); return;
       case "history-recheck": void this.#load(); return;
       case "clear-history-filters": this.#filter = "all"; this.#query = ""; this.#render(); return;
@@ -606,8 +878,20 @@ export class HistoryView {
         if (pending === "empty-trash") void this.#emptyTrash();
         return;
       }
-      case "select-history-item": this.#selectedId = itemId ?? null; this.#render(); return;
-      case "history-open": if (itemId !== undefined) void this.#run(() => this.#bridge.openHistoryItem(itemId), "Item reaberto no editor."); return;
+      case "select-history-item": if (itemId !== undefined) this.#selectItem(itemId); return;
+      case "history-view": if (itemId !== undefined) this.#openViewer(itemId); return;
+      case "viewer-close": this.#closeViewer(); return;
+      case "viewer-prev": this.#moveViewer(-1); return;
+      case "viewer-next": this.#moveViewer(1); return;
+      case "viewer-edit": {
+        const slide = this.#viewerIndex === null ? undefined : this.#viewerDeck[this.#viewerIndex];
+        if (slide === undefined) return;
+        const target = slide.itemId;
+        this.#closeViewer();
+        void this.#run(() => this.#bridge.openHistoryItem(target), "Item reaberto no editor.");
+        return;
+      }
+      case "history-open": if (itemId !== undefined) this.#openInEditor(itemId); return;
       case "history-copy": if (itemId !== undefined) void this.#updateItem(() => this.#bridge.copyHistoryItemPaths(itemId), "Caminho(s) copiado(s); TTL renovado."); return;
       case "history-keep": if (itemId !== undefined) {
         const item = this.#items.find((candidate) => candidate.id === itemId);
@@ -667,6 +951,28 @@ export class HistoryView {
       this.#items = this.#items.map((item) => item.id === updated.id ? updated : item);
       return updated;
     }, success);
+  }
+
+  /**
+   * O toggle nunca fica ligado por conta própria: o estado renderizado é sempre
+   * o que o Rust releu do registro depois da escrita.
+   */
+  async #applyAutostart(requested: boolean): Promise<void> {
+    try {
+      this.#autostart = await this.#bridge.setAutostartEnabled(requested);
+      this.#status = autostartCopy(this.#autostart).summary;
+      this.#statusError = this.#autostart.lastError !== null;
+    } catch (error: unknown) {
+      this.#autostart = {
+        enabled: false,
+        lastError: error instanceof NativeBridgeError
+          ? error.message
+          : "A inicialização automática não pôde ser alterada.",
+      };
+      this.#status = this.#autostart.lastError ?? "";
+      this.#statusError = true;
+    }
+    if (this.#mounted) this.#render();
   }
 
   async #saveSettings(): Promise<void> {

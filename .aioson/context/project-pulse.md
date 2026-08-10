@@ -1,23 +1,23 @@
 ---
 last_updated: 2026-08-10
-last_agent: planner
+last_agent: dev
 active_feature: subscriber-gate-autostart
-active_work: "subscriber-gate-autostart → @planner → in_progress"
+active_work: "subscriber-gate-autostart → @dev → in_progress"
 blockers: none
-next_recommendation: "@dev implements Phase 1 through the production path"
+next_recommendation: "Smoke de producao pelo operador e depois Fase 2"
 ---
 
 # Project Pulse
 
 ## Status
 
-- **Last agent:** @planner
+- **Last agent:** @dev
 - **Active feature:** subscriber-gate-autostart
-- **Active work:** subscriber-gate-autostart → @planner → in_progress
-- **Next:** @dev implements Phase 1 through the production path
+- **Active work:** subscriber-gate-autostart → @dev → in_progress
+- **Next:** Smoke de producao pelo operador e depois Fase 2
 
 ## Recent Activity
 
-- 2026-08-10 @product → subscriber-gate-autostart: PRD de residencia no Windows e acesso por assinatura criado
 - 2026-08-10 @sheldon → subscriber-gate-autostart: PRD enriched and approved
 - 2026-08-10 @planner → subscriber-gate-autostart: Executable vertical plan approved
+- 2026-08-10 @dev → subscriber-gate-autostart: Fases 1 e 3 implementadas com testes; Fase 2 aguarda a rota capture no aioson-com

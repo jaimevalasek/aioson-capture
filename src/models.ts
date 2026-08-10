@@ -130,6 +130,29 @@ export interface StorageSettings {
   permanentDirectory: string;
 }
 
+/** Espelha `account::SessionState`. `revoked` é a credencial recusada pelo servidor. */
+export type SessionState = "signedOut" | "connected" | "revoked";
+
+export interface ConnectedAccount {
+  userId: string;
+  email: string;
+  plan: string;
+}
+
+export interface AccountState {
+  session: SessionState;
+  account: ConnectedAccount | null;
+}
+
+/**
+ * Espelha `autostart::AutostartState`. `enabled` vem sempre do registro do
+ * Windows, nunca de uma preferência guardada em paralelo.
+ */
+export interface AutostartState {
+  enabled: boolean;
+  lastError: string | null;
+}
+
 export interface RuntimeSnapshot {
   phase: CoordinatorPhase;
   activeTarget: CaptureTarget | null;

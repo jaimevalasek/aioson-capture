@@ -112,6 +112,20 @@ kbd {
   transform: translateY(1px);
 }
 
+/*
+ * `[hidden] { display: none }` mora na folha do navegador, e qualquer `display`
+ * declarado aqui a vence — origem de autor ganha da origem da UA, não importa a
+ * especificidade. O resultado é um elemento com o atributo `hidden` que continua
+ * visível, e já mordeu quatro vezes neste app (o campo de texto do editor, o
+ * painel de estilo, o preview do histórico, o canvas). Esta regra devolve a
+ * semântica do atributo para o app inteiro; as regras companheiras espalhadas
+ * por `.editor-canvas[hidden]` e afins passam a ser redundantes, e ficam só como
+ * documentação local.
+ */
+[hidden] {
+  display: none !important;
+}
+
 .button[hidden] {
   display: none;
 }

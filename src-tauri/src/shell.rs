@@ -5,16 +5,17 @@ use std::sync::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    App, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    App, AppHandle, Emitter, Listener, Manager, PhysicalPosition, PhysicalSize, Runtime,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::{
-    AppError, AppResult,
+    AppError, AppResult, autostart,
+    account::{self, AccountRuntime, SessionState},
     assets::HotkeySettings,
     capture::{
         CaptureAsset,
@@ -413,17 +414,31 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            let _ = focus_active_or_launcher(app);
+            let _ = relaunch_target(app);
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        // O nome da entrada e o argumento sao fixos: o hook de desinstalacao do
+        // NSIS apaga esse nome e o `setup` reconhece esse argumento.
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name(autostart::AUTOSTART_ENTRY_NAME)
+                .arg(autostart::AUTOSTART_ARGUMENT)
+                .build(),
+        )
         .plugin(shortcut_plugin)
         .manage(RuntimeState::default())
+        .manage(AccountRuntime::default())
         .invoke_handler(tauri::generate_handler![
             commands::native_environment,
             commands::show_launcher,
             commands::hide_launcher,
             commands::hide_current_window,
+            commands::window_minimize,
+            commands::window_toggle_maximize,
+            commands::window_is_maximized,
+            commands::window_close,
+            commands::window_start_drag,
             commands::begin_region_capture,
             commands::begin_recording,
             commands::active_capture_context,
@@ -454,19 +469,37 @@ pub fn run() {
             commands::set_history_items_trashed,
             commands::empty_history_trash,
             commands::read_history_item_preview,
+            commands::read_history_frame_image,
             commands::open_history_item_folder,
             commands::get_storage_settings,
             commands::save_storage_settings,
             commands::get_hotkey_settings,
             commands::save_hotkey_settings,
+            commands::account_state,
+            commands::account_sign_in,
+            commands::account_sign_out,
+            commands::open_aioson_url,
+            commands::get_autostart_state,
+            commands::set_autostart_enabled,
             commands::runtime_snapshot,
         ])
         .setup(|app| {
             create_prewarmed_windows(app)?;
             create_tray(app)?;
             prewarm_primary_capture(app);
+            // A sessao gravada e lida do disco antes de qualquer rede: o app sobe
+            // pronto mesmo offline e so depois confirma a credencial.
+            account::restore(app.handle());
+            autostart::ensure_first_run_registration(app.handle());
             let _ = commands::initialize_persistence(app.handle());
             commands::register_persisted_shortcuts(app);
+            let _ = refresh_tray(app.handle());
+            account::confirm_restored_session(app.handle());
+            // Abrir o app manualmente apresenta a janela principal; subir pelo
+            // autostart nao apresenta janela nenhuma.
+            if !autostart::launched_from_autostart() {
+                let _ = show_editor(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -502,7 +535,14 @@ fn create_prewarmed_windows(app: &App) -> tauri::Result<()> {
     .inner_size(1120.0, 760.0)
     .min_inner_size(500.0, 640.0)
     .resizable(true)
-    .decorations(true)
+    // A janela principal desenha a propria barra de titulo (`src/chrome.ts`) para
+    // que "Nova captura" e "Gravar 30 s" fiquem sempre visiveis ao lado dos
+    // controles de janela. Decisao consciente do dono do produto: o Snap Layouts
+    // do Windows 11 vive no botao maximizar nativo e nao sobrevive a isso.
+    // Arrastar, duplo clique e os tres controles passam a ser nossos —
+    // `commands::window_*`. A borda de redimensionamento continua nativa porque a
+    // janela segue `resizable(true)`.
+    .decorations(false)
     .visible(false)
     .build()?;
 
@@ -578,19 +618,39 @@ fn prewarm_capture_target(region: PhysicalRect) {
     });
 }
 
+/// Como o tray se apresenta para um estado de sessao. O app tem uma unica arte de
+/// icone (`icons/tray-icon.png`), entao o estado e comunicado por tooltip e menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayPresentation {
+    pub tooltip: String,
+    pub open_label: String,
+}
+
+pub fn tray_presentation(session: SessionState) -> TrayPresentation {
+    match session {
+        SessionState::Connected => TrayPresentation {
+            tooltip: "Aioson Capture — pronto".to_string(),
+            open_label: "Abrir Aioson Capture".to_string(),
+        },
+        SessionState::SignedOut => TrayPresentation {
+            tooltip: "Aioson Capture — sem sessão".to_string(),
+            open_label: "Entrar na conta AIOSON".to_string(),
+        },
+        SessionState::Revoked => TrayPresentation {
+            tooltip: "Aioson Capture — sessão encerrada".to_string(),
+            open_label: "Entrar na conta AIOSON".to_string(),
+        },
+    }
+}
+
 fn create_tray(app: &App) -> tauri::Result<()> {
-    let capture = MenuItem::with_id(app, "capture", "Capturar região", true, None::<&str>)?;
-    let recording = MenuItem::with_id(app, "recording", "Gravar 30 s", true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "Abrir Aioson Capture", true, None::<&str>)?;
-    let exit = MenuItem::with_id(app, "exit", "Sair", true, None::<&str>)?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&capture, &recording, &open, &separator, &exit])?;
     let icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
+    let presentation = tray_presentation(SessionState::default());
 
     TrayIconBuilder::with_id("main")
         .icon(icon)
-        .tooltip("Aioson Capture")
-        .menu(&menu)
+        .tooltip(&presentation.tooltip)
+        .menu(&tray_menu(app.handle(), &presentation)?)
         .on_menu_event(|app, event| {
             if event.id() == "capture" {
                 let _ = begin_selection(app, CaptureMode::Screenshot);
@@ -603,7 +663,51 @@ fn create_tray(app: &App) -> tauri::Result<()> {
                 app.exit(0);
             }
         })
+        .on_tray_icon_event(|tray, event| {
+            // Clique direto no ícone abre a janela principal (AC-TRAY-03); o menu
+            // de contexto continua sendo o botão direito.
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let _ = show_editor(tray.app_handle());
+            }
+        })
         .build(app)?;
+
+    // O tray acompanha o estado da conta sem que o módulo de conta precise
+    // conhecer a bandeja.
+    let handle = app.handle().clone();
+    app.listen(account::ACCOUNT_CHANGED_EVENT, move |_| {
+        let _ = refresh_tray(&handle);
+    });
+    Ok(())
+}
+
+fn tray_menu<R: Runtime>(
+    app: &AppHandle<R>,
+    presentation: &TrayPresentation,
+) -> tauri::Result<Menu<R>> {
+    let capture = MenuItem::with_id(app, "capture", "Capturar região", true, None::<&str>)?;
+    let recording = MenuItem::with_id(app, "recording", "Gravar 30 s", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", &presentation.open_label, true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "exit", "Sair", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    Menu::with_items(app, &[&capture, &recording, &open, &separator, &exit])
+}
+
+pub fn refresh_tray<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let Some(tray) = app.tray_by_id("main") else {
+        return Ok(());
+    };
+    let session = account::state(app)
+        .map(|state| state.session)
+        .unwrap_or_default();
+    let presentation = tray_presentation(session);
+    tray.set_tooltip(Some(&presentation.tooltip))?;
+    tray.set_menu(Some(tray_menu(app, &presentation)?))?;
     Ok(())
 }
 
@@ -764,6 +868,19 @@ pub fn show_editor<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     editor.show()?;
     editor.set_focus()?;
     Ok(())
+}
+
+/// Destino de um relancamento do executavel com o app ja residente. Sem sessao
+/// ativa o launcher de captura nao ajuda: quem relancou precisa da janela
+/// principal para entrar na conta.
+pub fn relaunch_target<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let connected = account::state(app)
+        .map(|state| state.session == SessionState::Connected)
+        .unwrap_or(false);
+    if connected {
+        return focus_active_or_launcher(app);
+    }
+    show_editor(app)
 }
 
 pub fn focus_active_or_launcher<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
@@ -960,4 +1077,56 @@ fn position_recording_hud<R: Runtime>(
 fn required_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> AppResult<WebviewWindow<R>> {
     app.get_webview_window(label)
         .ok_or_else(|| AppError::internal("Uma superfície pré-aquecida não está disponível."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// AC-SUBSCRIBER-GATE-AUTOSTART-TRAY-01: o tooltip distingue os estados com a
+    /// arte de ícone única já existente, e com sessão ativa o menu fica idêntico
+    /// ao comportamento atual.
+    #[test]
+    fn the_tray_tooltip_tells_the_states_apart() {
+        let ready = tray_presentation(SessionState::Connected);
+        let signed_out = tray_presentation(SessionState::SignedOut);
+        let revoked = tray_presentation(SessionState::Revoked);
+
+        assert_eq!(ready.tooltip, "Aioson Capture — pronto");
+        assert_eq!(ready.open_label, "Abrir Aioson Capture");
+        assert!(signed_out.tooltip.contains("sem sessão"));
+        assert!(revoked.tooltip.contains("sessão encerrada"));
+
+        let tooltips = [&ready.tooltip, &signed_out.tooltip, &revoked.tooltip];
+        for tooltip in tooltips {
+            assert!(tooltip.starts_with("Aioson Capture"));
+        }
+        assert_eq!(
+            tooltips.iter().collect::<std::collections::HashSet<_>>().len(),
+            3
+        );
+    }
+
+    /// Sem sessão o item de abrir convida a entrar; a ação continua sendo a
+    /// mesma janela principal.
+    #[test]
+    fn the_open_item_invites_signing_in_when_there_is_no_session() {
+        assert_eq!(
+            tray_presentation(SessionState::SignedOut).open_label,
+            "Entrar na conta AIOSON"
+        );
+        assert_eq!(
+            tray_presentation(SessionState::Revoked).open_label,
+            tray_presentation(SessionState::SignedOut).open_label
+        );
+    }
+
+    /// O estado inicial do tray, antes de qualquer leitura de disco, é "sem sessão".
+    #[test]
+    fn starts_from_the_signed_out_presentation() {
+        assert_eq!(
+            tray_presentation(SessionState::default()),
+            tray_presentation(SessionState::SignedOut)
+        );
+    }
 }

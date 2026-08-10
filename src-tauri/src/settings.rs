@@ -68,6 +68,28 @@ pub fn settings_directory(app_local_data: &Path) -> PathBuf {
     app_local_data.join("settings").join("storage")
 }
 
+/// Sufixo do marcador de primeira execucao do autostart.
+const AUTOSTART_MARKER: &str = "first-run";
+
+/// Base do marcador booleano de autostart.
+///
+/// A preferencia de autostart NAO entra em `StorageSettings`: bumpar
+/// `SETTINGS_VERSION` faria `validate_text` (`:38`) rejeitar todo snapshot ja
+/// gravado e `load` (`:71`) devolver `settings_corrupt` para quem ja usa o app.
+/// O estado real do autostart mora no registro do Windows; aqui fica so a marca
+/// de "a primeira execucao ja tentou registrar".
+pub fn autostart_marker_base(app_local_data: &Path) -> PathBuf {
+    app_local_data.join("settings").join("autostart")
+}
+
+pub fn autostart_first_run_done(base: &Path) -> bool {
+    atomic_file::marker_exists(base, AUTOSTART_MARKER)
+}
+
+pub fn mark_autostart_first_run(base: &Path) -> AppResult<()> {
+    atomic_file::set_marker(base, AUTOSTART_MARKER, true)
+}
+
 pub fn load(directory: &Path, defaults: StorageSettings) -> AppResult<StorageSettings> {
     let snapshots = snapshot_paths(directory)?;
     if snapshots.is_empty() {
@@ -169,5 +191,47 @@ fn prune_snapshots(directory: &Path) {
         .skip(SNAPSHOTS_TO_KEEP)
     {
         let _ = fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// O marcador de autostart é uma marca própria: não toca em `StorageSettings`.
+    #[test]
+    fn marks_the_first_autostart_registration_only_once() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let base = autostart_marker_base(root.path());
+        assert!(!autostart_first_run_done(&base));
+
+        mark_autostart_first_run(&base).expect("mark");
+        assert!(autostart_first_run_done(&base));
+
+        // Idempotente: reabrir o app não tenta registrar de novo.
+        mark_autostart_first_run(&base).expect("second mark");
+        assert!(autostart_first_run_done(&base));
+    }
+
+    /// Controle de compatibilidade do plano: um snapshot `version: 1` já gravado
+    /// continua carregando depois desta feature. Nenhuma migração foi introduzida.
+    #[test]
+    fn an_existing_version_one_snapshot_still_loads_after_the_autostart_marker() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let directory = settings_directory(root.path());
+        let capture = root.path().join("capturas");
+        let permanent = root.path().join("permanentes");
+        let existing = StorageSettings {
+            version: 1,
+            retention_hours: 12,
+            capture_directory: capture.to_string_lossy().into_owned(),
+            permanent_directory: permanent.to_string_lossy().into_owned(),
+        };
+        persist(&directory, &existing).expect("persist");
+
+        mark_autostart_first_run(&autostart_marker_base(root.path())).expect("mark");
+
+        let defaults = StorageSettings::defaults(&capture, &permanent);
+        assert_eq!(load(&directory, defaults).expect("load"), existing);
     }
 }

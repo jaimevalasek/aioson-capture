@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  autostartCopy,
   bulkConfirmCopy,
   filterHistoryItems,
   historyEmptyMessage,
@@ -8,6 +9,7 @@ import {
   historyPreviewFrame,
   historyPreviewPosition,
   itemIsKept,
+  itemIsUsable,
   trashPurgeMessage,
 } from "./history";
 import type { CatalogItem } from "./models";
@@ -54,6 +56,30 @@ describe("local history", () => {
   });
 });
 
+describe("abrir no visualizador", () => {
+  /** O duplo clique alcança linhas que o botão mostra desabilitadas. */
+  it("recusa item na lixeira", () => {
+    expect(itemIsUsable(item("ok", "screenshot", "C:\\captures\\a.png"))).toBe(true);
+    expect(itemIsUsable(item("no", "screenshot", "C:\\captures\\a.png", false, true))).toBe(false);
+  });
+
+  it("recusa item sem nenhum frame desenhável", () => {
+    const gone = item("gone", "screenshot", "C:\\captures\\a.png");
+    gone.frames[0]!.missing = true;
+    expect(itemIsUsable(gone)).toBe(false);
+
+    const dropped = item("dropped", "sequence", "C:\\captures\\b.png");
+    dropped.frames[0]!.removed = true;
+    expect(itemIsUsable(dropped)).toBe(false);
+  });
+
+  it("aceita item com pelo menos um frame utilizável", () => {
+    const partial = item("partial", "sequence", "C:\\captures\\c.png");
+    partial.frames.push({ ...partial.frames[0]!, id: "second", index: 2, missing: true });
+    expect(itemIsUsable(partial)).toBe(true);
+  });
+});
+
 describe("history hover preview", () => {
   const row = { top: 300, left: 200, right: 620, height: 62 };
   const panel = { width: 420, height: 360 };
@@ -91,6 +117,33 @@ describe("history hover preview", () => {
     broken.frames[0]!.missing = true;
     expect(historyPreviewFrame(broken)).toBeNull();
     expect(historyPreviewCaption(broken)).toContain("PNG ausente");
+  });
+});
+
+describe("iniciar com o Windows", () => {
+  /** AC-SUBSCRIBER-GATE-AUTOSTART-CONTROL-01: o texto descreve o estado real. */
+  it("descreve ligado e desligado de formas distintas", () => {
+    const on = autostartCopy({ enabled: true, lastError: null });
+    const off = autostartCopy({ enabled: false, lastError: null });
+    expect(on.tone).toBe("neutral");
+    expect(off.tone).toBe("neutral");
+    expect(on.summary).toContain("tray");
+    expect(on.summary).not.toBe(off.summary);
+  });
+
+  /** AC-SUBSCRIBER-GATE-AUTOSTART-CONTROL-02: recusa do sistema aparece como erro. */
+  it("mostra o motivo da recusa em vez de fingir que ligou", () => {
+    const refused = autostartCopy({
+      enabled: false,
+      lastError: "O Windows recusou registrar a inicialização automática.",
+    });
+    expect(refused.tone).toBe("error");
+    expect(refused.summary).toContain("recusou");
+  });
+
+  it("não afirma nada enquanto o registro não foi lido", () => {
+    expect(autostartCopy(null).summary).toContain("Lendo");
+    expect(autostartCopy(null).tone).toBe("neutral");
   });
 });
 

@@ -1,7 +1,9 @@
 import type { CaptureAsset, SequenceFrame, SequenceReview } from "./models";
 import type { NativeBridge } from "./native-bridge";
-import { NativeBridgeError } from "./native-bridge";
+import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { closeSettingsMenu, settingsMenuMarkup, shouldHandleCopyShortcut } from "./editor";
+import { appChromeMarkup, wireAppChrome } from "./chrome";
+import { stepViewer } from "./viewer";
 
 export function toggleFrameSelection(
   selected: ReadonlySet<string>,
@@ -59,6 +61,7 @@ export interface SequenceReviewViewOptions {
   onHistoryRequested?: () => void;
   onHotkeysRequested?: () => void;
   onStorageRequested?: () => void;
+  onAccountRequested?: () => void;
 }
 
 function escapeHtml(value: string): string {
@@ -84,6 +87,21 @@ function statusCopy(review: SequenceReview): string {
   return `${review.frames.length} PNG${review.frames.length === 1 ? "" : "s"} em ordem cronológica.`;
 }
 
+/**
+ * Frames que o visualizador consegue mostrar agora: os que já têm preview
+ * decodificado em memória, em ordem cronológica. Navegar para um frame sem
+ * imagem só mostraria um quadro vazio, então ele fica fora do baralho — inclusive
+ * os removidos, que nem chegam a ter preview.
+ */
+export function reviewPreviewDeck(
+  frames: readonly SequenceFrame[],
+  loaded: ReadonlySet<string>,
+): SequenceFrame[] {
+  return [...frames]
+    .sort((left, right) => left.index - right.index)
+    .filter((frame) => loaded.has(frame.id));
+}
+
 export class SequenceReviewView {
   readonly #root: HTMLElement;
   readonly #bridge: NativeBridge;
@@ -93,6 +111,8 @@ export class SequenceReviewView {
   #previewUrls = new Map<string, string>();
   #failedPreviews = new Set<string>();
   #removedHistory: string[] = [];
+  /** Frame aberto no visualizador; `null` com o diálogo fechado. */
+  #previewFrameId: string | null = null;
   #abortController: AbortController | null = null;
   #mounted = false;
   #status = "Selecione manualmente os frames que melhor explicam o comportamento.";
@@ -118,12 +138,17 @@ export class SequenceReviewView {
     this.#root.addEventListener("click", (event) => this.#handleClick(event), { signal });
     this.#root.addEventListener("change", (event) => this.#handleChange(event), { signal });
     window.addEventListener("keydown", (event) => this.#handleKeydown(event), { signal });
+    wireAppChrome(this.#root, this.#bridge, {
+      onCapture: () => void this.#bridge.beginRegionCapture().catch((error: unknown) => this.#report(error)),
+      onRecord: () => void this.#bridge.beginRecording().catch((error: unknown) => this.#report(error)),
+    }, signal);
     this.#render();
     void this.#loadPreviews();
   }
 
   unmount(): void {
     this.#mounted = false;
+    this.#previewFrameId = null;
     this.#abortController?.abort();
     this.#abortController = null;
     for (const url of this.#previewUrls.values()) {
@@ -156,6 +181,7 @@ export class SequenceReviewView {
     this.#root.className = "surface surface--editor";
     this.#root.innerHTML = `
       <section class="review-shell" aria-labelledby="review-title">
+        ${appChromeMarkup({ windowControls: isNativeRuntime() })}
         <header class="editor-topbar review-topbar">
           <div class="brand-lockup">
             <span class="brand-lockup__mark" aria-hidden="true"></span>
@@ -222,11 +248,71 @@ export class SequenceReviewView {
 
         <dialog class="frame-preview-dialog" data-role="preview-dialog">
           <button class="icon-button frame-preview-dialog__close" data-action="close-preview" type="button" aria-label="Fechar preview">×</button>
-          <img data-role="dialog-image" alt="Preview ampliado do frame" />
+          <div class="frame-preview-dialog__stage">
+            <button class="viewer-step" data-action="preview-prev" type="button" aria-label="Frame anterior" title="Anterior (seta esquerda)">‹</button>
+            <img data-role="dialog-image" alt="Preview ampliado do frame" />
+            <button class="viewer-step" data-action="preview-next" type="button" aria-label="Próximo frame" title="Próximo (seta direita)">›</button>
+          </div>
           <p data-role="dialog-caption"></p>
         </dialog>
       </section>
     `;
+    // O `innerHTML` acima recria o `<dialog>`, o que fecha o que estava aberto.
+    // Como o carregamento dos previews repinta a tela várias vezes, sem isto o
+    // visualizador fecharia sozinho no meio da revisão.
+    this.#syncPreviewDialog();
+  }
+
+  #previewDeck(): SequenceFrame[] {
+    return reviewPreviewDeck(this.#review.frames, new Set(this.#previewUrls.keys()));
+  }
+
+  #syncPreviewDialog(): void {
+    const dialog = this.#root.querySelector<HTMLDialogElement>('[data-role="preview-dialog"]');
+    if (dialog === null) return;
+    const frameId = this.#previewFrameId;
+    if (frameId === null) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    const deck = this.#previewDeck();
+    const index = deck.findIndex((frame) => frame.id === frameId);
+    const frame = deck[index];
+    const url = frame === undefined ? undefined : this.#previewUrls.get(frame.id);
+    if (frame === undefined || url === undefined) {
+      // O frame saiu do baralho (removido, ou o preview foi revogado): fecha em
+      // vez de deixar uma imagem que já não corresponde ao que está escrito.
+      this.#previewFrameId = null;
+      if (dialog.open) dialog.close();
+      return;
+    }
+    const image = dialog.querySelector<HTMLImageElement>('[data-role="dialog-image"]');
+    const caption = dialog.querySelector<HTMLElement>('[data-role="dialog-caption"]');
+    const previous = dialog.querySelector<HTMLButtonElement>('[data-action="preview-prev"]');
+    const next = dialog.querySelector<HTMLButtonElement>('[data-action="preview-next"]');
+    if (image !== null) image.src = url;
+    if (caption !== null) {
+      caption.textContent = `${index + 1} de ${deck.length} · Frame ${String(frame.index).padStart(2, "0")} · ${timestampLabel(frame.offsetMs)} · ${frame.asset.width} × ${frame.asset.height}`;
+    }
+    if (previous !== null) previous.disabled = index === 0;
+    if (next !== null) next.disabled = index >= deck.length - 1;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  #stepPreview(delta: number): void {
+    if (this.#previewFrameId === null) return;
+    const deck = this.#previewDeck();
+    const current = deck.findIndex((frame) => frame.id === this.#previewFrameId);
+    if (current === -1) return;
+    const target = deck[stepViewer(current, delta, deck.length)];
+    if (target === undefined || target.id === this.#previewFrameId) return;
+    this.#previewFrameId = target.id;
+    this.#syncPreviewDialog();
+  }
+
+  #closePreview(): void {
+    this.#previewFrameId = null;
+    this.#root.querySelector<HTMLDialogElement>('[data-role="preview-dialog"]')?.close();
   }
 
   #frameCard(frame: SequenceFrame): string {
@@ -344,7 +430,13 @@ export class SequenceReviewView {
         }
         return;
       case "close-preview":
-        this.#root.querySelector<HTMLDialogElement>('[data-role="preview-dialog"]')?.close();
+        this.#closePreview();
+        return;
+      case "preview-prev":
+        this.#stepPreview(-1);
+        return;
+      case "preview-next":
+        this.#stepPreview(1);
         return;
       case "edit-frame":
         if (frameId !== undefined) {
@@ -373,6 +465,10 @@ export class SequenceReviewView {
         closeSettingsMenu(this.#root);
         this.#options.onStorageRequested?.();
         return;
+      case "open-account":
+        closeSettingsMenu(this.#root);
+        this.#options.onAccountRequested?.();
+        return;
       default:
         return;
     }
@@ -400,10 +496,15 @@ export class SequenceReviewView {
 
   #handleKeydown(event: KeyboardEvent): void {
     const dialog = this.#root.querySelector<HTMLDialogElement>('[data-role="preview-dialog"]');
-    if (event.key === "Escape" && dialog?.open) {
-      event.preventDefault();
-      dialog.close();
-      return;
+    if (dialog?.open === true) {
+      // Com o visualizador aberto ele fica com as setas: a seleção de frames por
+      // trás continua onde está.
+      switch (event.key) {
+        case "Escape": event.preventDefault(); this.#closePreview(); return;
+        case "ArrowRight": event.preventDefault(); this.#stepPreview(1); return;
+        case "ArrowLeft": event.preventDefault(); this.#stepPreview(-1); return;
+        default: break;
+      }
     }
     const settingsMenu = this.#root.querySelector<HTMLDetailsElement>('[data-role="settings-menu"]');
     if (event.key === "Escape" && settingsMenu?.open === true) {
@@ -469,22 +570,11 @@ export class SequenceReviewView {
   }
 
   #openPreview(frameId: string): void {
-    const frame = this.#review.frames.find((candidate) => candidate.id === frameId);
-    const url = this.#previewUrls.get(frameId);
-    const dialog = this.#root.querySelector<HTMLDialogElement>('[data-role="preview-dialog"]');
-    if (frame === undefined || url === undefined || dialog === null) {
+    if (!this.#previewUrls.has(frameId)) {
       return;
     }
-    const image = dialog.querySelector<HTMLImageElement>('[data-role="dialog-image"]');
-    const caption = dialog.querySelector<HTMLElement>('[data-role="dialog-caption"]');
-    if (image === null) {
-      return;
-    }
-    image.src = url;
-    if (caption !== null) {
-      caption.textContent = `Frame ${String(frame.index).padStart(2, "0")} · ${timestampLabel(frame.offsetMs)} · ${frame.asset.width} × ${frame.asset.height}`;
-    }
-    dialog.showModal();
+    this.#previewFrameId = frameId;
+    this.#syncPreviewDialog();
   }
 
   async #editFrame(frameId: string): Promise<void> {

@@ -14,10 +14,29 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
+base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# `tauri` ja resolve `reqwest` 0.13 no lockfile, porem sem backend TLS. Reusamos a
+# mesma versao habilitando apenas rustls: um segundo stack HTTP (ou OpenSSL) nao
+# acrescentaria nada e dobraria a superficie de dependencia.
+#
+# `rustls-no-provider` em vez de `rustls` porque o provedor padrao do reqwest
+# (aws-lc-rs) exige CMake e NASM instalados na maquina de build. O `ring` publica
+# o assembly do Windows ja gerado e compila so com o toolchain MSVC que este
+# projeto ja usa; a escolha do provedor fica explicita em `account::api`.
+reqwest = { version = "0.13", default-features = false, features = [
+  "rustls-no-provider",
+  "json",
+] }
+rustls = { version = "0.23", default-features = false, features = [
+  "ring",
+  "std",
+  "tls12",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.11.5", features = ["tray-icon", "image-png", "image-ico"] }
+tauri-plugin-autostart = "2.5.1"
 tauri-plugin-clipboard-manager = "2.3.2"
 tauri-plugin-global-shortcut = "2.3.2"
 tauri-plugin-opener = "2.5.4"
@@ -34,7 +53,9 @@ windows = { version = "0.62.2", features = [
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
   "Win32_Graphics_Gdi",
+  "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
+  "Win32_System_Registry",
   "Win32_UI_HiDpi",
   "Win32_UI_WindowsAndMessaging",
 ] }

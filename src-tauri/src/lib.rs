@@ -1,6 +1,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod account;
 pub mod assets;
+pub mod autostart;
 pub mod capture;
 pub mod clipboard;
 pub mod commands;

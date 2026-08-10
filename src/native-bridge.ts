@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  AccountState,
   AppFailure,
+  AutostartState,
   CaptureAsset,
   CaptureMode,
   CaptureSelectionContext,
@@ -136,6 +138,27 @@ export const nativeBridge = {
     return callNative<void>("hide_current_window");
   },
 
+  windowMinimize(): Promise<void> {
+    return callNative<void>("window_minimize");
+  },
+
+  /** Devolve o estado depois da troca, para a barra reetiquetar o botão. */
+  windowToggleMaximize(): Promise<boolean> {
+    return callNative<boolean>("window_toggle_maximize");
+  },
+
+  windowIsMaximized(): Promise<boolean> {
+    return callNative<boolean>("window_is_maximized");
+  },
+
+  windowClose(): Promise<void> {
+    return callNative<void>("window_close");
+  },
+
+  windowStartDrag(): Promise<void> {
+    return callNative<void>("window_start_drag");
+  },
+
   beginRegionCapture(): Promise<CaptureSelectionContext> {
     return callNative<CaptureSelectionContext>("begin_region_capture");
   },
@@ -264,6 +287,11 @@ export const nativeBridge = {
     return callNative<ArrayBuffer>("read_history_item_preview", { itemId });
   },
 
+  /** Imagem em tamanho de leitura de um frame específico, para o visualizador. */
+  readHistoryFrameImage(itemId: string, frameId: string): Promise<ArrayBuffer> {
+    return callNative<ArrayBuffer>("read_history_frame_image", { itemId, frameId });
+  },
+
   openHistoryItemFolder(itemId: string): Promise<void> {
     return callNative<void>("open_history_item_folder", { itemId });
   },
@@ -282,6 +310,35 @@ export const nativeBridge = {
 
   saveHotkeySettings(settings: HotkeySettings): Promise<HotkeySettings> {
     return callNative<HotkeySettings>("save_hotkey_settings", { settings });
+  },
+
+  accountState(): Promise<AccountState> {
+    return callNative<AccountState>("account_state");
+  },
+
+  /** A senha só existe nesta chamada: o processo nativo troca por token e a descarta. */
+  accountSignIn(email: string, password: string): Promise<AccountState> {
+    return callNative<AccountState>("account_sign_in", {
+      credentials: { email, password },
+    });
+  },
+
+  accountSignOut(): Promise<AccountState> {
+    return callNative<AccountState>("account_sign_out");
+  },
+
+  /** O destino é validado no processo nativo: só páginas do aioson.com abrem. */
+  openAiosonUrl(url: string): Promise<void> {
+    return callNative<void>("open_aioson_url", { url });
+  },
+
+  getAutostartState(): Promise<AutostartState> {
+    return callNative<AutostartState>("get_autostart_state");
+  },
+
+  /** Devolve o estado relido do registro, com o motivo quando o Windows recusa. */
+  setAutostartEnabled(enabled: boolean): Promise<AutostartState> {
+    return callNative<AutostartState>("set_autostart_enabled", { enabled });
   },
 
   runtimeSnapshot(): Promise<RuntimeSnapshot> {
@@ -322,6 +379,10 @@ export const nativeBridge = {
 
   onHotkeysUpdated(handler: (settings: HotkeySettings) => void): Promise<UnlistenFn> {
     return subscribe("hotkeys-updated", handler);
+  },
+
+  onAccountChanged(handler: (state: AccountState) => void): Promise<UnlistenFn> {
+    return subscribe("account-changed", handler);
   },
 };
 

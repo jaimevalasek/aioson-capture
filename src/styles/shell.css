@@ -130,7 +130,8 @@
 
 .editor-shell {
   display: grid;
-  grid-template-rows: 64px minmax(0, 1fr) 34px;
+  /* Barra de título do app, topbar da tela, conteúdo, status. */
+  grid-template-rows: 40px 64px minmax(0, 1fr) 34px;
   height: 100%;
 }
 
@@ -662,11 +663,24 @@
     padding: 0 var(--space-3);
   }
 
-  .editor-topbar__actions [data-action="new-capture"],
-  .editor-topbar__actions [data-action="new-recording"],
   .evidence-rail,
   .editor-statusbar span:last-child {
     display: none;
+  }
+
+  /* Com o trilho escondido, o "Voltar aos frames" da barra é o único caminho de
+     volta para a sequência — precisa caber. A marca cede o espaço, como já cede
+     na biblioteca e na conta. */
+  .editor-shell .brand-lockup > div {
+    display: none;
+  }
+
+  .editor-topbar__actions {
+    gap: 4px;
+  }
+
+  .editor-topbar__actions .button {
+    padding-inline: var(--space-2);
   }
 
   .editor-layout {

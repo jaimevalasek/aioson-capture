@@ -1,5 +1,6 @@
-import type { CaptureAsset, SequenceReview } from "./models";
+import type { AccountState, CaptureAsset, SequenceReview } from "./models";
 import type { NativeBridge } from "./native-bridge";
+import { AccountView, SIGNED_OUT, isConnected } from "./account";
 import { CaptureEditor } from "./editor";
 import { HistoryView, type HistoryMode } from "./history";
 import { SequenceReviewView } from "./review";
@@ -10,7 +11,9 @@ export class EditorWorkspace {
   #editor: CaptureEditor | null = null;
   #reviewView: SequenceReviewView | null = null;
   #historyView: HistoryView | null = null;
+  #accountView: AccountView | null = null;
   #review: SequenceReview | null = null;
+  #account: AccountState = SIGNED_OUT;
   #unlisteners: Array<() => void> = [];
   #mounted = false;
   #viewRevision = 0;
@@ -34,6 +37,11 @@ export class EditorWorkspace {
         this.#showReview(review);
       }),
     );
+    this.#trackUnlisten(
+      this.#bridge.onAccountChanged((account) => {
+        this.#applyAccount(account);
+      }),
+    );
     void this.#restoreCurrentView();
   }
 
@@ -46,6 +54,8 @@ export class EditorWorkspace {
     this.#reviewView = null;
     this.#historyView?.unmount();
     this.#historyView = null;
+    this.#accountView?.unmount();
+    this.#accountView = null;
     for (const unlisten of this.#unlisteners.splice(0)) {
       unlisten();
     }
@@ -54,12 +64,20 @@ export class EditorWorkspace {
   async #restoreCurrentView(): Promise<void> {
     const revision = ++this.#viewRevision;
     try {
-      const [snapshot, review, asset] = await Promise.all([
+      const [account, snapshot, review, asset] = await Promise.all([
+        this.#bridge.accountState(),
         this.#bridge.runtimeSnapshot(),
         this.#bridge.currentSequenceReview(),
         this.#bridge.currentAsset(),
       ]);
       if (!this.#mounted || revision !== this.#viewRevision) {
+        return;
+      }
+      this.#account = account;
+      // Sem sessão a janela principal abre direto na tela de entrada; com sessão
+      // o comportamento atual é preservado.
+      if (!isConnected(account)) {
+        this.#showAccount();
         return;
       }
       if (snapshot.hasCurrentSequenceReview && review !== null) {
@@ -74,6 +92,50 @@ export class EditorWorkspace {
     }
   }
 
+  /**
+   * A sessão pode cair enquanto o app está aberto: quando isso acontece a tela
+   * de entrada assume, e ao reconectar o usuário volta ao editor.
+   */
+  #applyAccount(account: AccountState): void {
+    if (!this.#mounted) return;
+    const wasConnected = isConnected(this.#account);
+    this.#account = account;
+    if (this.#accountView !== null) {
+      this.#accountView.applyState(account);
+      return;
+    }
+    if (wasConnected && !isConnected(account)) {
+      this.#showAccount();
+    }
+  }
+
+  #showAccount(): void {
+    if (!this.#mounted) {
+      return;
+    }
+    this.#viewRevision += 1;
+    this.#editor?.unmount();
+    this.#editor = null;
+    this.#reviewView?.unmount();
+    this.#reviewView = null;
+    this.#historyView?.unmount();
+    this.#historyView = null;
+    this.#accountView?.unmount();
+    const view = new AccountView(this.#root, this.#bridge, {
+      onBack: () => this.#leaveAccount(),
+      onHotkeysRequested: () => this.#openHotkeysFromElsewhere(),
+      onStorageRequested: () => this.#showHistory("editor", "settings"),
+    });
+    this.#accountView = view;
+    view.mount(this.#account);
+  }
+
+  #leaveAccount(): void {
+    void this.#bridge.currentAsset()
+      .then((asset) => this.#showEditor(asset))
+      .catch(() => this.#showEditor(null));
+  }
+
   #showEditor(asset: CaptureAsset | null, openHotkeys = false): void {
     if (!this.#mounted) {
       return;
@@ -83,6 +145,8 @@ export class EditorWorkspace {
     this.#reviewView = null;
     this.#historyView?.unmount();
     this.#historyView = null;
+    this.#accountView?.unmount();
+    this.#accountView = null;
     this.#editor?.unmount();
     const onReviewRequested = this.#review === null ? {} : {
       onReviewRequested: () => {
@@ -95,6 +159,7 @@ export class EditorWorkspace {
       listenForCaptureEvents: false,
       onHistoryRequested: () => this.#showHistory("editor"),
       onStorageRequested: () => this.#showHistory("editor", "settings"),
+      onAccountRequested: () => this.#showAccount(),
       openHotkeysOnMount: openHotkeys,
       ...onReviewRequested,
     });
@@ -121,6 +186,8 @@ export class EditorWorkspace {
     this.#editor = null;
     this.#historyView?.unmount();
     this.#historyView = null;
+    this.#accountView?.unmount();
+    this.#accountView = null;
     this.#reviewView?.unmount();
     const view = new SequenceReviewView(this.#root, this.#bridge, review, {
       onEditFrame: (asset, currentReview) => {
@@ -133,6 +200,7 @@ export class EditorWorkspace {
       onHistoryRequested: () => this.#showHistory("review"),
       onHotkeysRequested: () => this.#openHotkeysFromElsewhere(),
       onStorageRequested: () => this.#showHistory("review", "settings"),
+      onAccountRequested: () => this.#showAccount(),
     });
     this.#reviewView = view;
     view.mount();
@@ -147,10 +215,13 @@ export class EditorWorkspace {
     this.#editor = null;
     this.#reviewView?.unmount();
     this.#reviewView = null;
+    this.#accountView?.unmount();
+    this.#accountView = null;
     this.#historyView?.unmount();
     const view = new HistoryView(this.#root, this.#bridge, {
       initialMode,
       onHotkeysRequested: () => this.#openHotkeysFromElsewhere(),
+      onAccountRequested: () => this.#showAccount(),
       onBack: () => {
         if (origin === "review" && this.#review !== null) {
           this.#showReview(this.#review);
