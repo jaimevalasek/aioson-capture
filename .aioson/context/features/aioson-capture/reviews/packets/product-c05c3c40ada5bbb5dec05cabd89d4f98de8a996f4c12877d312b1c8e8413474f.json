@@ -1,0 +1,44 @@
+{
+  "packet_id": "sha256:c05c3c40ada5bbb5dec05cabd89d4f98de8a996f4c12877d312b1c8e8413474f",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "aioson-capture",
+  "agent": "product",
+  "profile": "framing",
+  "review_mode": "self_review",
+  "artifact": {
+    "path": ".aioson/context/prd-aioson-capture.md",
+    "sha256": "ee57fad4bab74648e2e1466bf8d2bc60b44c591d3b235ea59b262991ff3634ec",
+    "bytes": 33802
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    },
+    {
+      "kind": "briefing",
+      "path": ".aioson/briefings/aioson-capture/briefings.md",
+      "sha256": "f01c915e080e1d1f1c254701caba3fc967d1609d276d36825209db47db1136fe",
+      "bytes": 25196
+    },
+    {
+      "kind": "scope-expansion",
+      "path": ".aioson/context/features/aioson-capture/scope-expansion.md",
+      "sha256": "80f554284de340fd9e3d748e1a676596de7511c26ce6845dc5aa4b0327092c1e",
+      "bytes": 6449
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/framing.md",
+  "challenge_lenses": [
+    "problem",
+    "user-value",
+    "scope",
+    "assumptions",
+    "future-state",
+    "ownership"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-08-09T02:42:53.097Z"
+}

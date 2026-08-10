@@ -1,0 +1,256 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:c565be3a551d64c3d56bc6432516cd7e1ca0b809b809a9fb38a08fdccc2239e4",
+  "feature_slug": "subscriber-gate-autostart",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-subscriber-gate-autostart.md",
+    "sha256": "04c159d65627604f34c546678e5b025b5a457768dda8a4823861dfbb1f6f7ad0"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "Duas passagens independentes sobre o PRD de residencia no Windows e acesso por assinatura. Toda linha de Current System Fit foi reaberta contra o repositorio local e contra c:/dev/aioson-com. Oito contradicoes objetivas foram reparadas no proprio PRD (identificadores de comando inexistentes, janela offline inventada, ausencia de distribuicao de chave publica, 401 na revalidacao indefinido, comportamento de janela na abertura manual, bloqueio potencialmente silencioso, emenda incompleta do PRD base e estado de icone sem asset). Duas restricoes ficam deferidas com risco residual declarado: o ApiToken nao expira e nao tem endpoint de revogacao, e a rota de entitlement do produto CAPTURE ainda nao existe no aioson.com. Quatro dos oito achados (REVIEW-SGA-001 a 004) seriam bloqueantes se tivessem sobrevivido a revisao; ficam registrados como warning porque o contrato reserva a severidade blocking para achado que ainda impede a promocao. Nenhuma pergunta bloqueante restou; o Planner consegue sequenciar sem inventar comportamento de produto. Reemitido apos normalizar duas decisoes de Current System Fit para o vocabulario aceito (REVIEW-SGA-011); nenhuma decisao de produto mudou.",
+  "findings": [
+    {
+      "id": "REVIEW-SGA-001",
+      "lens": "verifiability",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "O escopo MVP mandava bloquear capture.region.open e capture.sequence.start. Nenhum desses identificadores existe no repositorio: busca em todo o projeto retorna zero ocorrencias.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/shell.rs",
+          "detail": "Ponto unico real de captura: shell::begin_selection na linha 634, alcancado pelo atalho global (401, 408) e pelo menu do tray (596, 598)."
+        },
+        {
+          "type": "code",
+          "path": "src-tauri/src/commands.rs",
+          "detail": "Comandos reais expostos ao webview: begin_region_capture (110) e begin_recording (115); start_sequence_recording (210) so roda apos selecao iniciada."
+        }
+      ],
+      "impact": "O Planner mapearia o gate para simbolos inexistentes e poderia deixar um dos tres pontos de entrada sem verificacao.",
+      "recommendation": "PRD reparado: o gate e declarado sobre o ponto unico shell::begin_selection, com os tres caminhos de acionamento nomeados e citados por linha.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Nenhum. O ponto de estrangulamento e unico e verificavel por leitura."
+    },
+    {
+      "id": "REVIEW-SGA-002",
+      "lens": "failure-modes",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "O PRD exigia rejeitar evidencia com assinatura invalida, mas declarava apenas que a chave publica estaria disponivel para o app. Nao existe endpoint de distribuicao de chave em nenhum lugar do aioson-com.",
+      "evidence": [
+        {
+          "type": "code",
+          "detail": "c:/dev/aioson-com/lib/product-entitlements.ts: verifyProductEntitlementEvidence(evidence, publicKey) na linha 424 exige que o verificador ja possua a chave; a chave privada vem de PRODUCT_ENTITLEMENT_SIGNING_PRIVATE_KEY (344) com kid em PRODUCT_ENTITLEMENT_SIGNING_KID (345). Busca por jwks/publicKey em app/ e lib/ retorna apenas este arquivo."
+        }
+      ],
+      "impact": "O AC de rejeicao de assinatura invalida nao seria executavel, e o app poderia acabar confiando em resposta nao verificada.",
+      "recommendation": "PRD reparado: a chave publica Ed25519 e embutida no build do Capture e indexada por kid; kid desconhecido e rejeitado e apenas evidencia v:1 e aceita. Buscar a chave no mesmo servidor que assina nao acrescentaria confianca. AC-SUBSCRIBER-GATE-AUTOSTART-ENTITLEMENT-06 torna isso verificavel.",
+      "alternatives": [
+        "Criar um endpoint publico de chave no aioson.com — rejeitado: nao aumenta a confianca e amplia escopo do outro repositorio."
+      ],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Rotacao de chave passa a exigir release do app; mitigado exigindo suporte a mais de um kid durante a transicao."
+    },
+    {
+      "id": "REVIEW-SGA-003",
+      "lens": "edge-cases",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "A pergunta aberta 1 assumia janela offline de 72 h alinhada ao horizonte do Play. A evidencia contradiz: o horizonte real e o access_until assinado, que para assinatura vigente e o fim do periodo pago e, na ausencia dele, 30 dias.",
+      "evidence": [
+        {
+          "type": "code",
+          "detail": "c:/dev/aioson-com/lib/product-entitlements.ts: PERPETUAL_ACCESS_HORIZON_MS = 30 dias (29); accessUntil: row.currentPeriodEnd ?? now + PERPETUAL_ACCESS_HORIZON_MS (152); o fallback por plano usa o mesmo horizonte (195)."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-subscriber-gate-autostart.md",
+          "detail": "O boundary do proprio PRD proibe derivar direito de contagem de dias local, o que uma janela fixa de 72 h violaria."
+        }
+      ],
+      "impact": "Contradicao interna: o corpo normativo mandava honrar access_until e a pergunta aberta mandava cortar em 72 h. Duas implementacoes incompativeis sairiam do mesmo texto, e a de 72 h bloquearia assinante pago em viagem.",
+      "recommendation": "PRD reparado: a validade offline e exatamente o access_until assinado; a pergunta foi marcada como resolvida por evidencia com os numeros reais. AC-OFFLINE-01 e -02 passaram a citar access_until nominalmente.",
+      "alternatives": [
+        "Manter um teto local mais curto — exigiria decisao comercial do owner e regra nova no servidor, nao no app."
+      ],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Exposicao offline de ate cerca de 30 dias, identica a que o Play ja aceita."
+    },
+    {
+      "id": "REVIEW-SGA-004",
+      "lens": "failure-modes",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "O PRD definia o comportamento para 429 e 503 na revalidacao, mas nao para 401. Sem essa regra, uma credencial revogada cairia no ramo de servidor indisponivel e continuaria liberando captura pela janela offline.",
+      "evidence": [
+        {
+          "type": "code",
+          "detail": "c:/dev/aioson-com/app/api/product-entitlements/play/route.ts responde 401 authentication_required quando getBearerUser nao resolve, e 403 account_inactive para conta inativa; o token e considerado invalido assim que revokedAt deixa de ser nulo."
+        }
+      ],
+      "impact": "Buraco de autorizacao: revogar o token no painel nao derrubaria o acesso ate o fim do periodo pago.",
+      "recommendation": "PRD reparado com AC-SUBSCRIBER-GATE-AUTOSTART-ENTITLEMENT-05: 401 encerra a sessao, remove a credencial e leva a sem sessao sem reaproveitar a decisao guardada, porque credencial recusada nao e servidor inacessivel; 403 mantem a sessao e mostra conta inativa.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Nenhum."
+    },
+    {
+      "id": "REVIEW-SGA-005",
+      "lens": "coverage",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "O fluxo 1 prometia que a primeira execucao mostra a janela principal com a tela de entrada, mas nenhum CAP ou AC cobria isso — e hoje nenhum lancamento do app mostra janela alguma.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/shell.rs",
+          "detail": "setup (464-471) cria as quatro janelas com visible(false) (506, 520, 535, 550) e nao mostra nenhuma; o segundo lancamento cai em single_instance -> focus_active_or_launcher (415-417), que traz o launcher de captura, nao a janela principal."
+        }
+      ],
+      "impact": "Perda silenciosa: um usuario que instala e nao sabe do tray nunca encontraria a tela de entrada, e o gate exigiria login sem oferecer caminho para ele.",
+      "recommendation": "PRD reparado: o CAP-BOOT passou a distinguir subida automatica de abertura manual, e AC-SUBSCRIBER-GATE-AUTOSTART-BOOT-04 tornou os dois caminhos observaveis, inclusive o relancamento com o app ja residente.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Nenhum."
+    },
+    {
+      "id": "REVIEW-SGA-006",
+      "lens": "edge-cases",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "O bloqueio podia ser silencioso: acionar o atalho global sem direito ativo e sem nenhuma janela visivel nao tinha superficie declarada para mostrar a explicacao.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/shell.rs",
+          "detail": "O atalho global chama begin_selection diretamente (401, 408) no estado residente, em que todas as janelas estao ocultas."
+        }
+      ],
+      "impact": "O cenario mais comum do gate — assinante vencido apertando o atalho de sempre — terminaria em nada acontecendo, indistinguivel de um bug.",
+      "recommendation": "PRD reparado com AC-SUBSCRIBER-GATE-AUTOSTART-BLOCK-05: a explicacao aparece visivel e focada, e o bloqueio nunca e silencioso.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Nenhum."
+    },
+    {
+      "id": "REVIEW-SGA-007",
+      "lens": "ownership",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "A emenda ao PRD base citava apenas duas linhas de prosa, deixando um criterio de aceitacao e uma promessa do PRD base em contradicao direta com esta feature.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "PROM-002 na linha 71 (Funcoes centrais sao locais, offline e sem conta/upload) e AC-AIOSON-CAPTURE-ASSETS-01 na linha 274 (nenhuma funcao central depende de banco, conta, rede ou upload) continuavam vigentes e seriam validados pelo QA contra um contrato ja revogado pelo owner."
+        }
+      ],
+      "impact": "QA reprovaria o Capture por violar um AC que o owner decidiu emendar, ou aprovaria ignorando um AC vigente — os dois desfechos corroem a autoridade do PRD base.",
+      "recommendation": "PRD reparado: a emenda nomeia os quatro registros exatos (linhas 21 e 144, PROM-002, AC-AIOSON-CAPTURE-ASSETS-01) e estreita o alcance — executar captura continua sem banco, rede ou upload; o que passa a depender de conta e o direito de iniciar. AC-SUBSCRIBER-GATE-AUTOSTART-SIGNIN-06 torna a parte preservada verificavel.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "O PRD base nao foi editado (pertence a outra feature em andamento); a emenda vive neste PRD e precisa ser lida junto."
+    },
+    {
+      "id": "REVIEW-SGA-008",
+      "lens": "verifiability",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A tabela de objetos operacionais listava o icone do tray como portador de estado, sem asset que sustentasse variacao.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/shell.rs",
+          "detail": "create_tray embute o unico PNG por include_bytes! (linha 588); o diretorio src-tauri/icons contem apenas tray-icon.png e icon.ico."
+        }
+      ],
+      "impact": "Restricao de asset sobrevivendo so em prosa vira escopo invisivel para o Planner.",
+      "recommendation": "PRD reparado: tooltip e menu carregam o estado, a arte do icone nao muda, e o deferral ficou registrado com o que seria preciso para reabri-lo.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Estado do tray fica menos perceptivel a distancia; aceito para este release."
+    },
+    {
+      "id": "REVIEW-SGA-009",
+      "lens": "ownership",
+      "status": "deferred",
+      "severity": "warning",
+      "description": "O logout do app nao consegue encerrar a credencial no servidor: o ApiToken nao tem prazo de validade e nao existe endpoint de revogacao.",
+      "evidence": [
+        {
+          "type": "code",
+          "detail": "c:/dev/aioson-com/prisma/schema.prisma: model ApiToken (957-967) tem revokedAt e lastUsedAt, mas nenhum expiresAt."
+        },
+        {
+          "type": "code",
+          "detail": "c:/dev/aioson-com/app/api/auth/token/route.ts expoe apenas POST; nao ha DELETE. A revogacao so ocorre pelo painel (app/dashboard/actions.ts). O expires_at de app/api/app-auth/me/route.ts e o fim do periodo de assinatura, nao a validade do token."
+        }
+      ],
+      "impact": "Um token emitido para o Capture permanece valido no servidor apos o logout local, ate revogacao manual pelo usuario.",
+      "recommendation": "Mitigacao aplicada no PRD: o token e criado com rotulo identificavel (o campo label, obrigatorio no schema) para que o usuario o reconheca e revogue pelo painel; AC-SUBSCRIBER-GATE-AUTOSTART-SIGNIN-05 prova o ciclo. O estado expirada da sessao foi corrigido para revogada.",
+      "alternatives": [
+        "Adicionar DELETE /api/auth/token no aioson.com — trabalho do outro repositorio, registrado como pergunta nao bloqueante."
+      ],
+      "confidence": "high",
+      "owner": "product",
+      "residual_risk": "Token residual valido apos logout ate revogacao manual. Risco baixo para instalacao pessoal em installMode currentUser, relevante em maquina compartilhada."
+    },
+    {
+      "id": "REVIEW-SGA-010",
+      "lens": "coverage",
+      "status": "deferred",
+      "severity": "warning",
+      "description": "CAP-SUBSCRIBER-GATE-AUTOSTART-SERVICE e executado em outro repositorio e precede a verificacao ponta a ponta de todas as demais capacidades.",
+      "evidence": [
+        {
+          "type": "code",
+          "detail": "c:/dev/aioson-com/prisma/schema.prisma: enum DesktopProduct (143) tem apenas PLAY e COCKPIT; as rotas de entitlement existem so para esses dois."
+        }
+      ],
+      "impact": "Enquanto a rota capture nao existir, o app falha fechado e nenhuma captura funciona — o comportamento correto, mas que impede validar as demais capacidades no app.",
+      "recommendation": "Registrado no PRD como deferral de sequenciamento: CAP-SERVICE vem primeiro, e o planejamento deve prever um duplo de teste assinado com a mesma chave para validar o app antes de o servidor existir.",
+      "alternatives": [
+        "Liberar acesso enquanto a rota nao existe — rejeitado: transformaria a ausencia do servidor em bypass do gate."
+      ],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "Dependencia entre repositorios sem gate compartilhado; o Planner precisa sequenciar explicitamente."
+    },
+    {
+      "id": "REVIEW-SGA-011",
+      "lens": "verifiability",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "Duas linhas de Current System Fit usavam decisao composta (new (app) / reuse (servidor) e reuse (decisao) / new (verificacao no app)), fora do vocabulario aceito reuse|extend|replace|new.",
+      "evidence": [
+        {
+          "type": "command",
+          "command": "aioson gate:check . --feature=subscriber-gate-autostart --gate=C --json",
+          "detail": "current_system_fit_decision_invalid para CAP-SUBSCRIBER-GATE-AUTOSTART-SIGNIN e CAP-SUBSCRIBER-GATE-AUTOSTART-ENTITLEMENT.",
+          "status": "recorded"
+        }
+      ],
+      "impact": "O contrato de completude da feature rejeitava o PRD, bloqueando o Gate C.",
+      "recommendation": "Normalizado para new (SIGNIN) e reuse (ENTITLEMENT); a nuance de cada lado foi movida para as colunas de evidencia e de delta. Nenhuma decisao de produto mudou.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Nenhum. Reemissao do review vinculada ao novo hash do PRD."
+    }
+  ],
+  "completed_at": "2026-08-10T14:32:21.211Z"
+}

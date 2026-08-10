@@ -1,0 +1,963 @@
+use std::sync::{
+    Arc, Mutex, MutexGuard,
+    atomic::{AtomicU8, Ordering},
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::{
+    App, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+    image::Image,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::TrayIconBuilder,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+use crate::{
+    AppError, AppResult,
+    assets::HotkeySettings,
+    capture::{
+        CaptureAsset,
+        geometry::PhysicalRect,
+        sequence::{SequenceReview, SequenceSession},
+    },
+    commands,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CoordinatorPhase {
+    Idle,
+    Selecting,
+    Recording,
+    Review,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CaptureMode {
+    Screenshot,
+    Recording,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureSelectionContext {
+    pub mode: CaptureMode,
+    pub target: CaptureTarget,
+}
+
+pub const RECORDING_RUNNING: u8 = 0;
+pub const RECORDING_STOP: u8 = 1;
+pub const RECORDING_CANCEL: u8 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartDecision {
+    Started,
+    FocusExisting(CoordinatorPhase),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureTarget {
+    pub id: String,
+    pub name: String,
+    pub origin_x: i32,
+    pub origin_y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+}
+
+impl CaptureTarget {
+    pub fn bounds(&self) -> PhysicalRect {
+        PhysicalRect {
+            x: self.origin_x,
+            y: self.origin_y,
+            width: self.width,
+            height: self.height,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct CaptureCoordinator {
+    phase: Mutex<CoordinatorPhase>,
+}
+
+impl Default for CaptureCoordinator {
+    fn default() -> Self {
+        Self {
+            phase: Mutex::new(CoordinatorPhase::Idle),
+        }
+    }
+}
+
+impl CaptureCoordinator {
+    pub fn phase(&self) -> AppResult<CoordinatorPhase> {
+        Ok(*lock(&self.phase)?)
+    }
+
+    pub fn request_selection(&self) -> AppResult<StartDecision> {
+        let mut phase = lock(&self.phase)?;
+        match *phase {
+            CoordinatorPhase::Selecting | CoordinatorPhase::Recording => {
+                Ok(StartDecision::FocusExisting(*phase))
+            }
+            CoordinatorPhase::Idle | CoordinatorPhase::Review => {
+                *phase = CoordinatorPhase::Selecting;
+                Ok(StartDecision::Started)
+            }
+        }
+    }
+
+    pub fn complete_review(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase != CoordinatorPhase::Selecting {
+            return Err(AppError::new(
+                "capture_state_changed",
+                "A seleção deixou de ser a operação ativa.",
+                true,
+            ));
+        }
+        *phase = CoordinatorPhase::Review;
+        Ok(())
+    }
+
+    pub fn start_recording(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase != CoordinatorPhase::Selecting {
+            return Err(AppError::new(
+                "capture_state_changed",
+                "A seleção deixou de ser a operação ativa.",
+                true,
+            ));
+        }
+        *phase = CoordinatorPhase::Recording;
+        Ok(())
+    }
+
+    pub fn finish_recording(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase != CoordinatorPhase::Recording {
+            return Err(AppError::new(
+                "capture_state_changed",
+                "A gravação deixou de ser a operação ativa.",
+                true,
+            ));
+        }
+        *phase = CoordinatorPhase::Review;
+        Ok(())
+    }
+
+    pub fn cancel_recording(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase == CoordinatorPhase::Recording {
+            *phase = CoordinatorPhase::Idle;
+        }
+        Ok(())
+    }
+
+    pub fn cancel_selection(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase == CoordinatorPhase::Selecting {
+            *phase = CoordinatorPhase::Idle;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct RuntimeState {
+    pub coordinator: CaptureCoordinator,
+    active_selection: Mutex<Option<CaptureSelectionContext>>,
+    active_sequence: Mutex<Option<SequenceSession>>,
+    sequence_control: Mutex<Option<Arc<AtomicU8>>>,
+    current_asset: Mutex<Option<CaptureAsset>>,
+    current_sequence_review: Mutex<Option<SequenceReview>>,
+    restore_editor_on_cancel: Mutex<bool>,
+    capture_in_flight: Mutex<bool>,
+    hotkey_settings: Mutex<HotkeySettings>,
+    shortcut_warnings: Mutex<Vec<String>>,
+}
+
+impl RuntimeState {
+    pub fn active_selection(&self) -> AppResult<Option<CaptureSelectionContext>> {
+        Ok(lock(&self.active_selection)?.clone())
+    }
+
+    pub fn set_active_selection(
+        &self,
+        selection: Option<CaptureSelectionContext>,
+    ) -> AppResult<()> {
+        *lock(&self.active_selection)? = selection;
+        Ok(())
+    }
+
+    pub fn active_target(&self) -> AppResult<Option<CaptureTarget>> {
+        Ok(self.active_selection()?.map(|selection| selection.target))
+    }
+
+    pub fn current_asset(&self) -> AppResult<Option<CaptureAsset>> {
+        Ok(lock(&self.current_asset)?.clone())
+    }
+
+    pub fn set_current_asset(&self, asset: CaptureAsset) -> AppResult<()> {
+        *lock(&self.current_asset)? = Some(asset);
+        *lock(&self.current_sequence_review)? = None;
+        Ok(())
+    }
+
+    pub fn set_current_asset_preserving_review(&self, asset: CaptureAsset) -> AppResult<()> {
+        self.update_current_asset(asset, false)
+    }
+
+    pub fn update_current_asset(&self, asset: CaptureAsset, edited: bool) -> AppResult<()> {
+        *lock(&self.current_asset)? = Some(asset.clone());
+        if let Some(review) = lock(&self.current_sequence_review)?.as_mut()
+            && let Some(frame) = review
+                .frames
+                .iter_mut()
+                .find(|frame| frame.asset.id == asset.id)
+        {
+            frame.asset = asset;
+            frame.edited |= edited;
+        }
+        Ok(())
+    }
+
+    pub fn current_sequence_review(&self) -> AppResult<Option<SequenceReview>> {
+        Ok(lock(&self.current_sequence_review)?.clone())
+    }
+
+    pub fn set_current_sequence_review(&self, review: SequenceReview) -> AppResult<()> {
+        *lock(&self.current_sequence_review)? = Some(review);
+        *lock(&self.current_asset)? = None;
+        Ok(())
+    }
+
+    pub fn active_sequence(&self) -> AppResult<Option<SequenceSession>> {
+        Ok(lock(&self.active_sequence)?.clone())
+    }
+
+    pub fn begin_sequence(
+        &self,
+        session: SequenceSession,
+        control: Arc<AtomicU8>,
+    ) -> AppResult<()> {
+        let mut active = lock(&self.active_sequence)?;
+        let mut active_control = lock(&self.sequence_control)?;
+        if active.is_some() || active_control.is_some() {
+            return Err(AppError::new(
+                "capture_busy",
+                "Já existe uma gravação ativa.",
+                true,
+            ));
+        }
+        *active = Some(session);
+        *active_control = Some(control);
+        Ok(())
+    }
+
+    pub fn signal_sequence(&self, signal: u8) -> AppResult<()> {
+        let control = lock(&self.sequence_control)?.clone().ok_or_else(|| {
+            AppError::new(
+                "recording_not_active",
+                "Não existe uma gravação ativa.",
+                true,
+            )
+        })?;
+        let _ = control.compare_exchange(
+            RECORDING_RUNNING,
+            signal,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+        Ok(())
+    }
+
+    pub fn clear_sequence(&self) -> AppResult<()> {
+        *lock(&self.active_sequence)? = None;
+        *lock(&self.sequence_control)? = None;
+        Ok(())
+    }
+
+    pub fn set_restore_editor(&self, restore: bool) -> AppResult<()> {
+        *lock(&self.restore_editor_on_cancel)? = restore;
+        Ok(())
+    }
+
+    pub fn take_restore_editor(&self) -> AppResult<bool> {
+        let mut restore = lock(&self.restore_editor_on_cancel)?;
+        let value = *restore;
+        *restore = false;
+        Ok(value)
+    }
+
+    pub fn add_shortcut_warning(&self, warning: String) -> AppResult<()> {
+        lock(&self.shortcut_warnings)?.push(warning);
+        Ok(())
+    }
+
+    pub fn shortcut_warnings(&self) -> AppResult<Vec<String>> {
+        Ok(lock(&self.shortcut_warnings)?.clone())
+    }
+
+    pub fn set_shortcut_warnings(&self, warnings: Vec<String>) -> AppResult<()> {
+        *lock(&self.shortcut_warnings)? = warnings;
+        Ok(())
+    }
+
+    pub fn hotkey_settings(&self) -> AppResult<HotkeySettings> {
+        Ok(lock(&self.hotkey_settings)?.clone())
+    }
+
+    pub fn set_hotkey_settings(&self, settings: HotkeySettings) -> AppResult<()> {
+        *lock(&self.hotkey_settings)? = settings;
+        Ok(())
+    }
+
+    pub fn begin_capture_commit(&self) -> AppResult<()> {
+        let mut in_flight = lock(&self.capture_in_flight)?;
+        if *in_flight {
+            return Err(AppError::new(
+                "capture_busy",
+                "A captura atual ainda está sendo materializada.",
+                true,
+            ));
+        }
+        *in_flight = true;
+        Ok(())
+    }
+
+    pub fn finish_capture_commit(&self) -> AppResult<()> {
+        *lock(&self.capture_in_flight)? = false;
+        Ok(())
+    }
+
+    pub fn capture_in_flight(&self) -> AppResult<bool> {
+        Ok(*lock(&self.capture_in_flight)?)
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> AppResult<MutexGuard<'_, T>> {
+    mutex
+        .lock()
+        .map_err(|_| AppError::internal("O estado residente precisa ser reiniciado."))
+}
+
+/// Marca o HUD de gravação como invisível para as APIs de captura, mantendo-o visível
+/// para o usuário. É o que permite parar de esconder/mostrar a janela a cada sondagem.
+/// Retorna `false` quando o sistema não aceita a exclusão (Windows anterior ao 10 2004),
+/// e aí o worker volta a esconder o chrome só na hora de gravar o frame.
+#[cfg(target_os = "windows")]
+pub fn exclude_chrome_from_capture<R: Runtime>(app: &AppHandle<R>, labels: &[&str]) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
+    };
+
+    let mut applied_any = false;
+    for label in labels {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        let Ok(handle) = window.hwnd() else {
+            return false;
+        };
+        // SAFETY: o handle vem de uma janela viva que acabou de ser resolvida.
+        let applied =
+            unsafe { SetWindowDisplayAffinity(HWND(handle.0 as _), WDA_EXCLUDEFROMCAPTURE) };
+        if applied.is_err() {
+            return false;
+        }
+        applied_any = true;
+    }
+    applied_any
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn exclude_chrome_from_capture<R: Runtime>(_app: &AppHandle<R>, _labels: &[&str]) -> bool {
+    false
+}
+
+pub fn run() {
+    let shortcut_plugin = tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|app, shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let state = app.state::<RuntimeState>();
+            let Ok(settings) = state.hotkey_settings() else {
+                return;
+            };
+            let Ok([launcher, screenshot, recording]) = commands::parse_hotkey_settings(&settings)
+            else {
+                return;
+            };
+            if shortcut == &launcher {
+                let _ = show_launcher(app, "screenshot");
+            } else if shortcut == &screenshot {
+                let _ = begin_selection(app, CaptureMode::Screenshot);
+            } else if shortcut == &recording {
+                // A mesma tecla para a gravação: durante a captura o HUD pode estar
+                // atrás de outra janela e o botão Parar fora de alcance.
+                if state.active_sequence().ok().flatten().is_some() {
+                    let _ = state.signal_sequence(RECORDING_STOP);
+                } else {
+                    let _ = begin_selection(app, CaptureMode::Recording);
+                }
+            }
+        })
+        .build();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = focus_active_or_launcher(app);
+        }))
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(shortcut_plugin)
+        .manage(RuntimeState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::native_environment,
+            commands::show_launcher,
+            commands::hide_launcher,
+            commands::hide_current_window,
+            commands::begin_region_capture,
+            commands::begin_recording,
+            commands::active_capture_context,
+            commands::complete_region_capture,
+            commands::cancel_region_capture,
+            commands::start_sequence_recording,
+            commands::stop_sequence_recording,
+            commands::cancel_sequence_recording,
+            commands::active_sequence_session,
+            commands::current_sequence_review,
+            commands::read_sequence_frame_preview,
+            commands::set_sequence_frame_removed,
+            commands::copy_selected_frame_paths,
+            commands::activate_sequence_frame,
+            commands::current_asset,
+            commands::read_asset_preview,
+            commands::save_edited_asset,
+            commands::copy_asset_path,
+            commands::copy_asset_image,
+            commands::set_asset_kept,
+            commands::open_asset_folder,
+            commands::list_history,
+            commands::open_history_item,
+            commands::copy_history_item_paths,
+            commands::set_history_item_kept,
+            commands::set_history_item_trashed,
+            commands::save_history_item_permanently,
+            commands::set_history_items_trashed,
+            commands::empty_history_trash,
+            commands::read_history_item_preview,
+            commands::open_history_item_folder,
+            commands::get_storage_settings,
+            commands::save_storage_settings,
+            commands::get_hotkey_settings,
+            commands::save_hotkey_settings,
+            commands::runtime_snapshot,
+        ])
+        .setup(|app| {
+            create_prewarmed_windows(app)?;
+            create_tray(app)?;
+            prewarm_primary_capture(app);
+            let _ = commands::initialize_persistence(app.handle());
+            commands::register_persisted_shortcuts(app);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                if window.label() == "capture" {
+                    let state = window.state::<RuntimeState>();
+                    if state.coordinator.phase().ok() == Some(CoordinatorPhase::Recording) {
+                        let _ = state.signal_sequence(RECORDING_CANCEL);
+                    } else {
+                        let _ = cancel_selection(window.app_handle());
+                    }
+                } else if window.label() == "recording" {
+                    let _ = window
+                        .state::<RuntimeState>()
+                        .signal_sequence(RECORDING_STOP);
+                } else {
+                    let _ = window.hide();
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Aioson Capture failed to start");
+}
+
+fn create_prewarmed_windows(app: &App) -> tauri::Result<()> {
+    let editor = WebviewWindowBuilder::new(
+        app,
+        "editor",
+        WebviewUrl::App("index.html?surface=editor".into()),
+    )
+    .title("Aioson Capture")
+    .inner_size(1120.0, 760.0)
+    .min_inner_size(500.0, 640.0)
+    .resizable(true)
+    .decorations(true)
+    .visible(false)
+    .build()?;
+
+    let launcher = WebviewWindowBuilder::new(
+        app,
+        "launcher",
+        WebviewUrl::App("index.html?surface=launcher".into()),
+    )
+    .title("Aioson Capture")
+    .inner_size(392.0, 178.0)
+    .resizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .visible(false)
+    .build()?;
+
+    let capture = WebviewWindowBuilder::new(
+        app,
+        "capture",
+        WebviewUrl::App("index.html?surface=capture".into()),
+    )
+    .title("Selecionar região")
+    .inner_size(800.0, 600.0)
+    .resizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .transparent(true)
+    .visible(false)
+    .build()?;
+
+    let recording = WebviewWindowBuilder::new(
+        app,
+        "recording",
+        WebviewUrl::App("index.html?surface=recording".into()),
+    )
+    .title("Gravando região")
+    .inner_size(620.0, 92.0)
+    .resizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .transparent(true)
+    .visible(false)
+    .build()?;
+
+    let _ = editor.set_content_protected(true);
+    let _ = launcher.set_content_protected(true);
+    let _ = capture.set_content_protected(true);
+    let _ = recording.set_content_protected(true);
+    Ok(())
+}
+
+fn prewarm_primary_capture(app: &App) {
+    #[cfg(target_os = "windows")]
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let position = monitor.position();
+        let size = monitor.size();
+        prewarm_capture_target(PhysicalRect {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+        });
+    }
+}
+
+fn prewarm_capture_target(region: PhysicalRect) {
+    #[cfg(target_os = "windows")]
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = crate::capture::windows_dxgi::prewarm(region);
+    });
+}
+
+fn create_tray(app: &App) -> tauri::Result<()> {
+    let capture = MenuItem::with_id(app, "capture", "Capturar região", true, None::<&str>)?;
+    let recording = MenuItem::with_id(app, "recording", "Gravar 30 s", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Abrir Aioson Capture", true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "exit", "Sair", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&capture, &recording, &open, &separator, &exit])?;
+    let icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
+
+    TrayIconBuilder::with_id("main")
+        .icon(icon)
+        .tooltip("Aioson Capture")
+        .menu(&menu)
+        .on_menu_event(|app, event| {
+            if event.id() == "capture" {
+                let _ = begin_selection(app, CaptureMode::Screenshot);
+            } else if event.id() == "recording" {
+                let _ = begin_selection(app, CaptureMode::Recording);
+            } else if event.id() == "open" {
+                let _ = show_editor(app);
+            } else if event.id() == "exit" {
+                let _ = app.global_shortcut().unregister_all();
+                app.exit(0);
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+pub fn show_launcher<R: Runtime>(app: &AppHandle<R>, preferred_mode: &str) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    match state.coordinator.phase()? {
+        CoordinatorPhase::Selecting | CoordinatorPhase::Recording => {
+            return focus_active(app);
+        }
+        CoordinatorPhase::Idle | CoordinatorPhase::Review => {}
+    }
+    let launcher = required_window(app, "launcher")?;
+    position_launcher_under_cursor(&launcher)?;
+    launcher.show()?;
+    launcher.set_focus()?;
+    launcher.emit(
+        "launcher-opened",
+        serde_json::json!({ "preferredMode": preferred_mode }),
+    )?;
+    Ok(())
+}
+
+pub fn hide_launcher<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    required_window(app, "launcher")?.hide()?;
+    Ok(())
+}
+
+pub fn begin_selection<R: Runtime>(
+    app: &AppHandle<R>,
+    mode: CaptureMode,
+) -> AppResult<CaptureSelectionContext> {
+    let state = app.state::<RuntimeState>();
+    match state.coordinator.request_selection()? {
+        StartDecision::FocusExisting(CoordinatorPhase::Selecting) => {
+            focus_active(app)?;
+            if let Some(selection) = state.active_selection()? {
+                return Ok(selection);
+            }
+            state.coordinator.cancel_selection()?;
+            return Err(AppError::internal(
+                "A seleção ativa perdeu a referência do display.",
+            ));
+        }
+        StartDecision::FocusExisting(_) => {
+            focus_active(app)?;
+            return Err(AppError::new(
+                "capture_busy",
+                "Já existe uma operação de captura ativa.",
+                true,
+            ));
+        }
+        StartDecision::Started => {}
+    }
+
+    let setup = (|| -> AppResult<CaptureSelectionContext> {
+        let target = display_under_cursor(app)?;
+        let selection = CaptureSelectionContext {
+            mode,
+            target: target.clone(),
+        };
+        let editor = required_window(app, "editor")?;
+        state.set_restore_editor(editor.is_visible().unwrap_or(false))?;
+        editor.hide()?;
+        required_window(app, "launcher")?.hide()?;
+        state.set_active_selection(Some(selection.clone()))?;
+
+        let capture = required_window(app, "capture")?;
+        capture.set_ignore_cursor_events(false)?;
+        capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
+        capture.set_size(PhysicalSize::new(target.width, target.height))?;
+        capture.show()?;
+        capture.set_focus()?;
+        capture.emit("capture-context", &selection)?;
+        prewarm_capture_target(target.bounds());
+        Ok(selection)
+    })();
+
+    match setup {
+        Ok(selection) => Ok(selection),
+        Err(error) => {
+            let _ = required_window(app, "capture").and_then(|window| {
+                window.hide()?;
+                Ok(())
+            });
+            let _ = state.set_active_selection(None);
+            let _ = state.coordinator.cancel_selection();
+            if state.take_restore_editor().unwrap_or(false) {
+                let _ = show_editor(app);
+            }
+            Err(error)
+        }
+    }
+}
+
+pub fn cancel_selection<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    if state.capture_in_flight()? {
+        return Err(AppError::new(
+            "capture_busy",
+            "A captura atual ainda está sendo materializada.",
+            true,
+        ));
+    }
+    required_window(app, "capture")?.hide()?;
+    required_window(app, "recording")?.hide()?;
+    state.coordinator.cancel_selection()?;
+    state.set_active_selection(None)?;
+    if state.take_restore_editor()? {
+        show_editor(app)?;
+    }
+    Ok(())
+}
+
+pub fn restore_selection_window<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    let selection = state
+        .active_selection()?
+        .ok_or_else(|| AppError::internal("A seleção ativa perdeu a referência do display."))?;
+    let target = &selection.target;
+    let capture = required_window(app, "capture")?;
+    capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
+    capture.set_size(PhysicalSize::new(target.width, target.height))?;
+    capture.show()?;
+    capture.set_focus()?;
+    capture.set_ignore_cursor_events(false)?;
+    capture.emit("capture-context", &selection)?;
+    Ok(())
+}
+
+pub fn show_recording_surfaces<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &CaptureTarget,
+    region: PhysicalRect,
+) -> AppResult<()> {
+    let capture = required_window(app, "capture")?;
+    capture.set_ignore_cursor_events(true)?;
+    capture.show()?;
+
+    let recording = required_window(app, "recording")?;
+    position_recording_hud(&recording, target, region)?;
+    recording.show()?;
+    recording.set_focus()?;
+    Ok(())
+}
+
+pub fn hide_recording_surfaces<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let recording = required_window(app, "recording")?;
+    let capture = required_window(app, "capture")?;
+    recording.hide()?;
+    capture.hide()?;
+    capture.set_ignore_cursor_events(false)?;
+    Ok(())
+}
+
+pub fn show_editor<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let editor = required_window(app, "editor")?;
+    editor.center()?;
+    editor.show()?;
+    editor.set_focus()?;
+    Ok(())
+}
+
+pub fn focus_active_or_launcher<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let phase = app.state::<RuntimeState>().coordinator.phase()?;
+    match phase {
+        CoordinatorPhase::Selecting | CoordinatorPhase::Recording => focus_active(app),
+        CoordinatorPhase::Review => show_editor(app),
+        CoordinatorPhase::Idle => show_launcher(app, "screenshot"),
+    }
+}
+
+fn focus_active<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    let phase = state.coordinator.phase()?;
+    if phase == CoordinatorPhase::Selecting && state.capture_in_flight()? {
+        return Ok(());
+    }
+    let label = match phase {
+        CoordinatorPhase::Selecting => "capture",
+        CoordinatorPhase::Recording => "recording",
+        CoordinatorPhase::Review => "editor",
+        CoordinatorPhase::Idle => "launcher",
+    };
+    let window = required_window(app, label)?;
+    window.show()?;
+    window.set_focus()?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn cursor_monitor_target<R: Runtime>(_app: &AppHandle<R>) -> AppResult<CaptureTarget> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFOEXW, MonitorFromPoint,
+    };
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    // Tao's cross-platform cursor/monitor lookup misdetects the active display on
+    // mixed-DPI multi-monitor setups (e.g. an FHD + 4K pair); raw Win32 calls are
+    // exact regardless of per-monitor scaling, mirroring the DXGI backend's own
+    // adapter/output enumeration for the same reliability reason.
+    let mut point = POINT::default();
+    unsafe { GetCursorPos(&mut point) }
+        .map_err(|_| AppError::capture_unavailable("A posição do cursor não pôde ser lida."))?;
+
+    let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) };
+    if monitor.is_invalid() {
+        return Err(AppError::capture_unavailable(
+            "Nenhum display contém o cursor.",
+        ));
+    }
+
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize =
+        u32::try_from(std::mem::size_of::<MONITORINFOEXW>()).unwrap_or_default();
+    unsafe { GetMonitorInfoW(monitor, std::ptr::addr_of_mut!(info).cast()) }
+        .ok()
+        .map_err(|_| {
+            AppError::capture_unavailable("As informações do display não puderam ser lidas.")
+        })?;
+
+    let mut dpi_x = 0_u32;
+    let mut dpi_y = 0_u32;
+    unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }
+        .map_err(|_| AppError::capture_unavailable("O DPI do display não pôde ser lido."))?;
+    let scale_factor = f64::from(dpi_x) / 96.0;
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return Err(AppError::capture_unavailable(
+            "O display retornou uma escala de DPI inválida.",
+        ));
+    }
+
+    let rect = info.monitorInfo.rcMonitor;
+    let width = u32::try_from(rect.right - rect.left).map_err(|_| {
+        AppError::capture_unavailable("O driver retornou uma largura de display inválida.")
+    })?;
+    let height = u32::try_from(rect.bottom - rect.top).map_err(|_| {
+        AppError::capture_unavailable("O driver retornou uma altura de display inválida.")
+    })?;
+    let name = String::from_utf16_lossy(&info.szDevice);
+    let name = name.trim_end_matches('\u{0}');
+    let name = if name.is_empty() {
+        "Display".to_string()
+    } else {
+        name.to_string()
+    };
+
+    Ok(CaptureTarget {
+        id: format!(
+            "{}:{}:{}:{}x{}",
+            name, rect.left, rect.top, width, height
+        ),
+        name,
+        origin_x: rect.left,
+        origin_y: rect.top,
+        width,
+        height,
+        scale_factor,
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn cursor_monitor_target<R: Runtime>(app: &AppHandle<R>) -> AppResult<CaptureTarget> {
+    let launcher = required_window(app, "launcher")?;
+    let cursor = launcher.cursor_position()?;
+    let monitor = launcher
+        .monitor_from_point(cursor.x, cursor.y)?
+        .ok_or_else(|| AppError::capture_unavailable("Nenhum display contém o cursor."))?;
+    let position = monitor.position();
+    let size = monitor.size();
+    let name = monitor
+        .name()
+        .cloned()
+        .unwrap_or_else(|| "Display".to_string());
+    let scale_factor = monitor.scale_factor();
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return Err(AppError::capture_unavailable(
+            "O display retornou uma escala de DPI inválida.",
+        ));
+    }
+    Ok(CaptureTarget {
+        id: format!(
+            "{}:{}:{}:{}x{}",
+            name, position.x, position.y, size.width, size.height
+        ),
+        name,
+        origin_x: position.x,
+        origin_y: position.y,
+        width: size.width,
+        height: size.height,
+        scale_factor,
+    })
+}
+
+fn display_under_cursor<R: Runtime>(app: &AppHandle<R>) -> AppResult<CaptureTarget> {
+    cursor_monitor_target(app)
+}
+
+fn position_launcher_under_cursor<R: Runtime>(launcher: &WebviewWindow<R>) -> AppResult<()> {
+    let target = cursor_monitor_target(launcher.app_handle())?;
+    let scale = target.scale_factor;
+    let width = (392.0 * scale).round() as i32;
+    let height = (178.0 * scale).round() as i32;
+    let monitor_width = i32::try_from(target.width).unwrap_or(width);
+    let monitor_height = i32::try_from(target.height).unwrap_or(height);
+    let x = target.origin_x + (monitor_width - width) / 2;
+    let y = target.origin_y + (monitor_height - height) / 3;
+    launcher.set_position(PhysicalPosition::new(x, y))?;
+    Ok(())
+}
+
+fn position_recording_hud<R: Runtime>(
+    recording: &WebviewWindow<R>,
+    target: &CaptureTarget,
+    region: PhysicalRect,
+) -> AppResult<()> {
+    let size = recording.outer_size().unwrap_or(PhysicalSize::new(620, 92));
+    let width = i32::try_from(size.width).unwrap_or(620);
+    let height = i32::try_from(size.height).unwrap_or(92);
+    let monitor_left = target.origin_x;
+    let monitor_top = target.origin_y;
+    let monitor_right =
+        monitor_left.saturating_add(i32::try_from(target.width).unwrap_or(i32::MAX));
+    let monitor_bottom =
+        monitor_top.saturating_add(i32::try_from(target.height).unwrap_or(i32::MAX));
+    let region_right = region
+        .x
+        .saturating_add(i32::try_from(region.width).unwrap_or(i32::MAX));
+    let centered_x = region
+        .x
+        .saturating_add((region_right.saturating_sub(region.x) - width) / 2);
+    let x = centered_x.clamp(
+        monitor_left,
+        monitor_right.saturating_sub(width).max(monitor_left),
+    );
+    let gap = 12;
+    let above = region.y.saturating_sub(height).saturating_sub(gap);
+    let below = region
+        .y
+        .saturating_add(i32::try_from(region.height).unwrap_or(i32::MAX))
+        .saturating_add(gap);
+    let y = if above >= monitor_top {
+        above
+    } else if below.saturating_add(height) <= monitor_bottom {
+        below
+    } else {
+        monitor_top.saturating_add(gap)
+    };
+    recording.set_position(PhysicalPosition::new(x, y))?;
+    Ok(())
+}
+
+fn required_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> AppResult<WebviewWindow<R>> {
+    app.get_webview_window(label)
+        .ok_or_else(|| AppError::internal("Uma superfície pré-aquecida não está disponível."))
+}

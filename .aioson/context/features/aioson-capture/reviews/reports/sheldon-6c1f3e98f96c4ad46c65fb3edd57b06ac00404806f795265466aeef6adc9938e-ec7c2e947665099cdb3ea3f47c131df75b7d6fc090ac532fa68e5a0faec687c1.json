@@ -1,0 +1,138 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:6c1f3e98f96c4ad46c65fb3edd57b06ac00404806f795265466aeef6adc9938e",
+  "feature_slug": "aioson-capture",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-aioson-capture.md",
+    "sha256": "c18b1e5803d4281723cfeb22cd0492dd02d3bea10349806499d38f67c80f8312"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "A revisão independente reconciliou o plano fonte, o briefing aprovado, o refinamento fail-closed, o protótipo feature-owned e a fronteira vazia do repositório. O PRD final cobre 27/27 PROMs, mantém 8/8 CAPs required com Current System Fit próprio, fecha 36 ACs observáveis e preserva 40/40 interações binding sem promover Optional V1 ou V2. Não resta decisão de produto bloqueante antes do Planner.",
+  "findings": [
+    {
+      "id": "REVIEW-SHELDON-001",
+      "lens": "coverage",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A cadeia fonte → PROM → decisão → CAP → sistema atual → AC está completa e não depende de um pacote paralelo.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O único arquivo do Source Inventory foi reaberto e seu SHA-256 atual 4a448fb5fea07d5ca14d5c67789b2eeefd0ade1b8e10a3405f25b78dba805d7e coincide com o briefing."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "Source Coverage contém 27/27 IDs exatamente uma vez; as oito CAPs required possuem oito linhas Current System Fit e 36 ACs com comportamento e evidência."
+        }
+      ],
+      "impact": "Planner e QA conseguem seguir de cada promessa até uma prova sem inventar produto ou depender de requisitos adicionais.",
+      "recommendation": "Planner deve preservar os IDs estáveis e completar o próximo elo com delta, paths, fases verticais e checks executáveis.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "O repositório ainda não contém runtime; todo fit é corretamente new e precisa de prova no entry point Windows real."
+    },
+    {
+      "id": "REVIEW-SHELDON-002",
+      "lens": "ambiguity",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Limites que permitiam implementações incompatíveis foram convertidos em comportamento observável sem ampliar o escopo.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "ACs agora delimitam região contida em um display sob DPI misto/coordenadas negativas, cross-display rejeitado ou limitado, frames sem chrome/HUD, Ctrl+C especializado fora de campos textuais e uma operação ativa por usuário."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/prototype.html",
+          "detail": "O protótipo aprovado demonstra arraste livre, editor imediato, exceção de Ctrl+C em form controls, HUD, estados e lifecycle residente usados como autoridade de interação, não como runtime."
+        }
+      ],
+      "impact": "Implementação e QA não precisam decidir silenciosamente semântica de foco, multi-DPI, concorrência ou contaminação dos pixels pelo próprio app.",
+      "recommendation": "Resolver a técnica no spike, mantendo exatamente estes resultados externos e o deferimento de regiões atravessando displays.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "A API/casca Rust ainda definirá como cumprir exclusão do overlay e coordenadas; captura cross-display continua explicitamente deferred."
+    },
+    {
+      "id": "REVIEW-SHELDON-003",
+      "lens": "failure-modes",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Falhas de persistência, captura e recuperação preservam a evidência e o clipboard em vez de produzir sucesso falso.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "Copy Selected Paths é atômico para revisões pendentes; crash/perda preserva apenas PNGs completos; conteúdo protegido/captura indisponível não vira PNG vazio; loading/empty/error/permission têm recuperação observável."
+        }
+      ],
+      "impact": "Um path colado nunca precisa apontar silenciosamente para revisão antiga, arquivo parcial ou mídia inválida.",
+      "recommendation": "Planejar cada falha junto da mesma fatia vertical e provar clipboard anterior, atomicidade, retry e recuperação no runtime real.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "Locks, falta de espaço, conteúdo protegido e interrupção de GPU dependem de injeção de falha e smoke Windows."
+    },
+    {
+      "id": "REVIEW-SHELDON-004",
+      "lens": "ownership",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A autoridade visual e de decisões está feature-owned, enquanto o refinamento com hash histórico permanece corretamente excluído como binding.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/prototype-manifest.md",
+          "detail": "O manifest declara feature aioson-capture, status approved e identidade .aioson/context/identity.md; prototype:check strict cobre 40/40 interações."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/refinement-report.md",
+          "detail": "Round 2 e F6/F7/F8 têm cardinalidade válida no archive, mas o applied hash 467ee7… não coincide com o briefing atual f01c915…; o PRD registra a exclusão fail-closed e usa CONV-002 mais fontes aprovadas."
+        }
+      ],
+      "impact": "Nenhum agente downstream pode confundir mock com integração, borrowed prototype com autoridade ou report stale com decisão binding.",
+      "recommendation": "Manter briefing, protótipo e PRD imutáveis após esta promoção; qualquer mudança exige nova revisão bounded.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "Os avisos consultivos de tokens/spacing do HTML pertencem ao protótipo já aprovado e não autorizam redesign durante implementação."
+    },
+    {
+      "id": "REVIEW-SHELDON-005",
+      "lens": "edge-cases",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Relaunch, mudança de defaults, upgrade, uninstall e repetição operacional têm consequências explícitas.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "Histórico, hotkeys, diretório e retenção persistem; novos defaults não migram ativos existentes; upgrade preserva preferências/ativos e uninstall não remove permanentes sem consentimento."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/context/features/aioson-capture/expansion-audit.md",
+          "detail": "A auditoria não canônica confirmou Core/Recommended MVP completos e rejeitou promover Blur, captura de janela/monitor, Sessions, Smart Frames, formatos, exportação ou integrações."
+        }
+      ],
+      "impact": "O produto permanece simples sem perder confiabilidade após a primeira captura ou a primeira execução.",
+      "recommendation": "Planner deve tratar persistência/upgrade como parte das fatias existentes, não como nova capacidade ou fase ornamental.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "Hardware de benchmark, casca/API nativa e estratégia de distribuição continuam decisões técnicas downstream já atribuídas."
+    }
+  ],
+  "completed_at": "2026-08-09T00:22:44.0273166-03:00"
+}

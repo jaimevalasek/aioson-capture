@@ -1,0 +1,385 @@
+{
+  "schema_version": "1.2",
+  "briefing_slug": "aioson-capture",
+  "source_briefing_path": ".aioson/briefings/aioson-capture/briefings.md",
+  "source_hash": "9aecb82c849a606ccb51a675a376695025133ed1358b4d0b91e65488d02cc329",
+  "review_generated_at": "2026-08-08T23:50:57.110Z",
+  "last_modified_at": "2026-08-09T00:08:23.400Z",
+  "export_method": "file-system-access",
+  "round": 1,
+  "sections": [
+    {
+      "id": "context",
+      "title": "Context",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "Desenvolvedores que trabalham com agentes multimodais frequentemente percebem um bug ou comportamento visual, interrompem o raciocínio para capturar a tela, procuram o arquivo salvo e só então conseguem fornecer contexto ao terminal. Quando o problema acontece ao longo de alguns segundos, um screenshot isolado é insuficiente e uma gravação convencional produz um vídeo que o terminal não consome diretamente.\n\nO AIOSON Capture nasce como um aplicativo desktop standalone, local-first e Windows 11 first. Seu papel é transformar o que o usuário está vendo — ou acabou de ver — em poucos arquivos visuais locais, ordenados e prontos para colar como referências em Codex CLI, Claude Code e outros processos que tenham acesso ao mesmo filesystem.\n\n**JTBD:** Quando observo um problema visual enquanto desenvolvo, quero capturar o estado ou a sequência relevante e disponibilizá-la imediatamente ao meu agente, para continuar depurando sem perder fluxo nem organizar arquivos manualmente.\n\nPrincípios confirmados:\n\n- Rust no núcleo do produto.\n- Operação independente do AIOSON Play/Cockpit, com integração futura opcional.\n- Nenhum upload necessário para as funções centrais.\n- Completo no essencial, clean e invisível durante a maior parte do tempo.\n- “Capturar → selecionar → copiar referências → colar” é o caminho crítico.",
+      "original_hash": "47c2aff9baa79c8cb57005f01bf8cd7b7000defb5db21144dc8801ee31a2d2c4",
+      "current_text": "Desenvolvedores que trabalham com agentes multimodais frequentemente percebem um bug ou comportamento visual, interrompem o raciocínio para capturar a tela, procuram o arquivo salvo e só então conseguem fornecer contexto ao terminal. Quando o problema acontece ao longo de alguns segundos, um screenshot isolado é insuficiente e uma gravação convencional produz um vídeo que o terminal não consome diretamente.\n\nO AIOSON Capture nasce como um aplicativo desktop standalone, local-first e Windows 11 first. Seu papel é transformar o que o usuário está vendo — ou acabou de ver — em poucos arquivos visuais locais, ordenados e prontos para colar como referências em Codex CLI, Claude Code e outros processos que tenham acesso ao mesmo filesystem.\n\n**JTBD:** Quando observo um problema visual enquanto desenvolvo, quero capturar o estado ou a sequência relevante e disponibilizá-la imediatamente ao meu agente, para continuar depurando sem perder fluxo nem organizar arquivos manualmente.\n\nPrincípios confirmados:\n\n- Rust no núcleo do produto.\n- Operação independente do AIOSON Play/Cockpit, com integração futura opcional.\n- Nenhum upload necessário para as funções centrais.\n- Completo no essencial, clean e invisível durante a maior parte do tempo.\n- “Capturar → selecionar → copiar referências → colar” é o caminho crítico.",
+      "status": "unchanged",
+      "comments_count": 0
+    },
+    {
+      "id": "problem",
+      "title": "Problem",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "O problema não é a ausência de mais uma ferramenta de screenshot. É a fricção entre uma evidência visual transitória e o formato de contexto que um agente local consegue consumir.\n\nHoje, o usuário precisa combinar ferramentas separadas para capturar, salvar, localizar, filtrar e referenciar imagens. Em uma sequência temporal, ele ainda precisa decidir manualmente quais momentos representam o comportamento sem enviar dezenas ou centenas de frames redundantes. Essa fragmentação aumenta o tempo até a IA enxergar o problema, favorece perda de contexto e cria riscos de privacidade e retenção imprevisível.\n\nO resultado desejado é:\n\n1. Um screenshot útil chega ao clipboard como imagem ou caminho sem navegação por pastas.\n2. Uma interação de até 30 segundos vira no máximo 30 frames revisáveis em ordem cronológica.\n3. Uma única ação copia referências seguras e prontas para colar.\n4. Arquivos permanecem locais, visíveis e sob uma política previsível de retenção.\n5. O aplicativo não força criação de projeto, sessão, conta ou upload para o fluxo comum.\n\nAinda não existe baseline de tempo capture-to-paste, consumo de recursos ou taxa de frames úteis. Esses números precisam ser medidos; não devem ser inventados no PRD.\n\nO framing perde força se, nos terminais priorizados, o path copiado não puder ser lido pelo agente ou se o fluxo não for materialmente mais rápido que a ferramenta nativa do Windows seguida de busca manual. Esses dois pontos são hipóteses falsificáveis e devem ser testados antes de ampliar o editor.",
+      "original_hash": "ebfee79adad33c73632a9847014b013724bf70aff90d382617cc9d1b0fc2f11b",
+      "current_text": "O problema não é a ausência de mais uma ferramenta de screenshot. É a fricção entre uma evidência visual transitória e o formato de contexto que um agente local consegue consumir.\n\nHoje, o usuário precisa combinar ferramentas separadas para capturar, salvar, localizar, filtrar e referenciar imagens. Em uma sequência temporal, ele ainda precisa decidir manualmente quais momentos representam o comportamento sem enviar dezenas ou centenas de frames redundantes. Essa fragmentação aumenta o tempo até a IA enxergar o problema, favorece perda de contexto e cria riscos de privacidade e retenção imprevisível.\n\nO resultado desejado é:\n\n1. Um screenshot útil chega ao clipboard como imagem ou caminho sem navegação por pastas.\n2. Uma interação de até 30 segundos vira no máximo 30 frames revisáveis em ordem cronológica.\n3. Uma única ação copia referências seguras e prontas para colar.\n4. Arquivos permanecem locais, visíveis e sob uma política previsível de retenção.\n5. O aplicativo não força criação de projeto, sessão, conta ou upload para o fluxo comum.\n\nAinda não existe baseline de tempo capture-to-paste, consumo de recursos ou taxa de frames úteis. Esses números precisam ser medidos; não devem ser inventados no PRD.\n\nO framing perde força se, nos terminais priorizados, o path copiado não puder ser lido pelo agente ou se o fluxo não for materialmente mais rápido que a ferramenta nativa do Windows seguida de busca manual. Esses dois pontos são hipóteses falsificáveis e devem ser testados antes de ampliar o editor.",
+      "status": "unchanged",
+      "comments_count": 0
+    },
+    {
+      "id": "proposed-solution",
+      "title": "Proposed solution",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "### Forma recomendada para o primeiro release\n\nUm utilitário residente em tray, acionado por atalhos configuráveis, com quatro superfícies enxutas:\n\n1. **Overlay de captura:** seleção de região e feedback claro de cancelamento/falha.\n2. **Toast pós-screenshot:** Copy Image, Copy Path, Keep e Open Folder, sem abrir a janela principal por padrão.\n3. **Overlay de gravação visual:** indicador discreto, contador até 30 segundos, Stop e Cancel.\n4. **Revisão temporal:** grade/timeline cronológica com thumbnails, seleção, ampliação, remoção e Copy Selected Paths.\n\nNo MVP, “gravação” deve significar uma sessão limitada de coleta de frames, não criação de um vídeo editável. A forma mais simples e alinhada ao plano é amostrar aproximadamente um frame por segundo, limitar a saída a 30 e deixar o usuário escolher os melhores. Ranking automático, deduplicação e detecção de mudança permanecem V2.\n\n### Núcleo recomendado do MVP\n\n- Aplicativo instalável Windows 11, executado em background e acessível pelo tray.\n- Screenshot de região; janela e monitor entram no MVP somente se o spike técnico confirmar baixo risco.\n- PNG temporário com nome único e caminho absoluto.\n- Copy Image e Copy Path com caminho entre aspas.\n- Gravação visual de até 30 segundos e até 30 frames.\n- Revisão cronológica, Select All, Deselect All, seleção individual, ampliação, remoção e desfazer remoção enquanto o modal estiver aberto.\n- Copy Selected Paths no formato `\"path1\", \"path2\"`.\n- Histórico recente mínimo, Keep, exclusão e Show in Folder.\n- Limpeza automática com padrão inicial de 24 horas e falhas visíveis.\n- Uma ferramenta de redação irreversível para remover informação sensível antes do compartilhamento.\n- Atalhos configuráveis com detecção de conflito.\n\n### Baseline de falha e recuperação\n\n- Cancelar screenshot ou gravação não cria item fantasma no histórico.\n- Uma gravação parcialmente válida abre a revisão com os frames recuperados e um aviso; zero frames oferece retry acionável.\n- Permissão negada, alvo perdido, atalho em conflito e arquivo bloqueado são estados visíveis, não falhas silenciosas.\n- Um path recém-copiado não pode desaparecer por limpeza automática durante uma janela de retenção documentada.\n- O histórico vazio explica o primeiro atalho e o diretório temporário sem exigir onboarding longo.\n\n### Optional V1, somente após o núcleo estar estável\n\n- Captura de janela, monitor e área anterior.\n- Editor leve com seta, retângulo, texto e marcador numerado.\n- Copy Last Capture Path.\n- Cursor on/off e countdown.\n- Blur, crop e desenho livre se não comprometerem o desempenho nem o prazo do núcleo.\n\n### V2 / Later\n\n- Sessions persistentes, notas por frame e Copy Current Session Paths.\n- Copy as Prompt, JSON, Markdown e geração de `context.md`.\n- Smart Frames, detecção de mudança, deduplicação e Mark Frame.\n- Exportação ZIP/folder e AI Context Package.\n- Drag & Drop, renomeação avançada e integração direta com AIOSON.\n- macOS e Linux.\n\n### Alternatives considered\n\n- **Gravar vídeo completo e extrair frames:** preserva maior fidelidade, mas adiciona codec, I/O e estados de falha que não entregam valor direto ao terminal; não recomendado inicialmente.\n- **Selecionar frames automaticamente desde o MVP:** reduz trabalho manual, mas exige heurística e testes de qualidade ainda inexistentes; deferido.\n- **Enviar direto para uma plataforma de IA:** encurta um fluxo específico, mas viola a independência e aumenta integrações; deferido.",
+      "original_hash": "f2867b6dd33b1d0240e168b8603c29359f376f11d07587222bf52bfe2b9b51d2",
+      "current_text": "### Forma recomendada para o primeiro release\n\nUm utilitário residente em tray, acionado por atalhos configuráveis, com quatro superfícies enxutas:\n\n1. **Overlay de captura:** seleção de região e feedback claro de cancelamento/falha.\n2. **Toast pós-screenshot:** Copy Image, Copy Path, Keep e Open Folder, sem abrir a janela principal por padrão.\n3. **Overlay de gravação visual:** indicador discreto, contador até 30 segundos, Stop e Cancel.\n4. **Revisão temporal:** grade/timeline cronológica com thumbnails, seleção, ampliação, remoção e Copy Selected Paths.\n\nNo primeiro release, “gravação” significa uma sessão limitada de coleta de frames, não criação de um vídeo editável. A decisão confirmada é amostrar aproximadamente um frame por segundo, limitar a saída a 30 e deixar o usuário selecionar os frames representativos em ordem cronológica. Ranking automático, deduplicação e detecção de mudança permanecem V2; sequências reais devem medir o risco de perder eventos transitórios.\n\n### Núcleo recomendado do MVP\n\n- Aplicativo instalável Windows 11, executado em background e acessível pelo tray.\n- Screenshot de região; janela e monitor entram no MVP somente se o spike técnico confirmar baixo risco.\n- PNG temporário com nome único e caminho absoluto.\n- Copy Image e Copy Path com caminho entre aspas.\n- Compatibilidade garantida no V1 para processos locais no Windows, incluindo PowerShell, CMD, Windows Terminal e Git Bash; WSL, containers, SSH e agentes remotos ficam fora da promessa inicial.\n- Gravação visual de até 30 segundos e até 30 frames.\n- Revisão cronológica, Select All, Deselect All, seleção individual, ampliação, remoção e desfazer remoção enquanto o modal estiver aberto.\n- Copy Selected Paths no formato `\"path1\", \"path2\"`.\n- Histórico recente mínimo, Keep, exclusão e Show in Folder.\n- Limpeza automática com padrão inicial de 24 horas e falhas visíveis; Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas a partir da cópia, enquanto Keep remove a expiração até exclusão explícita.\n- Redact irreversível para remover informação sensível antes do compartilhamento.\n- Após screenshot, gravação, revisão e cópia estarem estáveis, kit essencial de anotação no mesmo primeiro release: seta, retângulo, texto e marcador numerado, com uma experiência mínima de desfazer.\n- Atalhos configuráveis com detecção de conflito.\n\n### Sequência de entrega aprovada\n\n1. **Fatia A — screenshot até path:** overlay de região, PNG local, Copy Image, Copy Path, tray e atalho.\n2. **Fatia B — sequência até paths:** coleta temporal limitada, revisão cronológica e Copy Selected Paths.\n3. **Fatia C — confiança e acabamento:** histórico, Keep, retenção, Redact, kit essencial de anotação e instalador Windows.\n\nCada fatia deve percorrer o caminho real de ponta a ponta e manter todos os itens aprovados no horizonte do V1.\n\n### Baseline de falha e recuperação\n\n- Cancelar screenshot ou gravação não cria item fantasma no histórico.\n- Uma gravação parcialmente válida abre a revisão com os frames recuperados e um aviso; zero frames oferece retry acionável.\n- Permissão negada, alvo perdido, atalho em conflito e arquivo bloqueado são estados visíveis, não falhas silenciosas.\n- Um path recém-copiado não pode desaparecer por limpeza automática durante uma janela de retenção documentada.\n- O histórico vazio explica o primeiro atalho e o diretório temporário sem exigir onboarding longo.\n\n### Optional V1, somente após o escopo aprovado estar estável\n\n- Captura de janela, monitor e área anterior.\n- Copy Last Capture Path.\n- Cursor on/off e countdown.\n- Blur, crop e desenho livre se não comprometerem o desempenho nem o prazo do núcleo.\n\n### V2 / Later\n\n- Sessions persistentes, notas por frame e Copy Current Session Paths.\n- Copy as Prompt, JSON, Markdown e geração de `context.md`.\n- Smart Frames, detecção de mudança, deduplicação e Mark Frame.\n- Exportação ZIP/folder e AI Context Package.\n- Drag & Drop, renomeação avançada e integração direta com AIOSON.\n- macOS e Linux por adaptadores de plataforma. O V1 deve impedir que APIs Windows escapem da fronteira nativa de captura, hotkeys, tray, clipboard e paths, preservando domínio e fluxos compartilhados. Isso reduz retrabalho futuro, mas cada port ainda exigirá implementação, permissões, empacotamento e testes próprios; será viável, não automático nem necessariamente fácil.\n\n### Alternatives considered\n\n- **Gravar vídeo completo e extrair frames:** preserva maior fidelidade, mas adiciona codec, I/O e estados de falha que não entregam valor direto ao terminal; não recomendado inicialmente.\n- **Selecionar frames automaticamente desde o MVP:** reduz trabalho manual, mas exige heurística e testes de qualidade ainda inexistentes; deferido.\n- **Enviar direto para uma plataforma de IA:** encurta um fluxo específico, mas viola a independência e aumenta integrações; deferido.",
+      "status": "change_requested",
+      "comments_count": 0
+    },
+    {
+      "id": "themes",
+      "title": "Themes",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "### 1. Captura até o terminal sem fricção\n\nO caminho comum deve exigir poucas ações, retornar o foco ao terminal e produzir referências compatíveis com paths contendo espaços e caracteres especiais. O valor depende menos da quantidade de modos e mais da previsibilidade do caminho Capture → Copy Path → Paste.\n\n### 2. Contexto temporal limitado e compreensível\n\nA gravação visual precisa tornar uma sequência curta legível, preservar ordem e impedir explosão de arquivos. O usuário mantém autoridade final sobre os frames; automação entra apenas quando sua qualidade puder ser comprovada.\n\n### 3. Privacidade e ciclo de vida local\n\nCapturas podem conter código, credenciais e dados de clientes. O produto precisa indicar onde salva, quando remove, o que está protegido por Keep e como reage quando um arquivo está em uso ou não pode ser excluído.\n\n### 4. Ferramenta invisível, estados visíveis\n\nTray e atalhos reduzem interrupção, mas gravação, permissões, conflito de hotkey, falha do alvo e limpeza precisam de feedback acionável. “Clean” não pode significar esconder estados críticos.",
+      "original_hash": "3b7227718fa6c96687d2a2ee5ab8fb243e48418ffb76e2299cd0cba9f64614bd",
+      "current_text": "### 1. Captura até o terminal sem fricção\n\nO caminho comum deve exigir poucas ações, retornar o foco ao terminal e produzir referências compatíveis com paths contendo espaços e caracteres especiais. O valor depende menos da quantidade de modos e mais da previsibilidade do caminho Capture → Copy Path → Paste.\n\n### 2. Contexto temporal limitado e compreensível\n\nA gravação visual precisa tornar uma sequência curta legível, preservar ordem e impedir explosão de arquivos. O usuário mantém autoridade final sobre os frames; automação entra apenas quando sua qualidade puder ser comprovada.\n\n### 3. Privacidade e ciclo de vida local\n\nCapturas podem conter código, credenciais e dados de clientes. O produto precisa indicar onde salva, quando remove, o que está protegido por Keep e como reage quando um arquivo está em uso ou não pode ser excluído.\n\n### 4. Ferramenta invisível, estados visíveis\n\nTray e atalhos reduzem interrupção, mas gravação, permissões, conflito de hotkey, falha do alvo e limpeza precisam de feedback acionável. “Clean” não pode significar esconder estados críticos.",
+      "status": "unchanged",
+      "comments_count": 0
+    },
+    {
+      "id": "risks",
+      "title": "Risks",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "| Categoria | Risco específico | Tratamento no fluxo seguinte |\n|---|---|---|\n| Value | Paths locais só funcionam quando o agente compartilha acesso ao filesystem; “qualquer terminal” pode falhar em WSL, container, SSH ou agente remoto. | Product deve declarar a fronteira de compatibilidade e testar os terminais prioritários. |\n| Value | Um editor amplo pode consumir esforço sem reduzir o principal tempo capture-to-paste. | Limitar o primeiro corte à redação e às anotações mais úteis; medir uso antes de expandir. |\n| Usability | Amostragem de 1 fps pode perder um erro transitório; 30 thumbnails também podem exigir revisão demais. | Testar sequências reais e oferecer feedback de duração/quantidade sem antecipar Smart Frames. |\n| Usability | Muitos modos, formatos de cópia e ações pós-captura podem transformar uma ferramenta rápida em painel de opções. | Uma ação primária por superfície; opções secundárias em menu progressivo. |\n| Feasibility | Captura de região, janela, HDR, DPI misto, monitores rotacionados e cursor têm comportamentos diferentes no Windows. | Spike comparando Windows.Graphics.Capture e Desktop Duplication antes do plano final. |\n| Feasibility | A janela/overlay do próprio Capture pode aparecer no frame ou interferir no alvo. | Provar ocultação/exclusão e transições de foco no caminho real do aplicativo. |\n| Feasibility | Limpeza pode disputar com preview, clipboard ou um agente ainda lendo o arquivo. | Modelar leases/retenção, retry e exclusão pendente; nunca apagar silenciosamente um path recém-copiado. |\n| Viability / trust | Capturar credenciais sem um Redact confiável ou manter arquivos além do esperado prejudica a confiança. | Local-first, telemetria sem mídia, redação destrutiva e retenção explícita. |\n| Viability | Installer, assinatura e atualização do Windows podem se tornar trabalho de produto, não apenas build. | Planejar distribuição e assinatura separadamente do motor de captura. |\n| Risk of inaction | O usuário continua improvisando com ferramentas genéricas, perde fluxo e fornece contexto visual incompleto às LLMs. | Validar cedo o caminho capture-to-paste antes de investir nas expansões. |\n\nFontes oficiais confirmam que o Windows fornece APIs para frames de janela/tela e que Tauri é uma casca viável para tray, atalhos e clipboard; elas não eliminam o spike do motor de captura. Ver `researchs/aioson-capture-desktop-feasibility/summary.md`.",
+      "original_hash": "f6845c53023269fda5b137040c972e891095d85de700a7c0dac5fd1e09883052",
+      "current_text": "| Categoria | Risco específico | Tratamento no fluxo seguinte |\n|---|---|---|\n| Value | Paths locais só funcionam quando o agente compartilha acesso ao filesystem; “qualquer terminal” pode falhar em WSL, container, SSH ou agente remoto. | Fronteira confirmada no V1: processos locais no Windows. Testar PowerShell, CMD, Windows Terminal e Git Bash; comunicar WSL, containers e remoto como fora de escopo. |\n| Value | Um editor amplo pode consumir esforço sem reduzir o principal tempo capture-to-paste. | Entregar somente Redact, seta, retângulo, texto e marcador numerado após estabilizar o pipeline; medir uso antes de expandir. |\n| Usability | Amostragem de 1 fps pode perder um erro transitório; 30 thumbnails também podem exigir revisão demais. | Testar sequências reais e oferecer feedback de duração/quantidade sem antecipar Smart Frames. |\n| Usability | Muitos modos, formatos de cópia e ações pós-captura podem transformar uma ferramenta rápida em painel de opções. | Uma ação primária por superfície; opções secundárias em menu progressivo. |\n| Feasibility | Captura de região, janela, HDR, DPI misto, monitores rotacionados e cursor têm comportamentos diferentes no Windows. | Spike comparando Windows.Graphics.Capture e Desktop Duplication antes do plano final. |\n| Feasibility | A janela/overlay do próprio Capture pode aparecer no frame ou interferir no alvo. | Provar ocultação/exclusão e transições de foco no caminho real do aplicativo. |\n| Feasibility | Limpeza pode disputar com preview, clipboard ou um agente ainda lendo o arquivo. | Reiniciar o TTL de 24 horas a cada cópia, preservar Keep sem expiração e modelar retry/exclusão pendente para arquivos bloqueados. |\n| Viability / trust | Capturar credenciais sem um Redact confiável ou manter arquivos além do esperado prejudica a confiança. | Local-first, telemetria sem mídia, redação destrutiva e retenção explícita. |\n| Viability | Installer, assinatura e atualização do Windows podem se tornar trabalho de produto, não apenas build. | Planejar distribuição e assinatura separadamente do motor de captura. |\n| Feasibility | Rust compartilhado não torna captura, permissões, hotkeys, tray e empacotamento automaticamente portáveis para macOS/Linux. | Isolar integrações nativas atrás de adaptadores desde o V1 e manter domínio, retenção e revisão independentes do SO; estimar e testar cada port separadamente. |\n| Risk of inaction | O usuário continua improvisando com ferramentas genéricas, perde fluxo e fornece contexto visual incompleto às LLMs. | Validar cedo o caminho capture-to-paste antes de investir nas expansões. |\n\nFontes oficiais confirmam que o Windows fornece APIs para frames de janela/tela e que Tauri é uma casca viável para tray, atalhos e clipboard; elas não eliminam o spike do motor de captura. Ver `researchs/aioson-capture-desktop-feasibility/summary.md`.",
+      "status": "change_requested",
+      "comments_count": 0
+    },
+    {
+      "id": "identified-gaps",
+      "title": "Identified gaps",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "| Gap | Estado atual | Estado desejado | Evidência necessária |\n|---|---|---|---|\n| Motor de captura | nenhum código ou dependência validada | adapter Rust funcional no Windows 11 | spike com região, janela, monitor, cursor, DPI/HDR e cancelamento |\n| “Melhores frames” | expressão ambígua na conversa; plano separa Smart Frames para depois | semântica explícita de amostragem + seleção manual no MVP | confirmação do owner e teste com fluxos reais |\n| Compatibilidade de terminal | exemplos usam paths Windows locais | matriz declarada para PowerShell/CMD/Git Bash/WSL/containers | ensaio de paste e acesso ao arquivo em cada ambiente priorizado |\n| Desempenho | sem baseline | orçamento de CPU, memória, I/O e latência | benchmark em hardware-alvo durante 30 segundos |\n| Retenção | sugestão de 24 horas | regra para Keep, path copiado, arquivo em uso e falha de limpeza | decisão de produto + testes de relógio/lock/crash |\n| Casca desktop | Rust confirmado; framework não escolhido | escolha baseada em UI, integração nativa, instalador e testes | comparação curta Tauri 2 versus alternativa Rust |\n| Editor | lista extensa sem corte final | conjunto mínimo que protege privacidade e explica um bug | protótipo + teste de tarefa |\n| Linguagem visual | `interface-design` e direção clean confirmadas, sem identidade ou protótipo | protótipo próprio aprovado para toast, review, history e settings | Briefing Refiner deve criar e submeter o protótipo ao owner |\n| Distribuição | standalone confirmado, manifest Play legado presente | fronteira persistente e instalador Windows coerentes | decisão técnica documentada antes da implementação |",
+      "original_hash": "02ea7a7fe76b7a30fc36f895485b827a0cf031a0afd14d38d6454da28b4d2026",
+      "current_text": "| Gap | Estado atual | Estado desejado | Evidência necessária |\n|---|---|---|---|\n| Motor de captura | nenhum código ou dependência validada | adapter Rust funcional no Windows 11 | spike com região, janela, monitor, cursor, DPI/HDR e cancelamento |\n| “Melhores frames” | decisão confirmada: amostragem temporal previsível + seleção humana | validar se aproximadamente 1 fps e até 30 frames preservam evidência útil | teste com fluxos reais, incluindo erros transitórios |\n| Compatibilidade de terminal | fronteira confirmada: processos locais no Windows; WSL, containers e remoto fora do V1 | matriz validada para PowerShell, CMD, Windows Terminal e Git Bash | ensaio de paste e acesso real ao arquivo em cada ambiente suportado |\n| Desempenho | sem baseline | orçamento de CPU, memória, I/O e latência | benchmark em hardware-alvo durante 30 segundos |\n| Retenção | decisão confirmada: cada cópia reinicia TTL de 24 horas; Keep não expira | retry, exclusão pendente e recuperação de crash coerentes com a regra | testes de relógio, lock e crash |\n| Casca desktop | Rust confirmado; framework não escolhido | escolha baseada em UI, integração nativa, instalador e testes | comparação curta Tauri 2 versus alternativa Rust |\n| Editor | corte confirmado: Redact, seta, retângulo, texto e marcador numerado após o pipeline estável | kit essencial utilizável sem virar editor pesado | protótipo + teste de tarefa, teclado e desfazer |\n| Linguagem visual | `interface-design` e direção clean confirmadas, sem identidade ou protótipo | protótipo próprio aprovado para toast, review, history e settings | Briefing Refiner deve criar e submeter o protótipo ao owner |\n| Distribuição | standalone confirmado, manifest Play legado presente | fronteira persistente e instalador Windows coerentes | decisão técnica documentada antes da implementação |",
+      "status": "change_requested",
+      "comments_count": 0
+    },
+    {
+      "id": "sources",
+      "title": "Sources",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "### Source Inventory\n\n| ID | Path | SHA-256 | Type | Role | Usage | Purpose |\n|---|---|---|---|---|---|---|\n| SRC-001 | `plans/plano.md` | `sha256:4A448FB5FEA07D5CA14D5C67789B2EEEFD0ADE1B8E10A3405F25B78DBA805D7E` | documentation | primary_product_brief | consulted | Visão, fluxos, limites, MVP sugerido, evoluções, riscos e plataforma inicial. |\n\n### Conversational and research evidence\n\n- **CONV-001 — owner, 2026-08-08:** Rust, capturas e frames para contexto em terminais, com equilíbrio entre qualidade, efetividade e simplicidade clean.\n- **RES-001:** `researchs/aioson-capture-desktop-feasibility/summary.md`, fontes primárias Microsoft e Tauri consultadas em 2026-08-08.\n\n### Source Promise Map\n\n| Promise | Source | Approved intent for downstream decision | Disposition |\n|---|---|---|---|\n| PROM-001 | SRC-001, CONV-001 | Transformar evidência visual em contexto utilizável por agentes locais. | required |\n| PROM-002 | SRC-001 | Operar local-first, sem upload ou conta para funções centrais. | required |\n| PROM-003 | SRC-001 | Capturar região e oferecer Copy Image, Copy Path, Keep e Open Folder. | required |\n| PROM-004 | SRC-001 | Considerar janela, monitor, todos os monitores e área anterior após viabilidade comprovada. | deferred |\n| PROM-005 | SRC-001, CONV-001 | Gravação visual limitada a 30 segundos e no máximo 30 frames. | required |\n| PROM-006 | SRC-001 | Revisão cronológica com timeline, thumbnails, seleção, ampliação e remoção. | required |\n| PROM-007 | SRC-001 | Copiar paths absolutos selecionados, entre aspas e separados por vírgula. | required |\n| PROM-008 | SRC-001 | Copy Lines, JSON, Markdown e Prompt. | deferred |\n| PROM-009 | SRC-001 | Disponibilizar Redact seguro no núcleo para remover informação sensível. | required |\n| PROM-010 | SRC-001 | Editor completo, notas por frame e conjunto amplo de ferramentas. | deferred |\n| PROM-011 | SRC-001 | Marcador numerado como anotação de alto valor para debugging. | deferred |\n| PROM-012 | SRC-001 | Sessions e Quick Session persistentes. | deferred |\n| PROM-013 | SRC-001 | Histórico recente com reabertura, cópia, Keep e exclusão. | required |\n| PROM-014 | SRC-001 | Arquivos temporários com limpeza previsível, padrão sugerido de 24 horas, Pin/Keep e save permanente. | required |\n| PROM-015 | SRC-001 | Privacidade local, sem telemetria de imagens, com Blur/Redact acessíveis. | required |\n| PROM-016 | SRC-001 | Atalhos configuráveis, system tray e feedback pós-captura discreto. | required |\n| PROM-017 | SRC-001 | Overlay discreto com estado, tempo, Stop e Cancel durante a gravação. | required |\n| PROM-017-MULTI | SRC-001 | Captura multi-monitor, região atravessando telas, cursor avançado e countdown. | deferred |\n| PROM-018 | SRC-001 | Smart Frames, change detection e Mark Frame. | deferred |\n| PROM-019 | SRC-001 | Copy Last Capture Path para retorno imediato ao terminal. | deferred |\n| PROM-020 | SRC-001 | Drag & Drop, rename e Copy Current Session Paths. | deferred |\n| PROM-021 | SRC-001 | Export, `context.md` e AI Context Package. | deferred |\n| PROM-022 | SRC-001 | Funcionar standalone e manter integração direta com AIOSON como evolução opcional. | required |\n| PROM-023 | SRC-001, CONV-001 | UX veloz, simples, leve, precisa, moderna e focada em poucas etapas. | required |\n| PROM-024 | SRC-001 | Tratar desempenho, DPI, resoluções, caminhos, locks, crash, permissões e conflitos de atalho. | required |\n| PROM-025 | SRC-001 | Entregar excelente experiência no Windows 11 sem bloquear macOS/Linux por acoplamento desnecessário. | required |\n| PROM-026 | SRC-001, CONV-001 | Evitar funcionalidades apenas interessantes e manter o escopo incremental. | required |",
+      "original_hash": "868547e8d593644c9c989e19f81ed2a29ce7c4d6ba9179a39d5c383becb1b13f",
+      "current_text": "### Source Inventory\n\n| ID | Path | SHA-256 | Type | Role | Usage | Purpose |\n|---|---|---|---|---|---|---|\n| SRC-001 | `plans/plano.md` | `sha256:4A448FB5FEA07D5CA14D5C67789B2EEEFD0ADE1B8E10A3405F25B78DBA805D7E` | documentation | primary_product_brief | consulted | Visão, fluxos, limites, MVP sugerido, evoluções, riscos e plataforma inicial. |\n\n### Conversational and research evidence\n\n- **CONV-001 — owner, 2026-08-08:** Rust, capturas e frames para contexto em terminais, com equilíbrio entre qualidade, efetividade e simplicidade clean.\n- **RES-001:** `researchs/aioson-capture-desktop-feasibility/summary.md`, fontes primárias Microsoft e Tauri consultadas em 2026-08-08.\n\n### Source Promise Map\n\n| Promise | Source | Approved intent for downstream decision | Disposition |\n|---|---|---|---|\n| PROM-001 | SRC-001, CONV-001 | Transformar evidência visual em contexto utilizável por agentes locais. | required |\n| PROM-002 | SRC-001 | Operar local-first, sem upload ou conta para funções centrais. | required |\n| PROM-003 | SRC-001 | Capturar região e oferecer Copy Image, Copy Path, Keep e Open Folder. | required |\n| PROM-004 | SRC-001 | Considerar janela, monitor, todos os monitores e área anterior após viabilidade comprovada. | deferred |\n| PROM-005 | SRC-001, CONV-001 | Gravação visual limitada a 30 segundos e no máximo 30 frames. | required |\n| PROM-006 | SRC-001 | Revisão cronológica com timeline, thumbnails, seleção, ampliação e remoção. | required |\n| PROM-007 | SRC-001 | Copiar paths absolutos selecionados, entre aspas e separados por vírgula. | required |\n| PROM-008 | SRC-001 | Copy Lines, JSON, Markdown e Prompt. | deferred |\n| PROM-009 | SRC-001 | Disponibilizar Redact seguro no núcleo para remover informação sensível. | required |\n| PROM-010 | SRC-001 | Editor completo, notas por frame e conjunto amplo de ferramentas. | deferred |\n| PROM-011 | SRC-001 | Marcador numerado como anotação de alto valor para debugging. | required |\n| PROM-012 | SRC-001 | Sessions e Quick Session persistentes. | deferred |\n| PROM-013 | SRC-001 | Histórico recente com reabertura, cópia, Keep e exclusão. | required |\n| PROM-014 | SRC-001 | Arquivos temporários com limpeza previsível, padrão sugerido de 24 horas, Pin/Keep e save permanente. | required |\n| PROM-015 | SRC-001 | Privacidade local, sem telemetria de imagens, com Blur/Redact acessíveis. | required |\n| PROM-016 | SRC-001 | Atalhos configuráveis, system tray e feedback pós-captura discreto. | required |\n| PROM-017 | SRC-001 | Overlay discreto com estado, tempo, Stop e Cancel durante a gravação. | required |\n| PROM-017-MULTI | SRC-001 | Captura multi-monitor, região atravessando telas, cursor avançado e countdown. | deferred |\n| PROM-018 | SRC-001 | Smart Frames, change detection e Mark Frame. | deferred |\n| PROM-019 | SRC-001 | Copy Last Capture Path para retorno imediato ao terminal. | deferred |\n| PROM-020 | SRC-001 | Drag & Drop, rename e Copy Current Session Paths. | deferred |\n| PROM-021 | SRC-001 | Export, `context.md` e AI Context Package. | deferred |\n| PROM-022 | SRC-001 | Funcionar standalone e manter integração direta com AIOSON como evolução opcional. | required |\n| PROM-023 | SRC-001, CONV-001 | UX veloz, simples, leve, precisa, moderna e focada em poucas etapas. | required |\n| PROM-024 | SRC-001 | Tratar desempenho, DPI, resoluções, caminhos, locks, crash, permissões e conflitos de atalho. | required |\n| PROM-025 | SRC-001 | Entregar excelente experiência no Windows 11 sem bloquear macOS/Linux por acoplamento desnecessário. | required |\n| PROM-026 | SRC-001, CONV-001 | Evitar funcionalidades apenas interessantes e manter o escopo incremental. | required |",
+      "status": "change_requested",
+      "comments_count": 0
+    },
+    {
+      "id": "additional-files",
+      "title": "Additional files",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "- `.aioson/briefings/aioson-capture/expansion-scout.md` — mapa exploratório de superfície e cortes.\n- `researchs/aioson-capture-desktop-feasibility/summary.md` — viabilidade técnica com fontes primárias.",
+      "original_hash": "80078c8e3322086e151c6dee2ff5350a2cd6070d5c4cca3431ec62a8e2477264",
+      "current_text": "- `.aioson/briefings/aioson-capture/expansion-scout.md` — mapa exploratório de superfície e cortes.\n- `researchs/aioson-capture-desktop-feasibility/summary.md` — viabilidade técnica com fontes primárias.",
+      "status": "unchanged",
+      "comments_count": 0
+    },
+    {
+      "id": "open-questions",
+      "title": "Open questions",
+      "source_path": ".aioson/briefings/aioson-capture/briefings.md",
+      "original_text": "1. **[decision-required]** No MVP, “melhores frames” significa amostragem temporal previsível + seleção humana, sem ranking automático?\n   - Owner: product owner. Recomendação: sim; mantém o comportamento explicável e Smart Frames em V2.\n2. **[decision-required]** O V1 promete compatibilidade apenas com terminais/processos locais do Windows ou também traduz paths para WSL e containers?\n   - Owner: product owner. Recomendação: Windows local primeiro; WSL entra somente após prova do caminho real.\n3. **[decision-required]** O editor do primeiro release contém apenas Redact, ou Redact + seta + retângulo + texto + marcador numerado?\n   - Owner: product owner. Recomendação: validar Redact primeiro e liberar o quarteto de anotação como Optional V1.\n4. **[research-able]** Qual casca desktop Rust e qual API de captura oferecem melhor combinação de overlay, tray, instalador, multi-monitor e testabilidade?\n   - Owner: engineering/Planner. Path: spike curto Tauri 2 + Windows.Graphics.Capture versus alternativa selecionada.\n5. **[testable]** Qual tempo capture-to-paste é percebido como instantâneo e qual número de frames mantém a revisão leve?\n   - Owner: Product + Design. Path: protótipo e cinco tarefas representativas.\n6. **[testable]** Quais limites de CPU, memória, I/O e tamanho de arquivo mantêm uma sessão de 30 segundos invisível ao fluxo de desenvolvimento?\n   - Owner: engineering. Path: benchmark em hardware Windows 11 alvo.\n7. **[decision-required]** Copiar um path renova a retenção, cria um lease temporário ou exige Keep explícito?\n   - Owner: Product. Recomendação: nunca expirar um path durante uma janela mínima documentada; detalhar no PRD.\n8. **[testable]** O protótipo de toast, revisão, histórico e settings mantém teclado, foco, escala e estados de erro claros sem parecer um editor pesado?\n   - Owner: Briefing Refiner + owner. Path: protótipo `interface-design` e revisão visual antes do PRD.\n9. **[out-of-scope]** Quais APIs e permissões serão usadas em macOS e Linux?\n   - Owner: futuro ciclo de produto. Não bloqueia Windows 11.\n10. **[research-able]** Qual estratégia de assinatura, instalador e atualização é adequada para a primeira distribuição Windows?\n    - Owner: Planner. Path: pesquisa de distribuição depois que a casca desktop for escolhida.",
+      "original_hash": "8bf7a12e5fbe71d94e9607b260a84f92a7c7f03290f5124d8110bedc689b65b0",
+      "current_text": "### Decisões confirmadas na rodada 1\n\n1. **Frames do primeiro release:** amostragem temporal previsível de aproximadamente 1 fps, até 30 frames, seguida de curadoria humana. Smart Frames, ranking e deduplicação permanecem V2.\n2. **Compatibilidade inicial:** processos locais no Windows — PowerShell, CMD, Windows Terminal e Git Bash. WSL, containers, SSH e agentes remotos não fazem parte da promessa do V1.\n3. **Editor do primeiro release:** Redact, seta, retângulo, texto e marcador numerado, entregues após a estabilidade do pipeline capture-to-paste.\n4. **Retenção após cópia:** Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas; Keep mantém o arquivo sem expiração até exclusão explícita.\n5. **Estratégia de entrega:** três fatias verticais — screenshot até path; sequência até paths selecionados; confiança e acabamento.\n6. **Portabilidade futura:** macOS e Linux permanecem posteriores. O V1 deve isolar integrações nativas por adaptadores para reduzir retrabalho, sem prometer que novos ports serão automáticos ou triviais.\n\n### Questões ainda abertas\n\n1. **[research-able]** Qual casca desktop Rust e qual API de captura oferecem melhor combinação de overlay, tray, instalador, multi-monitor e testabilidade?\n   - Owner: engineering/Planner. Path: spike curto Tauri 2 + Windows.Graphics.Capture versus alternativa selecionada.\n2. **[testable]** Qual tempo capture-to-paste é percebido como instantâneo e qual número de frames mantém a revisão leve?\n   - Owner: Product + Design. Path: protótipo e cinco tarefas representativas.\n3. **[testable]** Quais limites de CPU, memória, I/O e tamanho de arquivo mantêm uma sessão de 30 segundos invisível ao fluxo de desenvolvimento?\n   - Owner: engineering. Path: benchmark em hardware Windows 11 alvo.\n4. **[testable]** O protótipo de toast, revisão, histórico e settings mantém teclado, foco, escala e estados de erro claros sem parecer um editor pesado?\n   - Owner: Briefing Refiner + owner. Path: protótipo `interface-design` e revisão visual antes do PRD.\n5. **[out-of-scope]** Quais APIs e permissões serão usadas em macOS e Linux?\n   - Owner: futuro ciclo de produto. Não bloqueia Windows 11; a arquitetura do V1 apenas preserva uma fronteira de adaptação.\n6. **[research-able]** Qual estratégia de assinatura, instalador e atualização é adequada para a primeira distribuição Windows?\n   - Owner: Planner. Path: pesquisa de distribuição depois que a casca desktop for escolhida.",
+      "status": "change_requested",
+      "comments_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "section_id": "proposed-solution",
+      "category": "pending-decision",
+      "severity": "high",
+      "blocking": true,
+      "text": "O briefing limita a sessão a 30 segundos e 30 imagens, mas o significado contratual de ‘melhores frames’ ainda depende de uma decisão do owner. Sem esse corte, o PRD pode transformar uma coleta previsível em um motor prematuro de vídeo ou ranking.",
+      "recommendation": "",
+      "status": "accepted",
+      "note": "A recomendação mantém a promessa de contexto temporal útil sem confundir o primeiro release com um gravador ou classificador inteligente.",
+      "question": "O que ‘melhores frames’ deve significar no primeiro release?",
+      "selection_mode": "single",
+      "options": [
+        {
+          "id": "temporal-manual",
+          "label": "Amostragem + curadoria humana",
+          "description": "Capturar aproximadamente um frame por segundo, limitar a 30 e deixar o usuário selecionar os representativos em ordem cronológica.",
+          "impact": "Comportamento simples, explicável e alinhado ao fluxo local; um evento muito rápido pode não aparecer e deverá ser tratado depois por Smart Frames.",
+          "recommended": true,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md",
+            "researchs/aioson-capture-desktop-feasibility/summary.md"
+          ]
+        },
+        {
+          "id": "video-then-extract",
+          "label": "Vídeo completo + extração",
+          "description": "Gravar vídeo contínuo e extrair frames depois da captura para preservar eventos transitórios.",
+          "impact": "Aumenta fidelidade, mas introduz codec, I/O, arquivos maiores e mais estados de falha antes de validar o valor principal.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        },
+        {
+          "id": "smart-change-mvp",
+          "label": "Smart Frames no MVP",
+          "description": "Usar detecção de mudança, deduplicação ou ranking automático já no primeiro release.",
+          "impact": "Pode reduzir revisão manual, mas cria heurísticas, calibração e risco de omitir a evidência certa sem baseline de qualidade.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/expansion-scout.md"
+          ]
+        }
+      ],
+      "selected_option_ids": [
+        "temporal-manual"
+      ],
+      "rationale": "A recomendação mantém a promessa de contexto temporal útil sem confundir o primeiro release com um gravador ou classificador inteligente.",
+      "evidence_refs": [
+        "plans/plano.md",
+        ".aioson/briefings/aioson-capture/briefings.md",
+        ".aioson/briefings/aioson-capture/expansion-scout.md"
+      ]
+    },
+    {
+      "id": "F2",
+      "section_id": "risks",
+      "category": "pending-decision",
+      "severity": "high",
+      "blocking": true,
+      "text": "A promessa de colar caminhos em ‘qualquer terminal’ não é verdadeira quando o processo consumidor está em WSL, container, SSH ou máquina remota. O limite de compatibilidade precisa ser explícito para que o valor do produto seja testável.",
+      "recommendation": "",
+      "status": "accepted",
+      "note": "O caminho local no Windows é a menor fronteira que entrega a proposta sem esconder a limitação estrutural de paths locais. Depois que eu quiser criar versões para linux e mac vai ser fácil implementar?",
+      "question": "Qual fronteira de terminais o V1 deve prometer?",
+      "selection_mode": "single",
+      "options": [
+        {
+          "id": "windows-local-first",
+          "label": "Terminais Windows locais",
+          "description": "Garantir paths legíveis por processos locais em PowerShell, CMD, Windows Terminal e Git Bash; documentar WSL, containers e remoto como fora do V1.",
+          "impact": "Preserva o fluxo direto de path local e permite validar cedo a utilidade central com uma matriz pequena e realista.",
+          "recommended": true,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md",
+            ".aioson/context/project.context.md"
+          ]
+        },
+        {
+          "id": "windows-plus-wsl",
+          "label": "Windows local + WSL",
+          "description": "Incluir tradução de paths e testes de acesso ao filesystem para distribuições WSL suportadas.",
+          "impact": "Cobre um fluxo comum de desenvolvimento, mas adiciona detecção de ambiente, tradução e uma matriz maior de permissões e mounts.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        },
+        {
+          "id": "universal-terminal",
+          "label": "Local, container e remoto",
+          "description": "Tratar também containers, SSH e agentes remotos por cópia, upload ou bridge de arquivos.",
+          "impact": "Aproxima a linguagem ‘qualquer terminal’, mas muda o produto de utilitário local para sistema de transporte e integração de contexto.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        }
+      ],
+      "selected_option_ids": [
+        "windows-local-first"
+      ],
+      "rationale": "O caminho local no Windows é a menor fronteira que entrega a proposta sem esconder a limitação estrutural de paths locais. Depois que eu quiser criar versões para linux e mac vai ser fácil implementar?",
+      "evidence_refs": [
+        "plans/plano.md",
+        ".aioson/briefings/aioson-capture/briefings.md",
+        ".aioson/context/project.context.md"
+      ]
+    },
+    {
+      "id": "F3",
+      "section_id": "proposed-solution",
+      "category": "pending-decision",
+      "severity": "high",
+      "blocking": true,
+      "text": "Redact protege privacidade, mas sozinho não cobre a necessidade original de explicar visualmente um bug. Por outro lado, o editor completo ameaça dominar o release. É necessário escolher um corte claro e equilibrado.",
+      "recommendation": "",
+      "status": "accepted",
+      "note": "O kit essencial traduz o pedido de não ser simples demais nem complexo demais, preservando uma ordem de implementação que protege o fluxo principal.",
+      "question": "Qual conjunto de edição pertence ao primeiro release?",
+      "selection_mode": "single",
+      "options": [
+        {
+          "id": "essential-annotation-kit",
+          "label": "Kit essencial após o núcleo",
+          "description": "Entregar Redact, seta, retângulo, texto e marcador numerado depois que screenshot, gravação, revisão e cópia estiverem estáveis.",
+          "impact": "Mantém privacidade e explicação visual de alto valor com escopo moderado; exige modelo de edição e uma experiência mínima de desfazer antes do release.",
+          "recommended": true,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md",
+            ".aioson/briefings/aioson-capture/expansion-scout.md"
+          ]
+        },
+        {
+          "id": "redact-only",
+          "label": "Somente Redact",
+          "description": "Entregar apenas redação irreversível e adiar todas as anotações explicativas.",
+          "impact": "É o menor escopo e reduz risco, mas pode deixar o produto simples demais para apontar relações e etapas em uma captura enviada à IA.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        },
+        {
+          "id": "full-basic-editor",
+          "label": "Editor básico completo",
+          "description": "Adicionar também blur, crop, highlight, desenho livre, estilos, espessuras e demais controles previstos no plano.",
+          "impact": "Entrega mais poder de uma vez, mas amplia canvas, estado, atalhos, acessibilidade e testes antes de provar capture-to-paste.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/expansion-scout.md"
+          ]
+        }
+      ],
+      "selected_option_ids": [
+        "essential-annotation-kit"
+      ],
+      "rationale": "O kit essencial traduz o pedido de não ser simples demais nem complexo demais, preservando uma ordem de implementação que protege o fluxo principal.",
+      "evidence_refs": [
+        "plans/plano.md",
+        ".aioson/briefings/aioson-capture/briefings.md",
+        ".aioson/briefings/aioson-capture/expansion-scout.md"
+      ]
+    },
+    {
+      "id": "F4",
+      "section_id": "risks",
+      "category": "pending-decision",
+      "severity": "high",
+      "blocking": true,
+      "text": "O briefing sugere limpeza em 24 horas, mas ainda não define o relógio de um arquivo cujo path foi copiado. Um caminho válido no momento da cópia pode desaparecer antes de o terminal ou agente terminar de usá-lo.",
+      "recommendation": "",
+      "status": "accepted",
+      "note": "Renovar o TTL na cópia oferece uma regra observável para processos arbitrários sem exigir rastreamento impossível de consumidores externos.",
+      "question": "Como a cópia de um path deve afetar a retenção temporária?",
+      "selection_mode": "single",
+      "options": [
+        {
+          "id": "refresh-ttl-on-copy",
+          "label": "Renovar 24 h ao copiar",
+          "description": "Cada cópia reinicia a expiração para 24 horas a partir daquele momento; Keep remove a expiração até exclusão explícita.",
+          "impact": "É simples de explicar e testar, protege o uso recente e ainda mantém limpeza automática previsível.",
+          "recommended": true,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        },
+        {
+          "id": "creation-ttl-only",
+          "label": "Expirar pela criação",
+          "description": "A cópia não altera a expiração; somente Keep impede a limpeza após 24 horas da captura.",
+          "impact": "Simplifica o mecanismo, mas cria o risco de copiar um path perto do vencimento e perdê-lo durante o uso.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        },
+        {
+          "id": "active-lease",
+          "label": "Lease de uso ativo",
+          "description": "Manter o arquivo enquanto houver um consumidor detectado e excluir depois que o lease terminar.",
+          "impact": "Parece robusto, mas um utilitário não consegue observar com confiança quando qualquer terminal ou LLM terminou de ler um path.",
+          "recommended": false,
+          "evidence_refs": [
+            ".aioson/briefings/aioson-capture/briefings.md",
+            "researchs/aioson-capture-desktop-feasibility/summary.md"
+          ]
+        }
+      ],
+      "selected_option_ids": [
+        "refresh-ttl-on-copy"
+      ],
+      "rationale": "Renovar o TTL na cópia oferece uma regra observável para processos arbitrários sem exigir rastreamento impossível de consumidores externos.",
+      "evidence_refs": [
+        "plans/plano.md",
+        ".aioson/briefings/aioson-capture/briefings.md",
+        "researchs/aioson-capture-desktop-feasibility/summary.md"
+      ]
+    },
+    {
+      "id": "F5",
+      "section_id": "proposed-solution",
+      "category": "scope-suggestion",
+      "severity": "medium",
+      "blocking": false,
+      "text": "Mesmo com itens classificados como núcleo e opcionais, o primeiro release ainda combina motor nativo, gravação, revisão, histórico, limpeza, atalhos, tray e edição. Uma sequência vertical explícita reduz o risco de construir muitas fundações antes de validar o fluxo completo.",
+      "recommendation": "",
+      "status": "accepted",
+      "note": "As fatias são uma recomendação de execução, não uma remoção de escopo, e tornam concreto o equilíbrio pedido entre qualidade e efetividade.",
+      "question": "Como o escopo aprovado deve ser organizado para entrega?",
+      "selection_mode": "single",
+      "options": [
+        {
+          "id": "vertical-slices",
+          "label": "Três fatias verticais",
+          "description": "A: screenshot até path; B: sessão temporal até paths selecionados; C: confiança e acabamento com histórico, retenção, Redact/anotações e instalador.",
+          "impact": "Produz marcos utilizáveis e valida o risco de maior valor antes do acabamento, mantendo todos os itens aprovados no horizonte do V1.",
+          "recommended": true,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md",
+            ".aioson/briefings/aioson-capture/expansion-scout.md"
+          ]
+        },
+        {
+          "id": "single-v1-batch",
+          "label": "Um único lote V1",
+          "description": "Planejar e implementar todos os itens obrigatórios antes de considerar o primeiro release utilizável.",
+          "impact": "Reduz cerimônia entre marcos, mas posterga feedback real e concentra riscos nativos, de UX e de lifecycle no mesmo ciclo.",
+          "recommended": false,
+          "evidence_refs": [
+            "plans/plano.md",
+            ".aioson/briefings/aioson-capture/briefings.md"
+          ]
+        }
+      ],
+      "selected_option_ids": [
+        "vertical-slices"
+      ],
+      "rationale": "As fatias são uma recomendação de execução, não uma remoção de escopo, e tornam concreto o equilíbrio pedido entre qualidade e efetividade.",
+      "evidence_refs": [
+        "plans/plano.md",
+        ".aioson/briefings/aioson-capture/briefings.md",
+        ".aioson/briefings/aioson-capture/expansion-scout.md"
+      ]
+    }
+  ],
+  "comments": [],
+  "decisions": [],
+  "blocking_items": []
+}

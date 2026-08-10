@@ -1,0 +1,19 @@
+#![deny(unsafe_op_in_unsafe_fn)]
+
+pub mod assets;
+pub mod capture;
+pub mod clipboard;
+pub mod commands;
+pub mod diagnostics;
+pub mod editor;
+pub mod error;
+pub mod review;
+pub mod settings;
+pub mod shell;
+
+pub use error::{AppError, AppResult};
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    shell::run();
+}

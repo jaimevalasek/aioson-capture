@@ -1,0 +1,83 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:cbb177d988461bd1f657e4bd0a2d90878b90185d95dd0321d0065c82f2619376",
+  "feature_slug": "aioson-capture",
+  "agent": "briefing-refiner",
+  "profile": "framing",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/briefings/aioson-capture/briefings.md",
+    "sha256": "a38f2d4790504014269127b9142c87884a57e77a0ab0da09754bc5fb91848474"
+  },
+  "passes_completed": 1,
+  "review_status": "pass",
+  "summary": "O framing aplicado incorpora as decisões confirmadas pelo owner, mantém um menor resultado coerente e explicita fronteiras, riscos e responsabilidades downstream. Não restam lacunas de framing; o protótipo permanece draft e exige revisão humana antes da aprovação do briefing.",
+  "findings": [
+    {
+      "id": "REVIEW-REF-PASS-001",
+      "lens": "assumptions",
+      "status": "resolved",
+      "severity": "info",
+      "description": "As decisões antes ambíguas sobre seleção de frames, compatibilidade com terminais, ferramentas de edição e retenção temporária agora estão explícitas no briefing.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "A solução proposta e as decisões confirmadas fixam amostragem aproximada de 1 fps com até 30 frames e curadoria humana, suporte V1 a terminais locais do Windows, conjunto essencial de anotação e renovação do TTL para 24 horas ao copiar."
+        }
+      ],
+      "impact": "Produto, planejamento e desenvolvimento podem trabalhar sobre regras verificáveis sem inventar comportamento central.",
+      "recommendation": "Preservar essas decisões como critérios rastreáveis no PRD e nos testes de aceitação.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Os limiares de desempenho ainda precisam ser medidos em hardware real, mas isso é validação técnica downstream e não uma lacuna de framing."
+    },
+    {
+      "id": "REVIEW-REF-PASS-002",
+      "lens": "scope",
+      "status": "resolved",
+      "severity": "info",
+      "description": "O escopo foi organizado em três fatias verticais, com Smart Frames, ambientes remotos e suporte multiplataforma avançado mantidos fora da V1.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "A sequência A/B/C entrega primeiro screenshot para path, depois sequência para paths e por fim confiança, acabamento, editor e instalador; macOS e Linux ficam atrás de adaptadores de plataforma e exigem trabalho específico futuro."
+        }
+      ],
+      "impact": "A proposta evita tanto um MVP frágil quanto uma arquitetura antecipadamente ampla, mantendo o núcleo de valor demonstrável em cada fatia.",
+      "recommendation": "Planejar e validar cada fatia de ponta a ponta antes de iniciar capacidades reservadas para V2.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "A fronteira dos adaptadores reduz acoplamento, mas não torna ports futuros automáticos nem livres de trabalho específico por sistema operacional."
+    },
+    {
+      "id": "REVIEW-REF-PASS-003",
+      "lens": "future-state",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Estados de confiança, recuperação e revisão visual foram materializados em um protótipo navegável, enquanto as incertezas nativas permanecem atribuídas à pesquisa e à validação de engenharia.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/prototype-manifest.md",
+          "detail": "O inventário cobre histórico, revisão, configurações, captura, gravação e estados preenchido, carregando, vazio, erro e sem permissão, além de declarar explicitamente o caráter mock-only."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Riscos de APIs nativas, desempenho, permissões e empacotamento estão registrados com responsáveis e validações posteriores."
+        }
+      ],
+      "impact": "O owner pode avaliar a experiência completa agora, sem confundir fidelidade visual com prova de integração nativa.",
+      "recommendation": "Submeter o protótipo ao owner e manter os riscos nativos como spikes e critérios de teste nas etapas de planejamento e desenvolvimento.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "briefing-refiner",
+      "residual_risk": "O protótipo ainda depende de aprovação humana e não comprova captura, hotkeys, clipboard ou encoder reais."
+    }
+  ],
+  "completed_at": "2026-08-09T01:08:00.000Z"
+}

@@ -1,0 +1,62 @@
+{
+  "packet_id": "sha256:6c1f3e98f96c4ad46c65fb3edd57b06ac00404806f795265466aeef6adc9938e",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "aioson-capture",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-aioson-capture.md",
+    "sha256": "c18b1e5803d4281723cfeb22cd0492dd02d3bea10349806499d38f67c80f8312",
+    "bytes": 37399
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    },
+    {
+      "kind": "briefing",
+      "path": ".aioson/briefings/aioson-capture/briefings.md",
+      "sha256": "f01c915e080e1d1f1c254701caba3fc967d1609d276d36825209db47db1136fe",
+      "bytes": 25196
+    },
+    {
+      "kind": "briefing-refinement",
+      "path": ".aioson/briefings/aioson-capture/refinement-report.md",
+      "sha256": "e7d94b11977a312572677ff729bee62fe8869c4544dbd372fcf7d43d7f983f16",
+      "bytes": 2655
+    },
+    {
+      "kind": "prototype",
+      "path": ".aioson/briefings/aioson-capture/prototype.html",
+      "sha256": "713924eb0ada34f29b59de1720d18eadb383d173a75b129625c6d3b781993b18",
+      "bytes": 115780
+    },
+    {
+      "kind": "prototype-manifest",
+      "path": ".aioson/briefings/aioson-capture/prototype-manifest.md",
+      "sha256": "21af04d2f4d923676b578735be4e16108fe8dbda77be5df75431e4863255aa75",
+      "bytes": 11655
+    },
+    {
+      "kind": "scope-expansion",
+      "path": ".aioson/context/features/aioson-capture/scope-expansion.md",
+      "sha256": "80f554284de340fd9e3d748e1a676596de7511c26ce6845dc5aa4b0327092c1e",
+      "bytes": 6449
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/specification.md",
+  "challenge_lenses": [
+    "coverage",
+    "ambiguity",
+    "edge-cases",
+    "failure-modes",
+    "ownership",
+    "verifiability"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-08-09T03:22:27.520Z"
+}

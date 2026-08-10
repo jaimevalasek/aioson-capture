@@ -1,0 +1,157 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:1cb1ae31231811785eaabf97667089b78ad5bf6999d8e3c9c614c07329b82f52",
+  "feature_slug": "aioson-capture",
+  "agent": "briefing-refiner",
+  "profile": "framing",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/briefings/aioson-capture/briefings.md",
+    "sha256": "9aecb82c849a606ccb51a675a376695025133ed1358b4d0b91e65488d02cc329"
+  },
+  "passes_completed": 2,
+  "review_status": "decision_required",
+  "summary": "O briefing preserva a proposta local-first e contém as expansões, mas quatro decisões do owner ainda alteram o contrato do primeiro release. Uma quinta recomendação organiza a entrega sem ampliar o escopo.",
+  "findings": [
+    {
+      "id": "REVIEW-REF-001",
+      "lens": "assumptions",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "A expressão ‘melhores frames’ ainda pode significar curadoria humana previsível, gravação contínua ou seleção automática.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Proposed solution recomenda amostragem de aproximadamente 1 fps, enquanto Open question 1 mantém a semântica sob decisão."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O plano descreve revisão de até 30 frames e separa Smart Frames e change detection como evolução."
+        }
+      ],
+      "impact": "A decisão muda arquitetura de captura, critérios de qualidade, I/O e estados de falha.",
+      "recommendation": "Confirmar amostragem temporal limitada com curadoria humana e manter ranking automático em V2.",
+      "alternatives": [
+        "Gravar vídeo contínuo e extrair frames.",
+        "Adicionar detecção de mudança e deduplicação no MVP."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Uma amostra de 1 fps pode perder eventos transitórios; o risco deve ser medido com sequências reais."
+    },
+    {
+      "id": "REVIEW-REF-002",
+      "lens": "user-value",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "Paths locais não sustentam literalmente a promessa de uso em qualquer terminal quando o consumidor está em WSL, container, SSH ou máquina remota.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Risks e Open question 2 reconhecem que o sucesso da cópia não garante acesso do consumidor ao arquivo."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O plano cita terminais Windows, WSL e qualquer ferramenta de IA, embora o mecanismo central seja um path absoluto local."
+        }
+      ],
+      "impact": "O diferencial principal pode falhar exatamente no paste mesmo quando a captura e o clipboard funcionam.",
+      "recommendation": "Prometer inicialmente processos locais do Windows e tratar WSL apenas após um teste explícito de tradução e acesso.",
+      "alternatives": [
+        "Suportar Windows e WSL no primeiro release.",
+        "Criar transporte para containers e agentes remotos."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "A documentação e a UI precisam evitar linguagem universal além da fronteira aprovada."
+    },
+    {
+      "id": "REVIEW-REF-003",
+      "lens": "scope",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "O editor oscila entre Redact apenas, um kit essencial de anotação e a superfície ampla do plano original.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "O núcleo inclui Redact; Optional V1 inclui seta, retângulo, texto e marcador; Open question 3 pede o corte final."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "A visão original inclui um editor mais amplo, mas a orientação do owner exige equilíbrio sem excesso nem simplicidade insuficiente."
+        }
+      ],
+      "impact": "O corte altera protótipo, modelo de edição, undo, acessibilidade, testes e prazo do primeiro release.",
+      "recommendation": "Aprovar Redact, seta, retângulo, texto e marcador numerado, implementados somente após o pipeline capture-to-paste.",
+      "alternatives": [
+        "Entregar somente Redact.",
+        "Entregar o editor básico amplo do plano."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Mesmo o kit essencial exige disciplina para não acumular estilos, ferramentas e persistência fora do corte."
+    },
+    {
+      "id": "REVIEW-REF-004",
+      "lens": "future-state",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "A retenção de 24 horas não define o que acontece quando um path é copiado perto da expiração.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Proposed solution proíbe apagar silenciosamente um path recém-copiado; Risks pede lease/retenção; Open question 7 mantém a regra pendente."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O plano sugere limpeza automática em 24 horas e proteção por Keep/Pin, sem fixar o relógio após Copy Path."
+        }
+      ],
+      "impact": "Um path pode ser válido ao copiar e desaparecer antes de o terminal ou agente terminar de utilizá-lo.",
+      "recommendation": "Reiniciar o TTL de 24 horas a cada cópia e manter Keep sem expiração até exclusão explícita.",
+      "alternatives": [
+        "Expirar sempre pela data de criação e exigir Keep.",
+        "Tentar manter um lease enquanto consumidores externos estiverem ativos."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Arquivos bloqueados ainda exigem retry e estado de exclusão pendente, independentemente da regra de TTL."
+    },
+    {
+      "id": "REVIEW-REF-005",
+      "lens": "ownership",
+      "status": "open",
+      "severity": "info",
+      "description": "O conteúdo do V1 está separado em núcleo e opcionais, mas ainda não possui marcos verticais que validem o valor antes do acabamento.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "O núcleo reúne motor nativo, sessão temporal, revisão, tray, atalhos, histórico, retenção e Redact."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/expansion-scout.md",
+          "detail": "O scout mostra uma superfície rica com dependências de captura, lifecycle e edição."
+        }
+      ],
+      "impact": "Um plano em lote posterga feedback e mistura riscos nativos, de UX e de confiança.",
+      "recommendation": "Planejar três fatias: screenshot até path; sessão temporal até paths; confiança e acabamento.",
+      "alternatives": [
+        "Entregar todos os requisitos do V1 em um único lote."
+      ],
+      "confidence": "high",
+      "owner": "product-planner",
+      "residual_risk": "As fatias não removem dependências técnicas compartilhadas; o Planner ainda deve declarar interfaces entre elas."
+    }
+  ],
+  "completed_at": "2026-08-08T23:52:22.503Z"
+}

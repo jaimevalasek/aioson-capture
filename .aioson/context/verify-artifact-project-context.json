@@ -1,0 +1,19 @@
+{
+  "generator": "aioson verify:artifact@1.0.0",
+  "kind": "project-context",
+  "slug": null,
+  "root": "C:\\dev\\playapps\\aioson-capture",
+  "mode": "blocking",
+  "ok": true,
+  "blocking": false,
+  "issues": [],
+  "warnings": [],
+  "checks": [
+    {
+      "id": "project-context",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "exitCode": 0
+}

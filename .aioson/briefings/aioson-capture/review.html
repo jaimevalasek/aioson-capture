@@ -1,0 +1,1253 @@
+<!doctype html>
+<!-- aioson:review schema=1.2 slug=aioson-capture source_hash=a38f2d4790504014269127b9142c87884a57e77a0ab0da09754bc5fb91848474 -->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sala de Decisões do Briefing - aioson-capture</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #f3f5f2;
+      --surface: #ffffff;
+      --surface-soft: #f8faf7;
+      --ink: #16201b;
+      --muted: #68746d;
+      --line: #d9e0da;
+      --line-strong: #b9c5bc;
+      --accent: #176b4f;
+      --accent-soft: #e5f3ec;
+      --accent-strong: #0e513b;
+      --warn: #9a5b08;
+      --warn-soft: #fff4da;
+      --danger: #a33b32;
+      --danger-soft: #fbeae7;
+      --shadow: 0 18px 50px rgba(28, 47, 37, .08);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html { max-width: 100%; scroll-behavior: smooth; }
+    body { max-width: 100%; margin: 0; min-width: 320px; overflow-x: hidden; font: 14px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--canvas); }
+    button, select, textarea { font: inherit; color: inherit; }
+    button, select, textarea, [contenteditable] { outline: none; }
+    button:focus-visible, select:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, a:focus-visible, input:focus-visible + .option-control {
+      box-shadow: 0 0 0 3px rgba(23, 107, 79, .22);
+      border-color: var(--accent);
+    }
+    button { cursor: pointer; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); padding: 9px 13px; font-weight: 650; }
+    button:hover { border-color: var(--accent); }
+    button.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+    button.primary:hover { background: var(--accent-strong); }
+    button.quiet { color: var(--muted); border-color: transparent; background: transparent; }
+    button:disabled { cursor: not-allowed; opacity: .42; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    .app-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(14px); }
+    .header-inner { max-width: 1500px; margin: 0 auto; padding: 16px 24px 12px; }
+    .header-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+    .header-row > * { min-width: 0; }
+    .eyebrow, .section-kicker { display: block; color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+    h1 { margin: 2px 0 2px; font-size: clamp(21px, 2.5vw, 31px); line-height: 1.15; letter-spacing: -.025em; }
+    .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .view-tabs { min-width: 0; max-width: 100%; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+    .view-tabs button { min-height: 36px; border: 0; background: transparent; color: var(--muted); padding: 7px 12px; }
+    .view-tabs button.active { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(22,32,27,.08); }
+    .restore-banner { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid #efd392; border-radius: 10px; background: var(--warn-soft); color: #704206; }
+    .restore-banner[hidden] { display: none; }
+    .workspace { max-width: 1500px; min-width: 0; margin: 0 auto; display: grid; grid-template-columns: 285px minmax(0, 1fr); gap: 22px; padding: 22px 24px 108px; }
+    .workspace > *, main { min-width: 0; }
+    .rail { position: sticky; top: 106px; align-self: start; min-width: 0; max-width: 100%; max-height: calc(100vh - 128px); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    .rail-section { min-width: 0; padding: 16px; border-bottom: 1px solid var(--line); }
+    .rail-section:last-child { border-bottom: 0; }
+    .rail h2 { margin: 0 0 10px; font-size: 13px; }
+    .progress-copy { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+    .progress-track { height: 7px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: #e8ece8; }
+    .progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
+    .rail-nav { display: grid; gap: 5px; }
+    .rail-item { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; display: flex; gap: 10px; align-items: flex-start; text-align: left; text-decoration: none; color: var(--ink); border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 9px; }
+    .rail-item > span:last-child { min-width: 0; }
+    .rail-item:hover, .rail-item.active { border-color: #bfd9cd; background: var(--accent-soft); }
+    .rail-item[hidden] { display: none; }
+    .rail-index { flex: 0 0 auto; color: var(--muted); font: 700 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .rail-item b { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .rail-item small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .rail-empty { color: var(--muted); font-size: 12px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filters button { min-width: 0; max-width: 100%; min-height: 26px; padding: 3px 8px; overflow-wrap: anywhere; white-space: normal; border-radius: 999px; color: var(--muted); font-size: 10px; }
+    .filters button.active { color: #fff; background: var(--accent); border-color: var(--accent); }
+    .stats { display: grid; gap: 8px; }
+    .stat { min-width: 0; display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; }
+    .stat span { min-width: 0; overflow-wrap: anywhere; }
+    .stat strong { flex: 0 0 auto; color: var(--ink); }
+    .danger { color: var(--danger) !important; }
+    .view[hidden] { display: none; }
+    .view-heading { margin-bottom: 14px; }
+    .view-heading h2 { margin: 0; font-size: 17px; }
+    .view-heading p { margin: 4px 0 0; color: var(--muted); }
+    .decision-card, .document-section, .summary-panel, .empty-state {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .decision-card { min-height: 510px; padding: clamp(22px, 4vw, 42px); }
+    .decision-card[hidden] { display: none; }
+    .decision-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .badge { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--muted); background: var(--surface-soft); font-size: 10px; font-weight: 750; }
+    .badge-category { color: var(--accent); border-color: #add1c1; background: var(--accent-soft); }
+    .badge-severity { color: var(--warn); border-color: #efd392; background: var(--warn-soft); }
+    .badge-blocking { color: var(--danger); border-color: #e7b9b4; background: var(--danger-soft); }
+    .badge-recommended { margin-left: 7px; color: var(--accent); border-color: #add1c1; background: var(--accent-soft); vertical-align: 2px; }
+    .decision-id { margin-left: auto; color: var(--muted); font: 700 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .decision-card h2 { max-width: 850px; margin: 18px 0 6px; font-size: clamp(23px, 3vw, 34px); line-height: 1.2; letter-spacing: -.025em; }
+    .decision-context { max-width: 850px; margin: 0 0 24px; color: var(--muted); }
+    .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; }
+    .option-card { position: relative; display: flex; gap: 12px; min-height: 150px; padding: 17px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-soft); cursor: pointer; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+    .option-card:hover { border-color: #9fc7b5; transform: translateY(-1px); }
+    .option-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+    .option-card input { position: absolute; opacity: 0; pointer-events: none; }
+    .option-control { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--line-strong); border-radius: 50%; background: #fff; }
+    .option-card input[type="checkbox"] + .option-control { border-radius: 5px; }
+    .option-card input:checked + .option-control { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 4px #fff; }
+    .option-card input[type="checkbox"]:checked + .option-control { box-shadow: inset 0 0 0 3px #fff; }
+    .option-copy { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+    .option-title { font-size: 15px; font-weight: 800; }
+    .option-description, .option-impact { color: var(--muted); font-size: 12px; }
+    .legacy-recommendation { margin: 18px 0; padding: 18px; border-left: 4px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--accent-soft); }
+    .legacy-recommendation span { display: block; color: var(--accent); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+    .legacy-recommendation strong { display: block; margin-top: 5px; font-size: 16px; }
+    .evidence { margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .evidence summary { cursor: pointer; font-weight: 700; }
+    .evidence ul { margin: 7px 0 0; padding-left: 18px; }
+    .evidence code { overflow-wrap: anywhere; }
+    .rationale-label { display: block; margin-top: 22px; }
+    .rationale-label > span, .section-note > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    textarea { width: 100%; resize: vertical; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; padding: 10px 12px; }
+    .decision-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .decision-status { margin-left: auto; border-radius: 999px; padding: 5px 9px; color: var(--muted); background: var(--surface-soft); font-size: 11px; font-weight: 800; }
+    .decision-card[data-status="accepted"] .decision-status { color: var(--accent); background: var(--accent-soft); }
+    .decision-card[data-status="rejected"] .decision-status { color: var(--danger); background: var(--danger-soft); }
+    .decision-card[data-status="deferred"] .decision-status { color: var(--warn); background: var(--warn-soft); }
+    .pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; }
+    .document-index { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .document-index a { border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 5px 9px; color: var(--muted); text-decoration: none; font-size: 11px; }
+    .document-section { margin-bottom: 14px; overflow: hidden; scroll-margin-top: 116px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--surface-soft); }
+    .section-head h2 { margin: 2px 0 0; font-size: 17px; }
+    .section-controls { display: flex; align-items: flex-end; gap: 8px; }
+    .section-controls label span { display: block; color: var(--muted); font-size: 10px; font-weight: 700; }
+    select { min-height: 38px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; padding: 6px 30px 6px 9px; }
+    .reader, .editor { min-height: 120px; padding: 22px; }
+    .reader[hidden], .editor[hidden] { display: none; }
+    .editor { white-space: pre-wrap; background: #fbfcfb; font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .markdown-body { overflow-wrap: anywhere; }
+    .markdown-body > :first-child { margin-top: 0; }
+    .markdown-body > :last-child { margin-bottom: 0; }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { margin: 1.1em 0 .45em; line-height: 1.25; }
+    .markdown-body p { margin: 0 0 .8em; }
+    .markdown-body table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; }
+    .markdown-body th, .markdown-body td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; }
+    .markdown-body th { background: var(--surface-soft); }
+    .markdown-body code { border-radius: 5px; background: #edf1ed; padding: 1px 4px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .markdown-body pre { overflow: auto; border-radius: 10px; background: #17201b; padding: 13px; color: #edf5f0; }
+    .markdown-body pre code { background: transparent; padding: 0; color: inherit; }
+    .markdown-body blockquote { margin: 12px 0; border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); }
+    .section-note { display: block; padding: 0 22px 20px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .summary-panel { min-height: 220px; padding: 20px; }
+    .summary-panel h2 { margin: 0 0 10px; font-size: 15px; }
+    .summary-panel ul { margin: 0; padding-left: 18px; }
+    .summary-panel li { margin-bottom: 7px; color: var(--muted); }
+    .empty-state { display: grid; place-items: center; min-height: 420px; padding: 34px; text-align: center; }
+    .empty-state h2 { max-width: 620px; font-size: 20px; }
+    .empty-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: var(--accent); background: var(--accent-soft); font-size: 24px; font-weight: 800; }
+    .action-bar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; border-top: 1px solid var(--line); background: rgba(255,255,255,.97); backdrop-filter: blur(14px); }
+    .action-inner { width: 100%; max-width: 1500px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 12px 24px; }
+    .action-inner > * { min-width: 0; }
+    .action-copy { min-width: 0; margin-right: auto; }
+    .action-copy b { display: block; font-size: 12px; }
+    .action-copy span { display: block; overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .save-status { min-width: 0; color: var(--muted); font-size: 11px; }
+    .technical { max-width: 1500px; margin: 0 auto 95px; padding: 0 24px; }
+    .technical details { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 12px 14px; color: var(--muted); font-size: 11px; }
+    .technical code { overflow-wrap: anywhere; }
+    @media (max-width: 920px) {
+      .header-row { align-items: flex-start; flex-direction: column; gap: 12px; }
+      .app-header { position: static; }
+      .workspace { grid-template-columns: 1fr; padding: 14px 14px 132px; }
+      .rail { position: static; max-height: none; }
+      .rail-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .options, .summary-grid { grid-template-columns: 1fr; }
+      .decision-card { min-height: 0; padding: 22px 18px; }
+      .section-head { align-items: stretch; flex-direction: column; }
+      .section-controls { align-items: stretch; flex-wrap: wrap; }
+      .action-inner { align-items: stretch; flex-wrap: wrap; padding: 10px 14px; }
+      .action-copy { flex-basis: 100%; }
+      .technical { padding: 0 14px; }
+    }
+    @media (max-width: 520px) {
+      .header-inner { padding: 14px; }
+      .meta { white-space: normal; word-break: break-word; }
+      .view-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+      .view-tabs button { min-width: 0; padding: 6px 4px; white-space: normal; font-size: 12px; }
+      .rail-nav { grid-template-columns: 1fr; }
+      .decision-actions button { flex: 1 1 45%; }
+      .decision-status { flex-basis: 100%; margin-left: 0; text-align: center; }
+      .section-controls > * { flex: 1 1 100%; }
+      .action-inner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .action-copy, .save-status, .action-inner > button:last-child { grid-column: 1 / -1; }
+      .action-inner > button { width: 100%; min-width: 0; padding: 8px 4px; overflow-wrap: anywhere; white-space: normal; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-row">
+        <div>
+          <span class="eyebrow">Workspace de revisão guiada</span>
+          <h1>Sala de Decisões do Briefing</h1>
+          <div class="meta">aioson-capture · rodada 2 · fonte .aioson/briefings/aioson-capture/briefings.md</div>
+        </div>
+        <nav class="view-tabs" aria-label="Sala de Decisões do Briefing">
+          <button type="button" class="active" data-view-target="decisions">Decisões</button>
+          <button type="button" data-view-target="document">Documento</button>
+          <button type="button" data-view-target="summary">Resumo final</button>
+        </nav>
+      </div>
+      <div class="restore-banner" id="restore-banner" hidden><span></span><button type="button" id="discard-draft">Descartar rascunho</button></div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="rail">
+      <section class="rail-section">
+        <h2>Progresso das decisões</h2>
+        <div class="progress-copy"><span><strong id="decided-count">0</strong> / 3 decididas</span><span id="progress-percent">0%</span></div>
+        <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
+      </section>
+      <section class="rail-section" id="decision-rail">
+        <h2>Fila de decisões</h2>
+        <div class="rail-nav" id="decision-nav">
+        <button type="button" class="rail-item active" data-decision-id="F6" data-cat="pending-decision">
+          <span class="rail-index">01</span>
+          <span><b>Como a seleção de região deve concluir cada fluxo no V1?</b><small data-nav-status="F6"></small></span>
+        </button>
+        <button type="button" class="rail-item" data-decision-id="F7" data-cat="pending-decision">
+          <span class="rail-index">02</span>
+          <span><b>Qual deve ser o contrato de Ctrl+C dentro do editor?</b><small data-nav-status="F7"></small></span>
+        </button>
+        <button type="button" class="rail-item" data-decision-id="F8" data-cat="pending-decision">
+          <span class="rail-index">03</span>
+          <span><b>Qual contrato de ativação e desempenho deve orientar o V1?</b><small data-nav-status="F8"></small></span>
+        </button></div>
+      </section>
+      <section class="rail-section" id="section-rail" hidden>
+        <h2>Seções do documento</h2>
+        <div class="rail-nav"><a class="rail-item" href="#context"><span>Context</span></a><a class="rail-item" href="#problem"><span>Problem</span></a><a class="rail-item" href="#proposed-solution"><span>Proposed solution</span></a><a class="rail-item" href="#themes"><span>Themes</span></a><a class="rail-item" href="#risks"><span>Risks</span></a><a class="rail-item" href="#identified-gaps"><span>Identified gaps</span></a><a class="rail-item" href="#sources"><span>Sources</span></a><a class="rail-item" href="#additional-files"><span>Additional files</span></a><a class="rail-item" href="#open-questions"><span>Open questions</span></a></div>
+      </section>
+      <section class="rail-section">
+        <h2>Filtrar decisões</h2>
+        <div class="filters" id="filters"><button type="button" data-cat="all" class="active">todas</button><button type="button" data-cat="ambiguity">ambiguity</button><button type="button" data-cat="redundancy">redundancy</button><button type="button" data-cat="gap">gap</button><button type="button" data-cat="risk">risk</button><button type="button" data-cat="pending-decision">pending-decision</button><button type="button" data-cat="scope-suggestion">scope-suggestion</button></div>
+      </section>
+      <section class="rail-section stats">
+        <div class="stat"><span>Seções alteradas</span><strong id="changed">0</strong></div>
+        <div class="stat"><span>Itens bloqueantes</span><strong id="blocked" class="danger">0</strong></div>
+        <div class="stat"><span>Notas</span><strong id="notes">0</strong></div>
+        <div class="stat"><span>Decisões pendentes</span><strong id="pending-findings">0</strong></div>
+        <div id="blockers" class="danger"></div>
+      </section>
+    </aside>
+
+    <main>
+      <section class="view" id="view-decisions">
+        <div class="view-heading"><h2>Fila de decisões</h2><p>As escolhas são salvas localmente. O JSON só vira canônico após a aplicação confirmada.</p></div>
+        <div id="decision-list">
+      <article class="finding decision-card is-active" data-finding="F6" data-cat="pending-decision" data-status="pending">
+        <div class="decision-meta">
+          <span class="badge badge-category">pending-decision</span>
+          <span class="badge badge-severity">high</span>
+          <span class="badge badge-blocking">bloqueante</span>
+          <span class="decision-id">F6</span>
+        </div>
+        <h2>Como a seleção de região deve concluir cada fluxo no V1?</h2>
+        <p class="decision-context">O briefing exige captura de região e sequência curta, mas ainda não fixa a mecânica de seleção nem o destino após soltar o mouse. O owner confirmou que screenshot e gravação devem começar por uma área livre desenhada por clique e arraste.</p>
+        <fieldset class="options" data-role="options"><legend class="sr-only">Como a seleção de região deve concluir cada fluxo no V1?</legend>
+          <label class="option-card" for="choice-F6-free-drag-direct-flow">
+            <input id="choice-F6-free-drag-direct-flow" type="radio" name="choice-F6" value="free-drag-direct-flow" checked>
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Arraste livre e fluxo direto <span class="badge badge-recommended">Recomendado</span></span>
+              <span class="option-description">Mouse down ancora a primeira ponta, o arraste desenha qualquer retângulo e mouse up confirma. Screenshot abre imediatamente o editor leve; gravação começa na mesma região e termina na revisão de frames.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Entrega o comportamento familiar de ferramentas nativas com uma etapa a menos; exige tratar seleção mínima, cancelamento, DPI e coordenadas multi-monitor no overlay.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label>
+          <label class="option-card" for="choice-F6-drag-then-confirm">
+            <input id="choice-F6-drag-then-confirm" type="radio" name="choice-F6" value="drag-then-confirm">
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Arraste e confirmação extra</span>
+              <span class="option-description">Mouse up apenas fixa a região; um botão ou Enter ainda é necessário para capturar ou gravar.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Facilita ajustes finos antes da captura, mas adiciona fricção ao caminho usado repetidamente durante debugging.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label>
+          <label class="option-card" for="choice-F6-preset-region-first">
+            <input id="choice-F6-preset-region-first" type="radio" name="choice-F6" value="preset-region-first">
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Área predefinida</span>
+              <span class="option-description">Abrir uma área anterior ou preset redimensionável em vez de desenhar uma nova região em cada acionamento.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> É rápido para repetições, mas não atende como comportamento principal à seleção livre confirmada pelo owner.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label></fieldset>
+        <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+        <label class="rationale-label">
+          <span>Justificativa ou nota</span>
+          <textarea data-role="f-rationale" rows="3" maxlength="2000" placeholder="Por que esta escolha combina com o projeto?">O owner confirmou explicitamente a seleção livre por clique e arraste tanto para screenshot quanto para a sequência de 30 segundos, com transição direta ao próximo estágio.</textarea>
+        </label>
+        <div class="decision-actions">
+          <button type="button" class="primary" data-set-f-status="accepted">Aprovar seleção</button>
+          <button type="button" data-set-f-status="rejected">Solicitar mudança</button>
+          <button type="button" data-set-f-status="deferred">Adiar</button>
+          <button type="button" class="quiet" data-set-f-status="pending">Reabrir</button>
+          <span class="decision-status" data-role="f-status-text"></span>
+        </div>
+      </article>
+      <article class="finding decision-card" data-finding="F7" data-cat="pending-decision" data-status="pending" hidden>
+        <div class="decision-meta">
+          <span class="badge badge-category">pending-decision</span>
+          <span class="badge badge-severity">high</span>
+          <span class="badge badge-blocking">bloqueante</span>
+          <span class="decision-id">F7</span>
+        </div>
+        <h2>Qual deve ser o contrato de Ctrl+C dentro do editor?</h2>
+        <p class="decision-context">Copy Path e o editor existem no escopo, mas o briefing ainda permite uma corrida entre edição, persistência e clipboard. O owner confirmou Ctrl+C no editor como uma única operação de salvar a revisão atual e copiar o path correspondente.</p>
+        <fieldset class="options" data-role="options"><legend class="sr-only">Qual deve ser o contrato de Ctrl+C dentro do editor?</legend>
+          <label class="option-card" for="choice-F7-atomic-save-copy-path">
+            <input id="choice-F7-atomic-save-copy-path" type="radio" name="choice-F7" value="atomic-save-copy-path" checked>
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Salvar e copiar path <span class="badge badge-recommended">Recomendado</span></span>
+              <span class="option-description">As alterações usam autosave; Ctrl+C força o flush e o achatamento da revisão atual, grava o PNG de modo atômico, renova o TTL para 24 horas e só então copia o path absoluto entre aspas.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Mantém o conteúdo referenciado coerente com o que o usuário vê. Falha de gravação bloqueia a cópia e exige feedback acionável; Redact não preserva pixels ocultos no arquivo compartilhável.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label>
+          <label class="option-card" for="choice-F7-manual-save-then-copy">
+            <input id="choice-F7-manual-save-then-copy" type="radio" name="choice-F7" value="manual-save-then-copy">
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Salvar antes de copiar</span>
+              <span class="option-description">O usuário precisa acionar Salvar e depois usar Copy Path em uma segunda ação.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Separa responsabilidades, mas recria a fricção que o produto pretende remover e permite copiar uma revisão antiga por engano.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label>
+          <label class="option-card" for="choice-F7-ctrl-c-image-only">
+            <input id="choice-F7-ctrl-c-image-only" type="radio" name="choice-F7" value="ctrl-c-image-only">
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Ctrl+C copia imagem</span>
+              <span class="option-description">Ctrl+C coloca apenas pixels no clipboard e mantém Copy Path como botão separado.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Segue convenções comuns de editores, mas não otimiza o paste de paths no terminal, que é o diferencial central do produto.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label></fieldset>
+        <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+        <label class="rationale-label">
+          <span>Justificativa ou nota</span>
+          <textarea data-role="f-rationale" rows="3" maxlength="2000" placeholder="Por que esta escolha combina com o projeto?">No editor do Capture, Ctrl+C é uma ação de produto especializada em contexto para terminal; Copy Image continua disponível como ação explícita separada.</textarea>
+        </label>
+        <div class="decision-actions">
+          <button type="button" class="primary" data-set-f-status="accepted">Aprovar seleção</button>
+          <button type="button" data-set-f-status="rejected">Solicitar mudança</button>
+          <button type="button" data-set-f-status="deferred">Adiar</button>
+          <button type="button" class="quiet" data-set-f-status="pending">Reabrir</button>
+          <span class="decision-status" data-role="f-status-text"></span>
+        </div>
+      </article>
+      <article class="finding decision-card" data-finding="F8" data-cat="pending-decision" data-status="pending" hidden>
+        <div class="decision-meta">
+          <span class="badge badge-category">pending-decision</span>
+          <span class="badge badge-severity">high</span>
+          <span class="badge badge-blocking">bloqueante</span>
+          <span class="decision-id">F8</span>
+        </div>
+        <h2>Qual contrato de ativação e desempenho deve orientar o V1?</h2>
+        <p class="decision-context">Velocidade é parte do valor, mas o briefing ainda trata latência apenas como gap futuro. O owner confirmou que o acionamento por atalho deve parecer imediato e oferecer captura ou gravação sem carregar a janela principal.</p>
+        <fieldset class="options" data-role="options"><legend class="sr-only">Qual contrato de ativação e desempenho deve orientar o V1?</legend>
+          <label class="option-card" for="choice-F8-resident-prewarmed-budgeted">
+            <input id="choice-F8-resident-prewarmed-budgeted" type="radio" name="choice-F8" value="resident-prewarmed-budgeted" checked>
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Residente, pré-aquecido e medido <span class="badge badge-recommended">Recomendado</span></span>
+              <span class="option-description">Manter o utilitário no tray com overlay preparado; um atalho abre um launcher de duas opções e atalhos diretos continuam disponíveis. Usar como metas iniciais p95 até 150 ms para exibir overlay e até 500 ms entre mouse up e preview, sempre validadas em hardware-alvo.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Evita cold start e torna velocidade verificável; mantém pequena memória residente e exige benchmark do caminho real antes de transformar as metas em garantia de release.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label>
+          <label class="option-card" for="choice-F8-direct-hotkeys-only">
+            <input id="choice-F8-direct-hotkeys-only" type="radio" name="choice-F8" value="direct-hotkeys-only">
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Somente atalhos diretos</span>
+              <span class="option-description">Oferecer apenas combinações separadas para screenshot e gravação, sem launcher de escolha.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Minimiza uma superfície, mas exige memorizar dois atalhos e não atende ao acionamento único confirmado pelo owner.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label>
+          <label class="option-card" for="choice-F8-cold-main-window">
+            <input id="choice-F8-cold-main-window" type="radio" name="choice-F8" value="cold-main-window">
+            <span class="option-control" aria-hidden="true"></span>
+            <span class="option-copy">
+              <span class="option-title">Abrir janela principal</span>
+              <span class="option-description">Iniciar ou restaurar toda a aplicação e escolher o modo pela janela de histórico.</span>
+              <span class="option-impact"><b>Impacto / trade-off:</b> Simplifica lifecycle de UI, mas torna a latência perceptível e interrompe o terminal no caminho mais frequente.</span>
+              <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+            </span>
+          </label></fieldset>
+        <details class="evidence"><summary>Evidências de apoio (3)</summary><ul><li><code>plans/plano.md</code></li><li><code>.aioson/briefings/aioson-capture/briefings.md</code></li><li><code>.aioson/briefings/aioson-capture/prototype.html</code></li></ul></details>
+        <label class="rationale-label">
+          <span>Justificativa ou nota</span>
+          <textarea data-role="f-rationale" rows="3" maxlength="2000" placeholder="Por que esta escolha combina com o projeto?">As metas são um orçamento inicial falsificável, não uma alegação de desempenho já comprovado; Product e engenharia devem ajustá-las somente com benchmark explícito.</textarea>
+        </label>
+        <div class="decision-actions">
+          <button type="button" class="primary" data-set-f-status="accepted">Aprovar seleção</button>
+          <button type="button" data-set-f-status="rejected">Solicitar mudança</button>
+          <button type="button" data-set-f-status="deferred">Adiar</button>
+          <button type="button" class="quiet" data-set-f-status="pending">Reabrir</button>
+          <span class="decision-status" data-role="f-status-text"></span>
+        </div>
+      </article></div>
+        <div class="pager"><button type="button" id="previous-decision">Anterior</button><button type="button" id="next-decision">Próxima</button></div>
+      </section>
+      <section class="view" id="view-document" hidden>
+        <div class="view-heading"><h2>Documento</h2><p>As escolhas são salvas localmente. O JSON só vira canônico após a aplicação confirmada.</p></div>
+        <nav class="document-index"><a class="rail-item" href="#context"><span>Context</span></a><a class="rail-item" href="#problem"><span>Problem</span></a><a class="rail-item" href="#proposed-solution"><span>Proposed solution</span></a><a class="rail-item" href="#themes"><span>Themes</span></a><a class="rail-item" href="#risks"><span>Risks</span></a><a class="rail-item" href="#identified-gaps"><span>Identified gaps</span></a><a class="rail-item" href="#sources"><span>Sources</span></a><a class="rail-item" href="#additional-files"><span>Additional files</span></a><a class="rail-item" href="#open-questions"><span>Open questions</span></a></nav>
+        
+      <article class="document-section" id="context" data-section="context">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">context</span>
+            <h2>Context</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><p>Desenvolvedores que trabalham com agentes multimodais frequentemente percebem um bug ou comportamento visual, interrompem o raciocínio para capturar a tela, procuram o arquivo salvo e só então conseguem fornecer contexto ao terminal. Quando o problema acontece ao longo de alguns segundos, um screenshot isolado é insuficiente e uma gravação convencional produz um vídeo que o terminal não consome diretamente.</p><p>O AIOSON Capture nasce como um aplicativo desktop standalone, local-first e Windows 11 first. Seu papel é transformar o que o usuário está vendo — ou acabou de ver — em poucos arquivos visuais locais, ordenados e prontos para colar como referências em Codex CLI, Claude Code e outros processos que tenham acesso ao mesmo filesystem.</p><p><strong>JTBD:</strong> Quando observo um problema visual enquanto desenvolvo, quero capturar o estado ou a sequência relevante e disponibilizá-la imediatamente ao meu agente, para continuar depurando sem perder fluxo nem organizar arquivos manualmente.</p><p>Princípios confirmados:</p><ul><li>Rust no núcleo do produto.</li><li>Operação independente do AIOSON Play/Cockpit, com integração futura opcional.</li><li>Nenhum upload necessário para as funções centrais.</li><li>Completo no essencial, clean e invisível durante a maior parte do tempo.</li><li>“Capturar → selecionar → copiar referências → colar” é o caminho crítico.</li></ul></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>Desenvolvedores que trabalham com agentes multimodais frequentemente percebem um bug ou comportamento visual, interrompem o raciocínio para capturar a tela, procuram o arquivo salvo e só então conseguem fornecer contexto ao terminal. Quando o problema acontece ao longo de alguns segundos, um screenshot isolado é insuficiente e uma gravação convencional produz um vídeo que o terminal não consome diretamente.
+
+O AIOSON Capture nasce como um aplicativo desktop standalone, local-first e Windows 11 first. Seu papel é transformar o que o usuário está vendo — ou acabou de ver — em poucos arquivos visuais locais, ordenados e prontos para colar como referências em Codex CLI, Claude Code e outros processos que tenham acesso ao mesmo filesystem.
+
+**JTBD:** Quando observo um problema visual enquanto desenvolvo, quero capturar o estado ou a sequência relevante e disponibilizá-la imediatamente ao meu agente, para continuar depurando sem perder fluxo nem organizar arquivos manualmente.
+
+Princípios confirmados:
+
+- Rust no núcleo do produto.
+- Operação independente do AIOSON Play/Cockpit, com integração futura opcional.
+- Nenhum upload necessário para as funções centrais.
+- Completo no essencial, clean e invisível durante a maior parte do tempo.
+- “Capturar → selecionar → copiar referências → colar” é o caminho crítico.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="problem" data-section="problem">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">problem</span>
+            <h2>Problem</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><p>O problema não é a ausência de mais uma ferramenta de screenshot. É a fricção entre uma evidência visual transitória e o formato de contexto que um agente local consegue consumir.</p><p>Hoje, o usuário precisa combinar ferramentas separadas para capturar, salvar, localizar, filtrar e referenciar imagens. Em uma sequência temporal, ele ainda precisa decidir manualmente quais momentos representam o comportamento sem enviar dezenas ou centenas de frames redundantes. Essa fragmentação aumenta o tempo até a IA enxergar o problema, favorece perda de contexto e cria riscos de privacidade e retenção imprevisível.</p><p>O resultado desejado é:</p><ol><li>Um screenshot útil chega ao clipboard como imagem ou caminho sem navegação por pastas.</li><li>Uma interação de até 30 segundos vira no máximo 30 frames revisáveis em ordem cronológica.</li><li>Uma única ação copia referências seguras e prontas para colar.</li><li>Arquivos permanecem locais, visíveis e sob uma política previsível de retenção.</li><li>O aplicativo não força criação de projeto, sessão, conta ou upload para o fluxo comum.</li></ol><p>Ainda não existe baseline de tempo capture-to-paste, consumo de recursos ou taxa de frames úteis. Esses números precisam ser medidos; não devem ser inventados no PRD.</p><p>O framing perde força se, nos terminais priorizados, o path copiado não puder ser lido pelo agente ou se o fluxo não for materialmente mais rápido que a ferramenta nativa do Windows seguida de busca manual. Esses dois pontos são hipóteses falsificáveis e devem ser testados antes de ampliar o editor.</p></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>O problema não é a ausência de mais uma ferramenta de screenshot. É a fricção entre uma evidência visual transitória e o formato de contexto que um agente local consegue consumir.
+
+Hoje, o usuário precisa combinar ferramentas separadas para capturar, salvar, localizar, filtrar e referenciar imagens. Em uma sequência temporal, ele ainda precisa decidir manualmente quais momentos representam o comportamento sem enviar dezenas ou centenas de frames redundantes. Essa fragmentação aumenta o tempo até a IA enxergar o problema, favorece perda de contexto e cria riscos de privacidade e retenção imprevisível.
+
+O resultado desejado é:
+
+1. Um screenshot útil chega ao clipboard como imagem ou caminho sem navegação por pastas.
+2. Uma interação de até 30 segundos vira no máximo 30 frames revisáveis em ordem cronológica.
+3. Uma única ação copia referências seguras e prontas para colar.
+4. Arquivos permanecem locais, visíveis e sob uma política previsível de retenção.
+5. O aplicativo não força criação de projeto, sessão, conta ou upload para o fluxo comum.
+
+Ainda não existe baseline de tempo capture-to-paste, consumo de recursos ou taxa de frames úteis. Esses números precisam ser medidos; não devem ser inventados no PRD.
+
+O framing perde força se, nos terminais priorizados, o path copiado não puder ser lido pelo agente ou se o fluxo não for materialmente mais rápido que a ferramenta nativa do Windows seguida de busca manual. Esses dois pontos são hipóteses falsificáveis e devem ser testados antes de ampliar o editor.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="proposed-solution" data-section="proposed-solution">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">proposed-solution</span>
+            <h2>Proposed solution</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><h3>Forma recomendada para o primeiro release</h3><p>Um utilitário residente em tray, acionado por atalhos configuráveis, com quatro superfícies enxutas:</p><ol><li><strong>Overlay de captura:</strong> seleção de região e feedback claro de cancelamento/falha.</li><li><strong>Toast pós-screenshot:</strong> Copy Image, Copy Path, Keep e Open Folder, sem abrir a janela principal por padrão.</li><li><strong>Overlay de gravação visual:</strong> indicador discreto, contador até 30 segundos, Stop e Cancel.</li><li><strong>Revisão temporal:</strong> grade/timeline cronológica com thumbnails, seleção, ampliação, remoção e Copy Selected Paths.</li></ol><p>No primeiro release, “gravação” significa uma sessão limitada de coleta de frames, não criação de um vídeo editável. A decisão confirmada é amostrar aproximadamente um frame por segundo, limitar a saída a 30 e deixar o usuário selecionar os frames representativos em ordem cronológica. Ranking automático, deduplicação e detecção de mudança permanecem V2; sequências reais devem medir o risco de perder eventos transitórios.</p><h3>Núcleo recomendado do MVP</h3><ul><li>Aplicativo instalável Windows 11, executado em background e acessível pelo tray.</li><li>Screenshot de região; janela e monitor entram no MVP somente se o spike técnico confirmar baixo risco.</li><li>PNG temporário com nome único e caminho absoluto.</li><li>Copy Image e Copy Path com caminho entre aspas.</li><li>Compatibilidade garantida no V1 para processos locais no Windows, incluindo PowerShell, CMD, Windows Terminal e Git Bash; WSL, containers, SSH e agentes remotos ficam fora da promessa inicial.</li><li>Gravação visual de até 30 segundos e até 30 frames.</li><li>Revisão cronológica, Select All, Deselect All, seleção individual, ampliação, remoção e desfazer remoção enquanto o modal estiver aberto.</li><li>Copy Selected Paths no formato <code>&quot;path1&quot;, &quot;path2&quot;</code>.</li><li>Histórico recente mínimo, Keep, exclusão e Show in Folder.</li><li>Limpeza automática com padrão inicial de 24 horas e falhas visíveis; Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas a partir da cópia, enquanto Keep remove a expiração até exclusão explícita.</li><li>Redact irreversível para remover informação sensível antes do compartilhamento.</li><li>Após screenshot, gravação, revisão e cópia estarem estáveis, kit essencial de anotação no mesmo primeiro release: seta, retângulo, texto e marcador numerado, com uma experiência mínima de desfazer.</li><li>Atalhos configuráveis com detecção de conflito.</li></ul><h3>Sequência de entrega aprovada</h3><ol><li><strong>Fatia A — screenshot até path:</strong> overlay de região, PNG local, Copy Image, Copy Path, tray e atalho.</li><li><strong>Fatia B — sequência até paths:</strong> coleta temporal limitada, revisão cronológica e Copy Selected Paths.</li><li><strong>Fatia C — confiança e acabamento:</strong> histórico, Keep, retenção, Redact, kit essencial de anotação e instalador Windows.</li></ol><p>Cada fatia deve percorrer o caminho real de ponta a ponta e manter todos os itens aprovados no horizonte do V1.</p><h3>Baseline de falha e recuperação</h3><ul><li>Cancelar screenshot ou gravação não cria item fantasma no histórico.</li><li>Uma gravação parcialmente válida abre a revisão com os frames recuperados e um aviso; zero frames oferece retry acionável.</li><li>Permissão negada, alvo perdido, atalho em conflito e arquivo bloqueado são estados visíveis, não falhas silenciosas.</li><li>Um path recém-copiado não pode desaparecer por limpeza automática durante uma janela de retenção documentada.</li><li>O histórico vazio explica o primeiro atalho e o diretório temporário sem exigir onboarding longo.</li></ul><h3>Optional V1, somente após o escopo aprovado estar estável</h3><ul><li>Captura de janela, monitor e área anterior.</li><li>Copy Last Capture Path.</li><li>Cursor on/off e countdown.</li><li>Blur, crop e desenho livre se não comprometerem o desempenho nem o prazo do núcleo.</li></ul><h3>V2 / Later</h3><ul><li>Sessions persistentes, notas por frame e Copy Current Session Paths.</li><li>Copy as Prompt, JSON, Markdown e geração de <code>context.md</code>.</li><li>Smart Frames, detecção de mudança, deduplicação e Mark Frame.</li><li>Exportação ZIP/folder e AI Context Package.</li><li>Drag &amp; Drop, renomeação avançada e integração direta com AIOSON.</li><li>macOS e Linux por adaptadores de plataforma. O V1 deve impedir que APIs Windows escapem da fronteira nativa de captura, hotkeys, tray, clipboard e paths, preservando domínio e fluxos compartilhados. Isso reduz retrabalho futuro, mas cada port ainda exigirá implementação, permissões, empacotamento e testes próprios; será viável, não automático nem necessariamente fácil.</li></ul><h3>Alternatives considered</h3><ul><li><strong>Gravar vídeo completo e extrair frames:</strong> preserva maior fidelidade, mas adiciona codec, I/O e estados de falha que não entregam valor direto ao terminal; não recomendado inicialmente.</li><li><strong>Selecionar frames automaticamente desde o MVP:</strong> reduz trabalho manual, mas exige heurística e testes de qualidade ainda inexistentes; deferido.</li><li><strong>Enviar direto para uma plataforma de IA:</strong> encurta um fluxo específico, mas viola a independência e aumenta integrações; deferido.</li></ul></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>### Forma recomendada para o primeiro release
+
+Um utilitário residente em tray, acionado por atalhos configuráveis, com quatro superfícies enxutas:
+
+1. **Overlay de captura:** seleção de região e feedback claro de cancelamento/falha.
+2. **Toast pós-screenshot:** Copy Image, Copy Path, Keep e Open Folder, sem abrir a janela principal por padrão.
+3. **Overlay de gravação visual:** indicador discreto, contador até 30 segundos, Stop e Cancel.
+4. **Revisão temporal:** grade/timeline cronológica com thumbnails, seleção, ampliação, remoção e Copy Selected Paths.
+
+No primeiro release, “gravação” significa uma sessão limitada de coleta de frames, não criação de um vídeo editável. A decisão confirmada é amostrar aproximadamente um frame por segundo, limitar a saída a 30 e deixar o usuário selecionar os frames representativos em ordem cronológica. Ranking automático, deduplicação e detecção de mudança permanecem V2; sequências reais devem medir o risco de perder eventos transitórios.
+
+### Núcleo recomendado do MVP
+
+- Aplicativo instalável Windows 11, executado em background e acessível pelo tray.
+- Screenshot de região; janela e monitor entram no MVP somente se o spike técnico confirmar baixo risco.
+- PNG temporário com nome único e caminho absoluto.
+- Copy Image e Copy Path com caminho entre aspas.
+- Compatibilidade garantida no V1 para processos locais no Windows, incluindo PowerShell, CMD, Windows Terminal e Git Bash; WSL, containers, SSH e agentes remotos ficam fora da promessa inicial.
+- Gravação visual de até 30 segundos e até 30 frames.
+- Revisão cronológica, Select All, Deselect All, seleção individual, ampliação, remoção e desfazer remoção enquanto o modal estiver aberto.
+- Copy Selected Paths no formato `&quot;path1&quot;, &quot;path2&quot;`.
+- Histórico recente mínimo, Keep, exclusão e Show in Folder.
+- Limpeza automática com padrão inicial de 24 horas e falhas visíveis; Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas a partir da cópia, enquanto Keep remove a expiração até exclusão explícita.
+- Redact irreversível para remover informação sensível antes do compartilhamento.
+- Após screenshot, gravação, revisão e cópia estarem estáveis, kit essencial de anotação no mesmo primeiro release: seta, retângulo, texto e marcador numerado, com uma experiência mínima de desfazer.
+- Atalhos configuráveis com detecção de conflito.
+
+### Sequência de entrega aprovada
+
+1. **Fatia A — screenshot até path:** overlay de região, PNG local, Copy Image, Copy Path, tray e atalho.
+2. **Fatia B — sequência até paths:** coleta temporal limitada, revisão cronológica e Copy Selected Paths.
+3. **Fatia C — confiança e acabamento:** histórico, Keep, retenção, Redact, kit essencial de anotação e instalador Windows.
+
+Cada fatia deve percorrer o caminho real de ponta a ponta e manter todos os itens aprovados no horizonte do V1.
+
+### Baseline de falha e recuperação
+
+- Cancelar screenshot ou gravação não cria item fantasma no histórico.
+- Uma gravação parcialmente válida abre a revisão com os frames recuperados e um aviso; zero frames oferece retry acionável.
+- Permissão negada, alvo perdido, atalho em conflito e arquivo bloqueado são estados visíveis, não falhas silenciosas.
+- Um path recém-copiado não pode desaparecer por limpeza automática durante uma janela de retenção documentada.
+- O histórico vazio explica o primeiro atalho e o diretório temporário sem exigir onboarding longo.
+
+### Optional V1, somente após o escopo aprovado estar estável
+
+- Captura de janela, monitor e área anterior.
+- Copy Last Capture Path.
+- Cursor on/off e countdown.
+- Blur, crop e desenho livre se não comprometerem o desempenho nem o prazo do núcleo.
+
+### V2 / Later
+
+- Sessions persistentes, notas por frame e Copy Current Session Paths.
+- Copy as Prompt, JSON, Markdown e geração de `context.md`.
+- Smart Frames, detecção de mudança, deduplicação e Mark Frame.
+- Exportação ZIP/folder e AI Context Package.
+- Drag &amp; Drop, renomeação avançada e integração direta com AIOSON.
+- macOS e Linux por adaptadores de plataforma. O V1 deve impedir que APIs Windows escapem da fronteira nativa de captura, hotkeys, tray, clipboard e paths, preservando domínio e fluxos compartilhados. Isso reduz retrabalho futuro, mas cada port ainda exigirá implementação, permissões, empacotamento e testes próprios; será viável, não automático nem necessariamente fácil.
+
+### Alternatives considered
+
+- **Gravar vídeo completo e extrair frames:** preserva maior fidelidade, mas adiciona codec, I/O e estados de falha que não entregam valor direto ao terminal; não recomendado inicialmente.
+- **Selecionar frames automaticamente desde o MVP:** reduz trabalho manual, mas exige heurística e testes de qualidade ainda inexistentes; deferido.
+- **Enviar direto para uma plataforma de IA:** encurta um fluxo específico, mas viola a independência e aumenta integrações; deferido.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="themes" data-section="themes">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">themes</span>
+            <h2>Themes</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><h3>1. Captura até o terminal sem fricção</h3><p>O caminho comum deve exigir poucas ações, retornar o foco ao terminal e produzir referências compatíveis com paths contendo espaços e caracteres especiais. O valor depende menos da quantidade de modos e mais da previsibilidade do caminho Capture → Copy Path → Paste.</p><h3>2. Contexto temporal limitado e compreensível</h3><p>A gravação visual precisa tornar uma sequência curta legível, preservar ordem e impedir explosão de arquivos. O usuário mantém autoridade final sobre os frames; automação entra apenas quando sua qualidade puder ser comprovada.</p><h3>3. Privacidade e ciclo de vida local</h3><p>Capturas podem conter código, credenciais e dados de clientes. O produto precisa indicar onde salva, quando remove, o que está protegido por Keep e como reage quando um arquivo está em uso ou não pode ser excluído.</p><h3>4. Ferramenta invisível, estados visíveis</h3><p>Tray e atalhos reduzem interrupção, mas gravação, permissões, conflito de hotkey, falha do alvo e limpeza precisam de feedback acionável. “Clean” não pode significar esconder estados críticos.</p></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>### 1. Captura até o terminal sem fricção
+
+O caminho comum deve exigir poucas ações, retornar o foco ao terminal e produzir referências compatíveis com paths contendo espaços e caracteres especiais. O valor depende menos da quantidade de modos e mais da previsibilidade do caminho Capture → Copy Path → Paste.
+
+### 2. Contexto temporal limitado e compreensível
+
+A gravação visual precisa tornar uma sequência curta legível, preservar ordem e impedir explosão de arquivos. O usuário mantém autoridade final sobre os frames; automação entra apenas quando sua qualidade puder ser comprovada.
+
+### 3. Privacidade e ciclo de vida local
+
+Capturas podem conter código, credenciais e dados de clientes. O produto precisa indicar onde salva, quando remove, o que está protegido por Keep e como reage quando um arquivo está em uso ou não pode ser excluído.
+
+### 4. Ferramenta invisível, estados visíveis
+
+Tray e atalhos reduzem interrupção, mas gravação, permissões, conflito de hotkey, falha do alvo e limpeza precisam de feedback acionável. “Clean” não pode significar esconder estados críticos.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="risks" data-section="risks">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">risks</span>
+            <h2>Risks</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><table><thead><tr><th>Categoria</th><th>Risco específico</th><th>Tratamento no fluxo seguinte</th></tr></thead><tbody><tr><td>Value</td><td>Paths locais só funcionam quando o agente compartilha acesso ao filesystem; “qualquer terminal” pode falhar em WSL, container, SSH ou agente remoto.</td><td>Fronteira confirmada no V1: processos locais no Windows. Testar PowerShell, CMD, Windows Terminal e Git Bash; comunicar WSL, containers e remoto como fora de escopo.</td></tr><tr><td>Value</td><td>Um editor amplo pode consumir esforço sem reduzir o principal tempo capture-to-paste.</td><td>Entregar somente Redact, seta, retângulo, texto e marcador numerado após estabilizar o pipeline; medir uso antes de expandir.</td></tr><tr><td>Usability</td><td>Amostragem de 1 fps pode perder um erro transitório; 30 thumbnails também podem exigir revisão demais.</td><td>Testar sequências reais e oferecer feedback de duração/quantidade sem antecipar Smart Frames.</td></tr><tr><td>Usability</td><td>Muitos modos, formatos de cópia e ações pós-captura podem transformar uma ferramenta rápida em painel de opções.</td><td>Uma ação primária por superfície; opções secundárias em menu progressivo.</td></tr><tr><td>Feasibility</td><td>Captura de região, janela, HDR, DPI misto, monitores rotacionados e cursor têm comportamentos diferentes no Windows.</td><td>Spike comparando Windows.Graphics.Capture e Desktop Duplication antes do plano final.</td></tr><tr><td>Feasibility</td><td>A janela/overlay do próprio Capture pode aparecer no frame ou interferir no alvo.</td><td>Provar ocultação/exclusão e transições de foco no caminho real do aplicativo.</td></tr><tr><td>Feasibility</td><td>Limpeza pode disputar com preview, clipboard ou um agente ainda lendo o arquivo.</td><td>Reiniciar o TTL de 24 horas a cada cópia, preservar Keep sem expiração e modelar retry/exclusão pendente para arquivos bloqueados.</td></tr><tr><td>Viability / trust</td><td>Capturar credenciais sem um Redact confiável ou manter arquivos além do esperado prejudica a confiança.</td><td>Local-first, telemetria sem mídia, redação destrutiva e retenção explícita.</td></tr><tr><td>Viability</td><td>Installer, assinatura e atualização do Windows podem se tornar trabalho de produto, não apenas build.</td><td>Planejar distribuição e assinatura separadamente do motor de captura.</td></tr><tr><td>Feasibility</td><td>Rust compartilhado não torna captura, permissões, hotkeys, tray e empacotamento automaticamente portáveis para macOS/Linux.</td><td>Isolar integrações nativas atrás de adaptadores desde o V1 e manter domínio, retenção e revisão independentes do SO; estimar e testar cada port separadamente.</td></tr><tr><td>Risk of inaction</td><td>O usuário continua improvisando com ferramentas genéricas, perde fluxo e fornece contexto visual incompleto às LLMs.</td><td>Validar cedo o caminho capture-to-paste antes de investir nas expansões.</td></tr></tbody></table><p>Fontes oficiais confirmam que o Windows fornece APIs para frames de janela/tela e que Tauri é uma casca viável para tray, atalhos e clipboard; elas não eliminam o spike do motor de captura. Ver <code>researchs/aioson-capture-desktop-feasibility/summary.md</code>.</p></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>| Categoria | Risco específico | Tratamento no fluxo seguinte |
+|---|---|---|
+| Value | Paths locais só funcionam quando o agente compartilha acesso ao filesystem; “qualquer terminal” pode falhar em WSL, container, SSH ou agente remoto. | Fronteira confirmada no V1: processos locais no Windows. Testar PowerShell, CMD, Windows Terminal e Git Bash; comunicar WSL, containers e remoto como fora de escopo. |
+| Value | Um editor amplo pode consumir esforço sem reduzir o principal tempo capture-to-paste. | Entregar somente Redact, seta, retângulo, texto e marcador numerado após estabilizar o pipeline; medir uso antes de expandir. |
+| Usability | Amostragem de 1 fps pode perder um erro transitório; 30 thumbnails também podem exigir revisão demais. | Testar sequências reais e oferecer feedback de duração/quantidade sem antecipar Smart Frames. |
+| Usability | Muitos modos, formatos de cópia e ações pós-captura podem transformar uma ferramenta rápida em painel de opções. | Uma ação primária por superfície; opções secundárias em menu progressivo. |
+| Feasibility | Captura de região, janela, HDR, DPI misto, monitores rotacionados e cursor têm comportamentos diferentes no Windows. | Spike comparando Windows.Graphics.Capture e Desktop Duplication antes do plano final. |
+| Feasibility | A janela/overlay do próprio Capture pode aparecer no frame ou interferir no alvo. | Provar ocultação/exclusão e transições de foco no caminho real do aplicativo. |
+| Feasibility | Limpeza pode disputar com preview, clipboard ou um agente ainda lendo o arquivo. | Reiniciar o TTL de 24 horas a cada cópia, preservar Keep sem expiração e modelar retry/exclusão pendente para arquivos bloqueados. |
+| Viability / trust | Capturar credenciais sem um Redact confiável ou manter arquivos além do esperado prejudica a confiança. | Local-first, telemetria sem mídia, redação destrutiva e retenção explícita. |
+| Viability | Installer, assinatura e atualização do Windows podem se tornar trabalho de produto, não apenas build. | Planejar distribuição e assinatura separadamente do motor de captura. |
+| Feasibility | Rust compartilhado não torna captura, permissões, hotkeys, tray e empacotamento automaticamente portáveis para macOS/Linux. | Isolar integrações nativas atrás de adaptadores desde o V1 e manter domínio, retenção e revisão independentes do SO; estimar e testar cada port separadamente. |
+| Risk of inaction | O usuário continua improvisando com ferramentas genéricas, perde fluxo e fornece contexto visual incompleto às LLMs. | Validar cedo o caminho capture-to-paste antes de investir nas expansões. |
+
+Fontes oficiais confirmam que o Windows fornece APIs para frames de janela/tela e que Tauri é uma casca viável para tray, atalhos e clipboard; elas não eliminam o spike do motor de captura. Ver `researchs/aioson-capture-desktop-feasibility/summary.md`.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="identified-gaps" data-section="identified-gaps">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">identified-gaps</span>
+            <h2>Identified gaps</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><table><thead><tr><th>Gap</th><th>Estado atual</th><th>Estado desejado</th><th>Evidência necessária</th></tr></thead><tbody><tr><td>Motor de captura</td><td>nenhum código ou dependência validada</td><td>adapter Rust funcional no Windows 11</td><td>spike com região, janela, monitor, cursor, DPI/HDR e cancelamento</td></tr><tr><td>“Melhores frames”</td><td>decisão confirmada: amostragem temporal previsível + seleção humana</td><td>validar se aproximadamente 1 fps e até 30 frames preservam evidência útil</td><td>teste com fluxos reais, incluindo erros transitórios</td></tr><tr><td>Compatibilidade de terminal</td><td>fronteira confirmada: processos locais no Windows; WSL, containers e remoto fora do V1</td><td>matriz validada para PowerShell, CMD, Windows Terminal e Git Bash</td><td>ensaio de paste e acesso real ao arquivo em cada ambiente suportado</td></tr><tr><td>Desempenho</td><td>sem baseline</td><td>orçamento de CPU, memória, I/O e latência</td><td>benchmark em hardware-alvo durante 30 segundos</td></tr><tr><td>Retenção</td><td>decisão confirmada: cada cópia reinicia TTL de 24 horas; Keep não expira</td><td>retry, exclusão pendente e recuperação de crash coerentes com a regra</td><td>testes de relógio, lock e crash</td></tr><tr><td>Casca desktop</td><td>Rust confirmado; framework não escolhido</td><td>escolha baseada em UI, integração nativa, instalador e testes</td><td>comparação curta Tauri 2 versus alternativa Rust</td></tr><tr><td>Editor</td><td>corte confirmado: Redact, seta, retângulo, texto e marcador numerado após o pipeline estável</td><td>kit essencial utilizável sem virar editor pesado</td><td>protótipo + teste de tarefa, teclado e desfazer</td></tr><tr><td>Linguagem visual</td><td><code>interface-design</code> e direção clean confirmadas, sem identidade ou protótipo</td><td>protótipo próprio aprovado para toast, review, history e settings</td><td>Briefing Refiner deve criar e submeter o protótipo ao owner</td></tr><tr><td>Distribuição</td><td>standalone confirmado, manifest Play legado presente</td><td>fronteira persistente e instalador Windows coerentes</td><td>decisão técnica documentada antes da implementação</td></tr></tbody></table></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>| Gap | Estado atual | Estado desejado | Evidência necessária |
+|---|---|---|---|
+| Motor de captura | nenhum código ou dependência validada | adapter Rust funcional no Windows 11 | spike com região, janela, monitor, cursor, DPI/HDR e cancelamento |
+| “Melhores frames” | decisão confirmada: amostragem temporal previsível + seleção humana | validar se aproximadamente 1 fps e até 30 frames preservam evidência útil | teste com fluxos reais, incluindo erros transitórios |
+| Compatibilidade de terminal | fronteira confirmada: processos locais no Windows; WSL, containers e remoto fora do V1 | matriz validada para PowerShell, CMD, Windows Terminal e Git Bash | ensaio de paste e acesso real ao arquivo em cada ambiente suportado |
+| Desempenho | sem baseline | orçamento de CPU, memória, I/O e latência | benchmark em hardware-alvo durante 30 segundos |
+| Retenção | decisão confirmada: cada cópia reinicia TTL de 24 horas; Keep não expira | retry, exclusão pendente e recuperação de crash coerentes com a regra | testes de relógio, lock e crash |
+| Casca desktop | Rust confirmado; framework não escolhido | escolha baseada em UI, integração nativa, instalador e testes | comparação curta Tauri 2 versus alternativa Rust |
+| Editor | corte confirmado: Redact, seta, retângulo, texto e marcador numerado após o pipeline estável | kit essencial utilizável sem virar editor pesado | protótipo + teste de tarefa, teclado e desfazer |
+| Linguagem visual | `interface-design` e direção clean confirmadas, sem identidade ou protótipo | protótipo próprio aprovado para toast, review, history e settings | Briefing Refiner deve criar e submeter o protótipo ao owner |
+| Distribuição | standalone confirmado, manifest Play legado presente | fronteira persistente e instalador Windows coerentes | decisão técnica documentada antes da implementação |</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="sources" data-section="sources">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">sources</span>
+            <h2>Sources</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><h3>Source Inventory</h3><table><thead><tr><th>ID</th><th>Path</th><th>SHA-256</th><th>Type</th><th>Role</th><th>Usage</th><th>Purpose</th></tr></thead><tbody><tr><td>SRC-001</td><td><code>plans/plano.md</code></td><td><code>sha256:4A448FB5FEA07D5CA14D5C67789B2EEEFD0ADE1B8E10A3405F25B78DBA805D7E</code></td><td>documentation</td><td>primary_product_brief</td><td>consulted</td><td>Visão, fluxos, limites, MVP sugerido, evoluções, riscos e plataforma inicial.</td></tr></tbody></table><h3>Conversational and research evidence</h3><ul><li><strong>CONV-001 — owner, 2026-08-08:</strong> Rust, capturas e frames para contexto em terminais, com equilíbrio entre qualidade, efetividade e simplicidade clean.</li><li><strong>RES-001:</strong> <code>researchs/aioson-capture-desktop-feasibility/summary.md</code>, fontes primárias Microsoft e Tauri consultadas em 2026-08-08.</li></ul><h3>Source Promise Map</h3><table><thead><tr><th>Promise</th><th>Source</th><th>Approved intent for downstream decision</th><th>Disposition</th></tr></thead><tbody><tr><td>PROM-001</td><td>SRC-001, CONV-001</td><td>Transformar evidência visual em contexto utilizável por agentes locais.</td><td>required</td></tr><tr><td>PROM-002</td><td>SRC-001</td><td>Operar local-first, sem upload ou conta para funções centrais.</td><td>required</td></tr><tr><td>PROM-003</td><td>SRC-001</td><td>Capturar região e oferecer Copy Image, Copy Path, Keep e Open Folder.</td><td>required</td></tr><tr><td>PROM-004</td><td>SRC-001</td><td>Considerar janela, monitor, todos os monitores e área anterior após viabilidade comprovada.</td><td>deferred</td></tr><tr><td>PROM-005</td><td>SRC-001, CONV-001</td><td>Gravação visual limitada a 30 segundos e no máximo 30 frames.</td><td>required</td></tr><tr><td>PROM-006</td><td>SRC-001</td><td>Revisão cronológica com timeline, thumbnails, seleção, ampliação e remoção.</td><td>required</td></tr><tr><td>PROM-007</td><td>SRC-001</td><td>Copiar paths absolutos selecionados, entre aspas e separados por vírgula.</td><td>required</td></tr><tr><td>PROM-008</td><td>SRC-001</td><td>Copy Lines, JSON, Markdown e Prompt.</td><td>deferred</td></tr><tr><td>PROM-009</td><td>SRC-001</td><td>Disponibilizar Redact seguro no núcleo para remover informação sensível.</td><td>required</td></tr><tr><td>PROM-010</td><td>SRC-001</td><td>Editor completo, notas por frame e conjunto amplo de ferramentas.</td><td>deferred</td></tr><tr><td>PROM-011</td><td>SRC-001</td><td>Marcador numerado como anotação de alto valor para debugging.</td><td>required</td></tr><tr><td>PROM-012</td><td>SRC-001</td><td>Sessions e Quick Session persistentes.</td><td>deferred</td></tr><tr><td>PROM-013</td><td>SRC-001</td><td>Histórico recente com reabertura, cópia, Keep e exclusão.</td><td>required</td></tr><tr><td>PROM-014</td><td>SRC-001</td><td>Arquivos temporários com limpeza previsível, padrão sugerido de 24 horas, Pin/Keep e save permanente.</td><td>required</td></tr><tr><td>PROM-015</td><td>SRC-001</td><td>Privacidade local, sem telemetria de imagens, com Blur/Redact acessíveis.</td><td>required</td></tr><tr><td>PROM-016</td><td>SRC-001</td><td>Atalhos configuráveis, system tray e feedback pós-captura discreto.</td><td>required</td></tr><tr><td>PROM-017</td><td>SRC-001</td><td>Overlay discreto com estado, tempo, Stop e Cancel durante a gravação.</td><td>required</td></tr><tr><td>PROM-017-MULTI</td><td>SRC-001</td><td>Captura multi-monitor, região atravessando telas, cursor avançado e countdown.</td><td>deferred</td></tr><tr><td>PROM-018</td><td>SRC-001</td><td>Smart Frames, change detection e Mark Frame.</td><td>deferred</td></tr><tr><td>PROM-019</td><td>SRC-001</td><td>Copy Last Capture Path para retorno imediato ao terminal.</td><td>deferred</td></tr><tr><td>PROM-020</td><td>SRC-001</td><td>Drag &amp; Drop, rename e Copy Current Session Paths.</td><td>deferred</td></tr><tr><td>PROM-021</td><td>SRC-001</td><td>Export, <code>context.md</code> e AI Context Package.</td><td>deferred</td></tr><tr><td>PROM-022</td><td>SRC-001</td><td>Funcionar standalone e manter integração direta com AIOSON como evolução opcional.</td><td>required</td></tr><tr><td>PROM-023</td><td>SRC-001, CONV-001</td><td>UX veloz, simples, leve, precisa, moderna e focada em poucas etapas.</td><td>required</td></tr><tr><td>PROM-024</td><td>SRC-001</td><td>Tratar desempenho, DPI, resoluções, caminhos, locks, crash, permissões e conflitos de atalho.</td><td>required</td></tr><tr><td>PROM-025</td><td>SRC-001</td><td>Entregar excelente experiência no Windows 11 sem bloquear macOS/Linux por acoplamento desnecessário.</td><td>required</td></tr><tr><td>PROM-026</td><td>SRC-001, CONV-001</td><td>Evitar funcionalidades apenas interessantes e manter o escopo incremental.</td><td>required</td></tr></tbody></table></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>### Source Inventory
+
+| ID | Path | SHA-256 | Type | Role | Usage | Purpose |
+|---|---|---|---|---|---|---|
+| SRC-001 | `plans/plano.md` | `sha256:4A448FB5FEA07D5CA14D5C67789B2EEEFD0ADE1B8E10A3405F25B78DBA805D7E` | documentation | primary_product_brief | consulted | Visão, fluxos, limites, MVP sugerido, evoluções, riscos e plataforma inicial. |
+
+### Conversational and research evidence
+
+- **CONV-001 — owner, 2026-08-08:** Rust, capturas e frames para contexto em terminais, com equilíbrio entre qualidade, efetividade e simplicidade clean.
+- **RES-001:** `researchs/aioson-capture-desktop-feasibility/summary.md`, fontes primárias Microsoft e Tauri consultadas em 2026-08-08.
+
+### Source Promise Map
+
+| Promise | Source | Approved intent for downstream decision | Disposition |
+|---|---|---|---|
+| PROM-001 | SRC-001, CONV-001 | Transformar evidência visual em contexto utilizável por agentes locais. | required |
+| PROM-002 | SRC-001 | Operar local-first, sem upload ou conta para funções centrais. | required |
+| PROM-003 | SRC-001 | Capturar região e oferecer Copy Image, Copy Path, Keep e Open Folder. | required |
+| PROM-004 | SRC-001 | Considerar janela, monitor, todos os monitores e área anterior após viabilidade comprovada. | deferred |
+| PROM-005 | SRC-001, CONV-001 | Gravação visual limitada a 30 segundos e no máximo 30 frames. | required |
+| PROM-006 | SRC-001 | Revisão cronológica com timeline, thumbnails, seleção, ampliação e remoção. | required |
+| PROM-007 | SRC-001 | Copiar paths absolutos selecionados, entre aspas e separados por vírgula. | required |
+| PROM-008 | SRC-001 | Copy Lines, JSON, Markdown e Prompt. | deferred |
+| PROM-009 | SRC-001 | Disponibilizar Redact seguro no núcleo para remover informação sensível. | required |
+| PROM-010 | SRC-001 | Editor completo, notas por frame e conjunto amplo de ferramentas. | deferred |
+| PROM-011 | SRC-001 | Marcador numerado como anotação de alto valor para debugging. | required |
+| PROM-012 | SRC-001 | Sessions e Quick Session persistentes. | deferred |
+| PROM-013 | SRC-001 | Histórico recente com reabertura, cópia, Keep e exclusão. | required |
+| PROM-014 | SRC-001 | Arquivos temporários com limpeza previsível, padrão sugerido de 24 horas, Pin/Keep e save permanente. | required |
+| PROM-015 | SRC-001 | Privacidade local, sem telemetria de imagens, com Blur/Redact acessíveis. | required |
+| PROM-016 | SRC-001 | Atalhos configuráveis, system tray e feedback pós-captura discreto. | required |
+| PROM-017 | SRC-001 | Overlay discreto com estado, tempo, Stop e Cancel durante a gravação. | required |
+| PROM-017-MULTI | SRC-001 | Captura multi-monitor, região atravessando telas, cursor avançado e countdown. | deferred |
+| PROM-018 | SRC-001 | Smart Frames, change detection e Mark Frame. | deferred |
+| PROM-019 | SRC-001 | Copy Last Capture Path para retorno imediato ao terminal. | deferred |
+| PROM-020 | SRC-001 | Drag &amp; Drop, rename e Copy Current Session Paths. | deferred |
+| PROM-021 | SRC-001 | Export, `context.md` e AI Context Package. | deferred |
+| PROM-022 | SRC-001 | Funcionar standalone e manter integração direta com AIOSON como evolução opcional. | required |
+| PROM-023 | SRC-001, CONV-001 | UX veloz, simples, leve, precisa, moderna e focada em poucas etapas. | required |
+| PROM-024 | SRC-001 | Tratar desempenho, DPI, resoluções, caminhos, locks, crash, permissões e conflitos de atalho. | required |
+| PROM-025 | SRC-001 | Entregar excelente experiência no Windows 11 sem bloquear macOS/Linux por acoplamento desnecessário. | required |
+| PROM-026 | SRC-001, CONV-001 | Evitar funcionalidades apenas interessantes e manter o escopo incremental. | required |</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="additional-files" data-section="additional-files">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">additional-files</span>
+            <h2>Additional files</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><ul><li><code>.aioson/briefings/aioson-capture/expansion-scout.md</code> — mapa exploratório de superfície e cortes.</li><li><code>researchs/aioson-capture-desktop-feasibility/summary.md</code> — viabilidade técnica com fontes primárias.</li></ul></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>- `.aioson/briefings/aioson-capture/expansion-scout.md` — mapa exploratório de superfície e cortes.
+- `researchs/aioson-capture-desktop-feasibility/summary.md` — viabilidade técnica com fontes primárias.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      <article class="document-section" id="open-questions" data-section="open-questions">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">open-questions</span>
+            <h2>Open questions</h2>
+          </div>
+          <div class="section-controls">
+            <label><span>Estado da seção</span><select data-role="status"><option value="unchanged" selected>Sem mudança</option><option value="accepted">Aceita</option><option value="change_requested">Mudança solicitada</option><option value="remove_requested">Remoção solicitada</option><option value="blocked">Bloqueada</option></select></label>
+            <button type="button" data-edit-section aria-pressed="false">Editar texto</button>
+          </div>
+        </div>
+        <div class="reader markdown-body" data-role="reader"><h3>Decisões confirmadas na rodada 1</h3><ol><li><strong>Frames do primeiro release:</strong> amostragem temporal previsível de aproximadamente 1 fps, até 30 frames, seguida de curadoria humana. Smart Frames, ranking e deduplicação permanecem V2.</li><li><strong>Compatibilidade inicial:</strong> processos locais no Windows — PowerShell, CMD, Windows Terminal e Git Bash. WSL, containers, SSH e agentes remotos não fazem parte da promessa do V1.</li><li><strong>Editor do primeiro release:</strong> Redact, seta, retângulo, texto e marcador numerado, entregues após a estabilidade do pipeline capture-to-paste.</li><li><strong>Retenção após cópia:</strong> Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas; Keep mantém o arquivo sem expiração até exclusão explícita.</li><li><strong>Estratégia de entrega:</strong> três fatias verticais — screenshot até path; sequência até paths selecionados; confiança e acabamento.</li><li><strong>Portabilidade futura:</strong> macOS e Linux permanecem posteriores. O V1 deve isolar integrações nativas por adaptadores para reduzir retrabalho, sem prometer que novos ports serão automáticos ou triviais.</li></ol><h3>Questões ainda abertas</h3><ol><li><strong>[research-able]</strong> Qual casca desktop Rust e qual API de captura oferecem melhor combinação de overlay, tray, instalador, multi-monitor e testabilidade?</li></ol><ul><li>Owner: engineering/Planner. Path: spike curto Tauri 2 + Windows.Graphics.Capture versus alternativa selecionada.</li></ul><ol><li><strong>[testable]</strong> Qual tempo capture-to-paste é percebido como instantâneo e qual número de frames mantém a revisão leve?</li></ol><ul><li>Owner: Product + Design. Path: protótipo e cinco tarefas representativas.</li></ul><ol><li><strong>[testable]</strong> Quais limites de CPU, memória, I/O e tamanho de arquivo mantêm uma sessão de 30 segundos invisível ao fluxo de desenvolvimento?</li></ol><ul><li>Owner: engineering. Path: benchmark em hardware Windows 11 alvo.</li></ul><ol><li><strong>[testable]</strong> O protótipo de toast, revisão, histórico e settings mantém teclado, foco, escala e estados de erro claros sem parecer um editor pesado?</li></ol><ul><li>Owner: Briefing Refiner + owner. Path: protótipo <code>interface-design</code> e revisão visual antes do PRD.</li></ul><ol><li><strong>[out-of-scope]</strong> Quais APIs e permissões serão usadas em macOS e Linux?</li></ol><ul><li>Owner: futuro ciclo de produto. Não bloqueia Windows 11; a arquitetura do V1 apenas preserva uma fronteira de adaptação.</li></ul><ol><li><strong>[research-able]</strong> Qual estratégia de assinatura, instalador e atualização é adequada para a primeira distribuição Windows?</li></ol><ul><li>Owner: Planner. Path: pesquisa de distribuição depois que a casca desktop for escolhida.</li></ul></div>
+        <div class="editor" data-role="editor" contenteditable="plaintext-only" spellcheck="true" hidden>### Decisões confirmadas na rodada 1
+
+1. **Frames do primeiro release:** amostragem temporal previsível de aproximadamente 1 fps, até 30 frames, seguida de curadoria humana. Smart Frames, ranking e deduplicação permanecem V2.
+2. **Compatibilidade inicial:** processos locais no Windows — PowerShell, CMD, Windows Terminal e Git Bash. WSL, containers, SSH e agentes remotos não fazem parte da promessa do V1.
+3. **Editor do primeiro release:** Redact, seta, retângulo, texto e marcador numerado, entregues após a estabilidade do pipeline capture-to-paste.
+4. **Retenção após cópia:** Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas; Keep mantém o arquivo sem expiração até exclusão explícita.
+5. **Estratégia de entrega:** três fatias verticais — screenshot até path; sequência até paths selecionados; confiança e acabamento.
+6. **Portabilidade futura:** macOS e Linux permanecem posteriores. O V1 deve isolar integrações nativas por adaptadores para reduzir retrabalho, sem prometer que novos ports serão automáticos ou triviais.
+
+### Questões ainda abertas
+
+1. **[research-able]** Qual casca desktop Rust e qual API de captura oferecem melhor combinação de overlay, tray, instalador, multi-monitor e testabilidade?
+   - Owner: engineering/Planner. Path: spike curto Tauri 2 + Windows.Graphics.Capture versus alternativa selecionada.
+2. **[testable]** Qual tempo capture-to-paste é percebido como instantâneo e qual número de frames mantém a revisão leve?
+   - Owner: Product + Design. Path: protótipo e cinco tarefas representativas.
+3. **[testable]** Quais limites de CPU, memória, I/O e tamanho de arquivo mantêm uma sessão de 30 segundos invisível ao fluxo de desenvolvimento?
+   - Owner: engineering. Path: benchmark em hardware Windows 11 alvo.
+4. **[testable]** O protótipo de toast, revisão, histórico e settings mantém teclado, foco, escala e estados de erro claros sem parecer um editor pesado?
+   - Owner: Briefing Refiner + owner. Path: protótipo `interface-design` e revisão visual antes do PRD.
+5. **[out-of-scope]** Quais APIs e permissões serão usadas em macOS e Linux?
+   - Owner: futuro ciclo de produto. Não bloqueia Windows 11; a arquitetura do V1 apenas preserva uma fronteira de adaptação.
+6. **[research-able]** Qual estratégia de assinatura, instalador e atualização é adequada para a primeira distribuição Windows?
+   - Owner: Planner. Path: pesquisa de distribuição depois que a casca desktop for escolhida.</div>
+        <label class="section-note"><span>Notas</span><textarea data-role="note" rows="3" placeholder="Nota em texto puro para esta seção"></textarea></label>
+      </article>
+      </section>
+      <section class="view" id="view-summary" hidden>
+        <div class="view-heading"><h2>Resumo final</h2><p>As escolhas são salvas localmente. O JSON só vira canônico após a aplicação confirmada.</p></div>
+        <div class="summary-grid">
+          <article class="summary-panel"><h2>Decisões aprovadas</h2><ul id="approved-list"></ul></article>
+          <article class="summary-panel"><h2>Decisões pendentes</h2><ul id="unresolved-list"></ul></article>
+          <article class="summary-panel"><h2>Rejeitadas / adiadas</h2><ul id="other-list"></ul></article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="technical">
+    <details>
+      <summary>Detalhes técnicos e exportação</summary>
+      <p>fonte: <code>.aioson/briefings/aioson-capture/briefings.md</code></p>
+      <p>source hash: <code>a38f2d4790504014269127b9142c87884a57e77a0ab0da09754bc5fb91848474</code></p>
+      <p>Destino: <code id="target-path">C:\dev\playapps\aioson-capture\.aioson\briefings\aioson-capture\refinement-feedback.json</code> <button type="button" id="copy-path">Copiar caminho</button></p>
+    </details>
+  </div>
+
+  <footer class="action-bar">
+    <div class="action-inner">
+      <div class="action-copy"><b>As escolhas são salvas localmente. O JSON só vira canônico após a aplicação confirmada.</b><span id="autosave"></span><span id="status" class="save-status"></span></div>
+      <button type="button" id="copy">Copiar JSON</button>
+      <button type="button" id="download">Baixar JSON</button>
+      <button type="button" class="primary" id="save">Salvar no arquivo</button>
+    </div>
+  </footer>
+
+  <script>
+    const feedback = {"schema_version":"1.2","briefing_slug":"aioson-capture","source_briefing_path":".aioson/briefings/aioson-capture/briefings.md","source_hash":"a38f2d4790504014269127b9142c87884a57e77a0ab0da09754bc5fb91848474","review_generated_at":"2026-08-09T01:52:06.996Z","last_modified_at":"2026-08-09T01:52:06.996Z","export_method":"manual-save","round":2,"sections":[{"id":"context","title":"Context","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"Desenvolvedores que trabalham com agentes multimodais frequentemente percebem um bug ou comportamento visual, interrompem o raciocínio para capturar a tela, procuram o arquivo salvo e só então conseguem fornecer contexto ao terminal. Quando o problema acontece ao longo de alguns segundos, um screenshot isolado é insuficiente e uma gravação convencional produz um vídeo que o terminal não consome diretamente.\n\nO AIOSON Capture nasce como um aplicativo desktop standalone, local-first e Windows 11 first. Seu papel é transformar o que o usuário está vendo — ou acabou de ver — em poucos arquivos visuais locais, ordenados e prontos para colar como referências em Codex CLI, Claude Code e outros processos que tenham acesso ao mesmo filesystem.\n\n**JTBD:** Quando observo um problema visual enquanto desenvolvo, quero capturar o estado ou a sequência relevante e disponibilizá-la imediatamente ao meu agente, para continuar depurando sem perder fluxo nem organizar arquivos manualmente.\n\nPrincípios confirmados:\n\n- Rust no núcleo do produto.\n- Operação independente do AIOSON Play/Cockpit, com integração futura opcional.\n- Nenhum upload necessário para as funções centrais.\n- Completo no essencial, clean e invisível durante a maior parte do tempo.\n- “Capturar → selecionar → copiar referências → colar” é o caminho crítico.","original_hash":"47c2aff9baa79c8cb57005f01bf8cd7b7000defb5db21144dc8801ee31a2d2c4","current_text":"Desenvolvedores que trabalham com agentes multimodais frequentemente percebem um bug ou comportamento visual, interrompem o raciocínio para capturar a tela, procuram o arquivo salvo e só então conseguem fornecer contexto ao terminal. Quando o problema acontece ao longo de alguns segundos, um screenshot isolado é insuficiente e uma gravação convencional produz um vídeo que o terminal não consome diretamente.\n\nO AIOSON Capture nasce como um aplicativo desktop standalone, local-first e Windows 11 first. Seu papel é transformar o que o usuário está vendo — ou acabou de ver — em poucos arquivos visuais locais, ordenados e prontos para colar como referências em Codex CLI, Claude Code e outros processos que tenham acesso ao mesmo filesystem.\n\n**JTBD:** Quando observo um problema visual enquanto desenvolvo, quero capturar o estado ou a sequência relevante e disponibilizá-la imediatamente ao meu agente, para continuar depurando sem perder fluxo nem organizar arquivos manualmente.\n\nPrincípios confirmados:\n\n- Rust no núcleo do produto.\n- Operação independente do AIOSON Play/Cockpit, com integração futura opcional.\n- Nenhum upload necessário para as funções centrais.\n- Completo no essencial, clean e invisível durante a maior parte do tempo.\n- “Capturar → selecionar → copiar referências → colar” é o caminho crítico.","status":"unchanged","comments_count":0},{"id":"problem","title":"Problem","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"O problema não é a ausência de mais uma ferramenta de screenshot. É a fricção entre uma evidência visual transitória e o formato de contexto que um agente local consegue consumir.\n\nHoje, o usuário precisa combinar ferramentas separadas para capturar, salvar, localizar, filtrar e referenciar imagens. Em uma sequência temporal, ele ainda precisa decidir manualmente quais momentos representam o comportamento sem enviar dezenas ou centenas de frames redundantes. Essa fragmentação aumenta o tempo até a IA enxergar o problema, favorece perda de contexto e cria riscos de privacidade e retenção imprevisível.\n\nO resultado desejado é:\n\n1. Um screenshot útil chega ao clipboard como imagem ou caminho sem navegação por pastas.\n2. Uma interação de até 30 segundos vira no máximo 30 frames revisáveis em ordem cronológica.\n3. Uma única ação copia referências seguras e prontas para colar.\n4. Arquivos permanecem locais, visíveis e sob uma política previsível de retenção.\n5. O aplicativo não força criação de projeto, sessão, conta ou upload para o fluxo comum.\n\nAinda não existe baseline de tempo capture-to-paste, consumo de recursos ou taxa de frames úteis. Esses números precisam ser medidos; não devem ser inventados no PRD.\n\nO framing perde força se, nos terminais priorizados, o path copiado não puder ser lido pelo agente ou se o fluxo não for materialmente mais rápido que a ferramenta nativa do Windows seguida de busca manual. Esses dois pontos são hipóteses falsificáveis e devem ser testados antes de ampliar o editor.","original_hash":"ebfee79adad33c73632a9847014b013724bf70aff90d382617cc9d1b0fc2f11b","current_text":"O problema não é a ausência de mais uma ferramenta de screenshot. É a fricção entre uma evidência visual transitória e o formato de contexto que um agente local consegue consumir.\n\nHoje, o usuário precisa combinar ferramentas separadas para capturar, salvar, localizar, filtrar e referenciar imagens. Em uma sequência temporal, ele ainda precisa decidir manualmente quais momentos representam o comportamento sem enviar dezenas ou centenas de frames redundantes. Essa fragmentação aumenta o tempo até a IA enxergar o problema, favorece perda de contexto e cria riscos de privacidade e retenção imprevisível.\n\nO resultado desejado é:\n\n1. Um screenshot útil chega ao clipboard como imagem ou caminho sem navegação por pastas.\n2. Uma interação de até 30 segundos vira no máximo 30 frames revisáveis em ordem cronológica.\n3. Uma única ação copia referências seguras e prontas para colar.\n4. Arquivos permanecem locais, visíveis e sob uma política previsível de retenção.\n5. O aplicativo não força criação de projeto, sessão, conta ou upload para o fluxo comum.\n\nAinda não existe baseline de tempo capture-to-paste, consumo de recursos ou taxa de frames úteis. Esses números precisam ser medidos; não devem ser inventados no PRD.\n\nO framing perde força se, nos terminais priorizados, o path copiado não puder ser lido pelo agente ou se o fluxo não for materialmente mais rápido que a ferramenta nativa do Windows seguida de busca manual. Esses dois pontos são hipóteses falsificáveis e devem ser testados antes de ampliar o editor.","status":"unchanged","comments_count":0},{"id":"proposed-solution","title":"Proposed solution","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"### Forma recomendada para o primeiro release\n\nUm utilitário residente em tray, acionado por atalhos configuráveis, com quatro superfícies enxutas:\n\n1. **Overlay de captura:** seleção de região e feedback claro de cancelamento/falha.\n2. **Toast pós-screenshot:** Copy Image, Copy Path, Keep e Open Folder, sem abrir a janela principal por padrão.\n3. **Overlay de gravação visual:** indicador discreto, contador até 30 segundos, Stop e Cancel.\n4. **Revisão temporal:** grade/timeline cronológica com thumbnails, seleção, ampliação, remoção e Copy Selected Paths.\n\nNo primeiro release, “gravação” significa uma sessão limitada de coleta de frames, não criação de um vídeo editável. A decisão confirmada é amostrar aproximadamente um frame por segundo, limitar a saída a 30 e deixar o usuário selecionar os frames representativos em ordem cronológica. Ranking automático, deduplicação e detecção de mudança permanecem V2; sequências reais devem medir o risco de perder eventos transitórios.\n\n### Núcleo recomendado do MVP\n\n- Aplicativo instalável Windows 11, executado em background e acessível pelo tray.\n- Screenshot de região; janela e monitor entram no MVP somente se o spike técnico confirmar baixo risco.\n- PNG temporário com nome único e caminho absoluto.\n- Copy Image e Copy Path com caminho entre aspas.\n- Compatibilidade garantida no V1 para processos locais no Windows, incluindo PowerShell, CMD, Windows Terminal e Git Bash; WSL, containers, SSH e agentes remotos ficam fora da promessa inicial.\n- Gravação visual de até 30 segundos e até 30 frames.\n- Revisão cronológica, Select All, Deselect All, seleção individual, ampliação, remoção e desfazer remoção enquanto o modal estiver aberto.\n- Copy Selected Paths no formato `\"path1\", \"path2\"`.\n- Histórico recente mínimo, Keep, exclusão e Show in Folder.\n- Limpeza automática com padrão inicial de 24 horas e falhas visíveis; Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas a partir da cópia, enquanto Keep remove a expiração até exclusão explícita.\n- Redact irreversível para remover informação sensível antes do compartilhamento.\n- Após screenshot, gravação, revisão e cópia estarem estáveis, kit essencial de anotação no mesmo primeiro release: seta, retângulo, texto e marcador numerado, com uma experiência mínima de desfazer.\n- Atalhos configuráveis com detecção de conflito.\n\n### Sequência de entrega aprovada\n\n1. **Fatia A — screenshot até path:** overlay de região, PNG local, Copy Image, Copy Path, tray e atalho.\n2. **Fatia B — sequência até paths:** coleta temporal limitada, revisão cronológica e Copy Selected Paths.\n3. **Fatia C — confiança e acabamento:** histórico, Keep, retenção, Redact, kit essencial de anotação e instalador Windows.\n\nCada fatia deve percorrer o caminho real de ponta a ponta e manter todos os itens aprovados no horizonte do V1.\n\n### Baseline de falha e recuperação\n\n- Cancelar screenshot ou gravação não cria item fantasma no histórico.\n- Uma gravação parcialmente válida abre a revisão com os frames recuperados e um aviso; zero frames oferece retry acionável.\n- Permissão negada, alvo perdido, atalho em conflito e arquivo bloqueado são estados visíveis, não falhas silenciosas.\n- Um path recém-copiado não pode desaparecer por limpeza automática durante uma janela de retenção documentada.\n- O histórico vazio explica o primeiro atalho e o diretório temporário sem exigir onboarding longo.\n\n### Optional V1, somente após o escopo aprovado estar estável\n\n- Captura de janela, monitor e área anterior.\n- Copy Last Capture Path.\n- Cursor on/off e countdown.\n- Blur, crop e desenho livre se não comprometerem o desempenho nem o prazo do núcleo.\n\n### V2 / Later\n\n- Sessions persistentes, notas por frame e Copy Current Session Paths.\n- Copy as Prompt, JSON, Markdown e geração de `context.md`.\n- Smart Frames, detecção de mudança, deduplicação e Mark Frame.\n- Exportação ZIP/folder e AI Context Package.\n- Drag & Drop, renomeação avançada e integração direta com AIOSON.\n- macOS e Linux por adaptadores de plataforma. O V1 deve impedir que APIs Windows escapem da fronteira nativa de captura, hotkeys, tray, clipboard e paths, preservando domínio e fluxos compartilhados. Isso reduz retrabalho futuro, mas cada port ainda exigirá implementação, permissões, empacotamento e testes próprios; será viável, não automático nem necessariamente fácil.\n\n### Alternatives considered\n\n- **Gravar vídeo completo e extrair frames:** preserva maior fidelidade, mas adiciona codec, I/O e estados de falha que não entregam valor direto ao terminal; não recomendado inicialmente.\n- **Selecionar frames automaticamente desde o MVP:** reduz trabalho manual, mas exige heurística e testes de qualidade ainda inexistentes; deferido.\n- **Enviar direto para uma plataforma de IA:** encurta um fluxo específico, mas viola a independência e aumenta integrações; deferido.","original_hash":"0c082e25ba7b7326b6ac28a8b2a23cd52ee273427d3938ab5dc8ce80c620a370","current_text":"### Forma recomendada para o primeiro release\n\nUm utilitário residente em tray, acionado por atalhos configuráveis, com quatro superfícies enxutas:\n\n1. **Overlay de captura:** seleção de região e feedback claro de cancelamento/falha.\n2. **Toast pós-screenshot:** Copy Image, Copy Path, Keep e Open Folder, sem abrir a janela principal por padrão.\n3. **Overlay de gravação visual:** indicador discreto, contador até 30 segundos, Stop e Cancel.\n4. **Revisão temporal:** grade/timeline cronológica com thumbnails, seleção, ampliação, remoção e Copy Selected Paths.\n\nNo primeiro release, “gravação” significa uma sessão limitada de coleta de frames, não criação de um vídeo editável. A decisão confirmada é amostrar aproximadamente um frame por segundo, limitar a saída a 30 e deixar o usuário selecionar os frames representativos em ordem cronológica. Ranking automático, deduplicação e detecção de mudança permanecem V2; sequências reais devem medir o risco de perder eventos transitórios.\n\n### Núcleo recomendado do MVP\n\n- Aplicativo instalável Windows 11, executado em background e acessível pelo tray.\n- Screenshot de região; janela e monitor entram no MVP somente se o spike técnico confirmar baixo risco.\n- PNG temporário com nome único e caminho absoluto.\n- Copy Image e Copy Path com caminho entre aspas.\n- Compatibilidade garantida no V1 para processos locais no Windows, incluindo PowerShell, CMD, Windows Terminal e Git Bash; WSL, containers, SSH e agentes remotos ficam fora da promessa inicial.\n- Gravação visual de até 30 segundos e até 30 frames.\n- Revisão cronológica, Select All, Deselect All, seleção individual, ampliação, remoção e desfazer remoção enquanto o modal estiver aberto.\n- Copy Selected Paths no formato `\"path1\", \"path2\"`.\n- Histórico recente mínimo, Keep, exclusão e Show in Folder.\n- Limpeza automática com padrão inicial de 24 horas e falhas visíveis; Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas a partir da cópia, enquanto Keep remove a expiração até exclusão explícita.\n- Redact irreversível para remover informação sensível antes do compartilhamento.\n- Após screenshot, gravação, revisão e cópia estarem estáveis, kit essencial de anotação no mesmo primeiro release: seta, retângulo, texto e marcador numerado, com uma experiência mínima de desfazer.\n- Atalhos configuráveis com detecção de conflito.\n\n### Sequência de entrega aprovada\n\n1. **Fatia A — screenshot até path:** overlay de região, PNG local, Copy Image, Copy Path, tray e atalho.\n2. **Fatia B — sequência até paths:** coleta temporal limitada, revisão cronológica e Copy Selected Paths.\n3. **Fatia C — confiança e acabamento:** histórico, Keep, retenção, Redact, kit essencial de anotação e instalador Windows.\n\nCada fatia deve percorrer o caminho real de ponta a ponta e manter todos os itens aprovados no horizonte do V1.\n\n### Baseline de falha e recuperação\n\n- Cancelar screenshot ou gravação não cria item fantasma no histórico.\n- Uma gravação parcialmente válida abre a revisão com os frames recuperados e um aviso; zero frames oferece retry acionável.\n- Permissão negada, alvo perdido, atalho em conflito e arquivo bloqueado são estados visíveis, não falhas silenciosas.\n- Um path recém-copiado não pode desaparecer por limpeza automática durante uma janela de retenção documentada.\n- O histórico vazio explica o primeiro atalho e o diretório temporário sem exigir onboarding longo.\n\n### Optional V1, somente após o escopo aprovado estar estável\n\n- Captura de janela, monitor e área anterior.\n- Copy Last Capture Path.\n- Cursor on/off e countdown.\n- Blur, crop e desenho livre se não comprometerem o desempenho nem o prazo do núcleo.\n\n### V2 / Later\n\n- Sessions persistentes, notas por frame e Copy Current Session Paths.\n- Copy as Prompt, JSON, Markdown e geração de `context.md`.\n- Smart Frames, detecção de mudança, deduplicação e Mark Frame.\n- Exportação ZIP/folder e AI Context Package.\n- Drag & Drop, renomeação avançada e integração direta com AIOSON.\n- macOS e Linux por adaptadores de plataforma. O V1 deve impedir que APIs Windows escapem da fronteira nativa de captura, hotkeys, tray, clipboard e paths, preservando domínio e fluxos compartilhados. Isso reduz retrabalho futuro, mas cada port ainda exigirá implementação, permissões, empacotamento e testes próprios; será viável, não automático nem necessariamente fácil.\n\n### Alternatives considered\n\n- **Gravar vídeo completo e extrair frames:** preserva maior fidelidade, mas adiciona codec, I/O e estados de falha que não entregam valor direto ao terminal; não recomendado inicialmente.\n- **Selecionar frames automaticamente desde o MVP:** reduz trabalho manual, mas exige heurística e testes de qualidade ainda inexistentes; deferido.\n- **Enviar direto para uma plataforma de IA:** encurta um fluxo específico, mas viola a independência e aumenta integrações; deferido.","status":"unchanged","comments_count":0},{"id":"themes","title":"Themes","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"### 1. Captura até o terminal sem fricção\n\nO caminho comum deve exigir poucas ações, retornar o foco ao terminal e produzir referências compatíveis com paths contendo espaços e caracteres especiais. O valor depende menos da quantidade de modos e mais da previsibilidade do caminho Capture → Copy Path → Paste.\n\n### 2. Contexto temporal limitado e compreensível\n\nA gravação visual precisa tornar uma sequência curta legível, preservar ordem e impedir explosão de arquivos. O usuário mantém autoridade final sobre os frames; automação entra apenas quando sua qualidade puder ser comprovada.\n\n### 3. Privacidade e ciclo de vida local\n\nCapturas podem conter código, credenciais e dados de clientes. O produto precisa indicar onde salva, quando remove, o que está protegido por Keep e como reage quando um arquivo está em uso ou não pode ser excluído.\n\n### 4. Ferramenta invisível, estados visíveis\n\nTray e atalhos reduzem interrupção, mas gravação, permissões, conflito de hotkey, falha do alvo e limpeza precisam de feedback acionável. “Clean” não pode significar esconder estados críticos.","original_hash":"3b7227718fa6c96687d2a2ee5ab8fb243e48418ffb76e2299cd0cba9f64614bd","current_text":"### 1. Captura até o terminal sem fricção\n\nO caminho comum deve exigir poucas ações, retornar o foco ao terminal e produzir referências compatíveis com paths contendo espaços e caracteres especiais. O valor depende menos da quantidade de modos e mais da previsibilidade do caminho Capture → Copy Path → Paste.\n\n### 2. Contexto temporal limitado e compreensível\n\nA gravação visual precisa tornar uma sequência curta legível, preservar ordem e impedir explosão de arquivos. O usuário mantém autoridade final sobre os frames; automação entra apenas quando sua qualidade puder ser comprovada.\n\n### 3. Privacidade e ciclo de vida local\n\nCapturas podem conter código, credenciais e dados de clientes. O produto precisa indicar onde salva, quando remove, o que está protegido por Keep e como reage quando um arquivo está em uso ou não pode ser excluído.\n\n### 4. Ferramenta invisível, estados visíveis\n\nTray e atalhos reduzem interrupção, mas gravação, permissões, conflito de hotkey, falha do alvo e limpeza precisam de feedback acionável. “Clean” não pode significar esconder estados críticos.","status":"unchanged","comments_count":0},{"id":"risks","title":"Risks","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"| Categoria | Risco específico | Tratamento no fluxo seguinte |\n|---|---|---|\n| Value | Paths locais só funcionam quando o agente compartilha acesso ao filesystem; “qualquer terminal” pode falhar em WSL, container, SSH ou agente remoto. | Fronteira confirmada no V1: processos locais no Windows. Testar PowerShell, CMD, Windows Terminal e Git Bash; comunicar WSL, containers e remoto como fora de escopo. |\n| Value | Um editor amplo pode consumir esforço sem reduzir o principal tempo capture-to-paste. | Entregar somente Redact, seta, retângulo, texto e marcador numerado após estabilizar o pipeline; medir uso antes de expandir. |\n| Usability | Amostragem de 1 fps pode perder um erro transitório; 30 thumbnails também podem exigir revisão demais. | Testar sequências reais e oferecer feedback de duração/quantidade sem antecipar Smart Frames. |\n| Usability | Muitos modos, formatos de cópia e ações pós-captura podem transformar uma ferramenta rápida em painel de opções. | Uma ação primária por superfície; opções secundárias em menu progressivo. |\n| Feasibility | Captura de região, janela, HDR, DPI misto, monitores rotacionados e cursor têm comportamentos diferentes no Windows. | Spike comparando Windows.Graphics.Capture e Desktop Duplication antes do plano final. |\n| Feasibility | A janela/overlay do próprio Capture pode aparecer no frame ou interferir no alvo. | Provar ocultação/exclusão e transições de foco no caminho real do aplicativo. |\n| Feasibility | Limpeza pode disputar com preview, clipboard ou um agente ainda lendo o arquivo. | Reiniciar o TTL de 24 horas a cada cópia, preservar Keep sem expiração e modelar retry/exclusão pendente para arquivos bloqueados. |\n| Viability / trust | Capturar credenciais sem um Redact confiável ou manter arquivos além do esperado prejudica a confiança. | Local-first, telemetria sem mídia, redação destrutiva e retenção explícita. |\n| Viability | Installer, assinatura e atualização do Windows podem se tornar trabalho de produto, não apenas build. | Planejar distribuição e assinatura separadamente do motor de captura. |\n| Feasibility | Rust compartilhado não torna captura, permissões, hotkeys, tray e empacotamento automaticamente portáveis para macOS/Linux. | Isolar integrações nativas atrás de adaptadores desde o V1 e manter domínio, retenção e revisão independentes do SO; estimar e testar cada port separadamente. |\n| Risk of inaction | O usuário continua improvisando com ferramentas genéricas, perde fluxo e fornece contexto visual incompleto às LLMs. | Validar cedo o caminho capture-to-paste antes de investir nas expansões. |\n\nFontes oficiais confirmam que o Windows fornece APIs para frames de janela/tela e que Tauri é uma casca viável para tray, atalhos e clipboard; elas não eliminam o spike do motor de captura. Ver `researchs/aioson-capture-desktop-feasibility/summary.md`.","original_hash":"297c7caa16e1cf965d44a8b303a556be9d35dd227302d20985cf615434c3c074","current_text":"| Categoria | Risco específico | Tratamento no fluxo seguinte |\n|---|---|---|\n| Value | Paths locais só funcionam quando o agente compartilha acesso ao filesystem; “qualquer terminal” pode falhar em WSL, container, SSH ou agente remoto. | Fronteira confirmada no V1: processos locais no Windows. Testar PowerShell, CMD, Windows Terminal e Git Bash; comunicar WSL, containers e remoto como fora de escopo. |\n| Value | Um editor amplo pode consumir esforço sem reduzir o principal tempo capture-to-paste. | Entregar somente Redact, seta, retângulo, texto e marcador numerado após estabilizar o pipeline; medir uso antes de expandir. |\n| Usability | Amostragem de 1 fps pode perder um erro transitório; 30 thumbnails também podem exigir revisão demais. | Testar sequências reais e oferecer feedback de duração/quantidade sem antecipar Smart Frames. |\n| Usability | Muitos modos, formatos de cópia e ações pós-captura podem transformar uma ferramenta rápida em painel de opções. | Uma ação primária por superfície; opções secundárias em menu progressivo. |\n| Feasibility | Captura de região, janela, HDR, DPI misto, monitores rotacionados e cursor têm comportamentos diferentes no Windows. | Spike comparando Windows.Graphics.Capture e Desktop Duplication antes do plano final. |\n| Feasibility | A janela/overlay do próprio Capture pode aparecer no frame ou interferir no alvo. | Provar ocultação/exclusão e transições de foco no caminho real do aplicativo. |\n| Feasibility | Limpeza pode disputar com preview, clipboard ou um agente ainda lendo o arquivo. | Reiniciar o TTL de 24 horas a cada cópia, preservar Keep sem expiração e modelar retry/exclusão pendente para arquivos bloqueados. |\n| Viability / trust | Capturar credenciais sem um Redact confiável ou manter arquivos além do esperado prejudica a confiança. | Local-first, telemetria sem mídia, redação destrutiva e retenção explícita. |\n| Viability | Installer, assinatura e atualização do Windows podem se tornar trabalho de produto, não apenas build. | Planejar distribuição e assinatura separadamente do motor de captura. |\n| Feasibility | Rust compartilhado não torna captura, permissões, hotkeys, tray e empacotamento automaticamente portáveis para macOS/Linux. | Isolar integrações nativas atrás de adaptadores desde o V1 e manter domínio, retenção e revisão independentes do SO; estimar e testar cada port separadamente. |\n| Risk of inaction | O usuário continua improvisando com ferramentas genéricas, perde fluxo e fornece contexto visual incompleto às LLMs. | Validar cedo o caminho capture-to-paste antes de investir nas expansões. |\n\nFontes oficiais confirmam que o Windows fornece APIs para frames de janela/tela e que Tauri é uma casca viável para tray, atalhos e clipboard; elas não eliminam o spike do motor de captura. Ver `researchs/aioson-capture-desktop-feasibility/summary.md`.","status":"unchanged","comments_count":0},{"id":"identified-gaps","title":"Identified gaps","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"| Gap | Estado atual | Estado desejado | Evidência necessária |\n|---|---|---|---|\n| Motor de captura | nenhum código ou dependência validada | adapter Rust funcional no Windows 11 | spike com região, janela, monitor, cursor, DPI/HDR e cancelamento |\n| “Melhores frames” | decisão confirmada: amostragem temporal previsível + seleção humana | validar se aproximadamente 1 fps e até 30 frames preservam evidência útil | teste com fluxos reais, incluindo erros transitórios |\n| Compatibilidade de terminal | fronteira confirmada: processos locais no Windows; WSL, containers e remoto fora do V1 | matriz validada para PowerShell, CMD, Windows Terminal e Git Bash | ensaio de paste e acesso real ao arquivo em cada ambiente suportado |\n| Desempenho | sem baseline | orçamento de CPU, memória, I/O e latência | benchmark em hardware-alvo durante 30 segundos |\n| Retenção | decisão confirmada: cada cópia reinicia TTL de 24 horas; Keep não expira | retry, exclusão pendente e recuperação de crash coerentes com a regra | testes de relógio, lock e crash |\n| Casca desktop | Rust confirmado; framework não escolhido | escolha baseada em UI, integração nativa, instalador e testes | comparação curta Tauri 2 versus alternativa Rust |\n| Editor | corte confirmado: Redact, seta, retângulo, texto e marcador numerado após o pipeline estável | kit essencial utilizável sem virar editor pesado | protótipo + teste de tarefa, teclado e desfazer |\n| Linguagem visual | `interface-design` e direção clean confirmadas, sem identidade ou protótipo | protótipo próprio aprovado para toast, review, history e settings | Briefing Refiner deve criar e submeter o protótipo ao owner |\n| Distribuição | standalone confirmado, manifest Play legado presente | fronteira persistente e instalador Windows coerentes | decisão técnica documentada antes da implementação |","original_hash":"9d476a5a34d02bcff4083a3b2bb404a3628f7316950b6981a4034064ef9bce8c","current_text":"| Gap | Estado atual | Estado desejado | Evidência necessária |\n|---|---|---|---|\n| Motor de captura | nenhum código ou dependência validada | adapter Rust funcional no Windows 11 | spike com região, janela, monitor, cursor, DPI/HDR e cancelamento |\n| “Melhores frames” | decisão confirmada: amostragem temporal previsível + seleção humana | validar se aproximadamente 1 fps e até 30 frames preservam evidência útil | teste com fluxos reais, incluindo erros transitórios |\n| Compatibilidade de terminal | fronteira confirmada: processos locais no Windows; WSL, containers e remoto fora do V1 | matriz validada para PowerShell, CMD, Windows Terminal e Git Bash | ensaio de paste e acesso real ao arquivo em cada ambiente suportado |\n| Desempenho | sem baseline | orçamento de CPU, memória, I/O e latência | benchmark em hardware-alvo durante 30 segundos |\n| Retenção | decisão confirmada: cada cópia reinicia TTL de 24 horas; Keep não expira | retry, exclusão pendente e recuperação de crash coerentes com a regra | testes de relógio, lock e crash |\n| Casca desktop | Rust confirmado; framework não escolhido | escolha baseada em UI, integração nativa, instalador e testes | comparação curta Tauri 2 versus alternativa Rust |\n| Editor | corte confirmado: Redact, seta, retângulo, texto e marcador numerado após o pipeline estável | kit essencial utilizável sem virar editor pesado | protótipo + teste de tarefa, teclado e desfazer |\n| Linguagem visual | `interface-design` e direção clean confirmadas, sem identidade ou protótipo | protótipo próprio aprovado para toast, review, history e settings | Briefing Refiner deve criar e submeter o protótipo ao owner |\n| Distribuição | standalone confirmado, manifest Play legado presente | fronteira persistente e instalador Windows coerentes | decisão técnica documentada antes da implementação |","status":"unchanged","comments_count":0},{"id":"sources","title":"Sources","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"### Source Inventory\n\n| ID | Path | SHA-256 | Type | Role | Usage | Purpose |\n|---|---|---|---|---|---|---|\n| SRC-001 | `plans/plano.md` | `sha256:4A448FB5FEA07D5CA14D5C67789B2EEEFD0ADE1B8E10A3405F25B78DBA805D7E` | documentation | primary_product_brief | consulted | Visão, fluxos, limites, MVP sugerido, evoluções, riscos e plataforma inicial. |\n\n### Conversational and research evidence\n\n- **CONV-001 — owner, 2026-08-08:** Rust, capturas e frames para contexto em terminais, com equilíbrio entre qualidade, efetividade e simplicidade clean.\n- **RES-001:** `researchs/aioson-capture-desktop-feasibility/summary.md`, fontes primárias Microsoft e Tauri consultadas em 2026-08-08.\n\n### Source Promise Map\n\n| Promise | Source | Approved intent for downstream decision | Disposition |\n|---|---|---|---|\n| PROM-001 | SRC-001, CONV-001 | Transformar evidência visual em contexto utilizável por agentes locais. | required |\n| PROM-002 | SRC-001 | Operar local-first, sem upload ou conta para funções centrais. | required |\n| PROM-003 | SRC-001 | Capturar região e oferecer Copy Image, Copy Path, Keep e Open Folder. | required |\n| PROM-004 | SRC-001 | Considerar janela, monitor, todos os monitores e área anterior após viabilidade comprovada. | deferred |\n| PROM-005 | SRC-001, CONV-001 | Gravação visual limitada a 30 segundos e no máximo 30 frames. | required |\n| PROM-006 | SRC-001 | Revisão cronológica com timeline, thumbnails, seleção, ampliação e remoção. | required |\n| PROM-007 | SRC-001 | Copiar paths absolutos selecionados, entre aspas e separados por vírgula. | required |\n| PROM-008 | SRC-001 | Copy Lines, JSON, Markdown e Prompt. | deferred |\n| PROM-009 | SRC-001 | Disponibilizar Redact seguro no núcleo para remover informação sensível. | required |\n| PROM-010 | SRC-001 | Editor completo, notas por frame e conjunto amplo de ferramentas. | deferred |\n| PROM-011 | SRC-001 | Marcador numerado como anotação de alto valor para debugging. | required |\n| PROM-012 | SRC-001 | Sessions e Quick Session persistentes. | deferred |\n| PROM-013 | SRC-001 | Histórico recente com reabertura, cópia, Keep e exclusão. | required |\n| PROM-014 | SRC-001 | Arquivos temporários com limpeza previsível, padrão sugerido de 24 horas, Pin/Keep e save permanente. | required |\n| PROM-015 | SRC-001 | Privacidade local, sem telemetria de imagens, com Blur/Redact acessíveis. | required |\n| PROM-016 | SRC-001 | Atalhos configuráveis, system tray e feedback pós-captura discreto. | required |\n| PROM-017 | SRC-001 | Overlay discreto com estado, tempo, Stop e Cancel durante a gravação. | required |\n| PROM-017-MULTI | SRC-001 | Captura multi-monitor, região atravessando telas, cursor avançado e countdown. | deferred |\n| PROM-018 | SRC-001 | Smart Frames, change detection e Mark Frame. | deferred |\n| PROM-019 | SRC-001 | Copy Last Capture Path para retorno imediato ao terminal. | deferred |\n| PROM-020 | SRC-001 | Drag & Drop, rename e Copy Current Session Paths. | deferred |\n| PROM-021 | SRC-001 | Export, `context.md` e AI Context Package. | deferred |\n| PROM-022 | SRC-001 | Funcionar standalone e manter integração direta com AIOSON como evolução opcional. | required |\n| PROM-023 | SRC-001, CONV-001 | UX veloz, simples, leve, precisa, moderna e focada em poucas etapas. | required |\n| PROM-024 | SRC-001 | Tratar desempenho, DPI, resoluções, caminhos, locks, crash, permissões e conflitos de atalho. | required |\n| PROM-025 | SRC-001 | Entregar excelente experiência no Windows 11 sem bloquear macOS/Linux por acoplamento desnecessário. | required |\n| PROM-026 | SRC-001, CONV-001 | Evitar funcionalidades apenas interessantes e manter o escopo incremental. | required |","original_hash":"825ca00f8a3cd95f205a5737e5f360c2b59f58a9de1ca8911796ffca83ac1afa","current_text":"### Source Inventory\n\n| ID | Path | SHA-256 | Type | Role | Usage | Purpose |\n|---|---|---|---|---|---|---|\n| SRC-001 | `plans/plano.md` | `sha256:4A448FB5FEA07D5CA14D5C67789B2EEEFD0ADE1B8E10A3405F25B78DBA805D7E` | documentation | primary_product_brief | consulted | Visão, fluxos, limites, MVP sugerido, evoluções, riscos e plataforma inicial. |\n\n### Conversational and research evidence\n\n- **CONV-001 — owner, 2026-08-08:** Rust, capturas e frames para contexto em terminais, com equilíbrio entre qualidade, efetividade e simplicidade clean.\n- **RES-001:** `researchs/aioson-capture-desktop-feasibility/summary.md`, fontes primárias Microsoft e Tauri consultadas em 2026-08-08.\n\n### Source Promise Map\n\n| Promise | Source | Approved intent for downstream decision | Disposition |\n|---|---|---|---|\n| PROM-001 | SRC-001, CONV-001 | Transformar evidência visual em contexto utilizável por agentes locais. | required |\n| PROM-002 | SRC-001 | Operar local-first, sem upload ou conta para funções centrais. | required |\n| PROM-003 | SRC-001 | Capturar região e oferecer Copy Image, Copy Path, Keep e Open Folder. | required |\n| PROM-004 | SRC-001 | Considerar janela, monitor, todos os monitores e área anterior após viabilidade comprovada. | deferred |\n| PROM-005 | SRC-001, CONV-001 | Gravação visual limitada a 30 segundos e no máximo 30 frames. | required |\n| PROM-006 | SRC-001 | Revisão cronológica com timeline, thumbnails, seleção, ampliação e remoção. | required |\n| PROM-007 | SRC-001 | Copiar paths absolutos selecionados, entre aspas e separados por vírgula. | required |\n| PROM-008 | SRC-001 | Copy Lines, JSON, Markdown e Prompt. | deferred |\n| PROM-009 | SRC-001 | Disponibilizar Redact seguro no núcleo para remover informação sensível. | required |\n| PROM-010 | SRC-001 | Editor completo, notas por frame e conjunto amplo de ferramentas. | deferred |\n| PROM-011 | SRC-001 | Marcador numerado como anotação de alto valor para debugging. | required |\n| PROM-012 | SRC-001 | Sessions e Quick Session persistentes. | deferred |\n| PROM-013 | SRC-001 | Histórico recente com reabertura, cópia, Keep e exclusão. | required |\n| PROM-014 | SRC-001 | Arquivos temporários com limpeza previsível, padrão sugerido de 24 horas, Pin/Keep e save permanente. | required |\n| PROM-015 | SRC-001 | Privacidade local, sem telemetria de imagens, com Blur/Redact acessíveis. | required |\n| PROM-016 | SRC-001 | Atalhos configuráveis, system tray e feedback pós-captura discreto. | required |\n| PROM-017 | SRC-001 | Overlay discreto com estado, tempo, Stop e Cancel durante a gravação. | required |\n| PROM-017-MULTI | SRC-001 | Captura multi-monitor, região atravessando telas, cursor avançado e countdown. | deferred |\n| PROM-018 | SRC-001 | Smart Frames, change detection e Mark Frame. | deferred |\n| PROM-019 | SRC-001 | Copy Last Capture Path para retorno imediato ao terminal. | deferred |\n| PROM-020 | SRC-001 | Drag & Drop, rename e Copy Current Session Paths. | deferred |\n| PROM-021 | SRC-001 | Export, `context.md` e AI Context Package. | deferred |\n| PROM-022 | SRC-001 | Funcionar standalone e manter integração direta com AIOSON como evolução opcional. | required |\n| PROM-023 | SRC-001, CONV-001 | UX veloz, simples, leve, precisa, moderna e focada em poucas etapas. | required |\n| PROM-024 | SRC-001 | Tratar desempenho, DPI, resoluções, caminhos, locks, crash, permissões e conflitos de atalho. | required |\n| PROM-025 | SRC-001 | Entregar excelente experiência no Windows 11 sem bloquear macOS/Linux por acoplamento desnecessário. | required |\n| PROM-026 | SRC-001, CONV-001 | Evitar funcionalidades apenas interessantes e manter o escopo incremental. | required |","status":"unchanged","comments_count":0},{"id":"additional-files","title":"Additional files","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"- `.aioson/briefings/aioson-capture/expansion-scout.md` — mapa exploratório de superfície e cortes.\n- `researchs/aioson-capture-desktop-feasibility/summary.md` — viabilidade técnica com fontes primárias.","original_hash":"80078c8e3322086e151c6dee2ff5350a2cd6070d5c4cca3431ec62a8e2477264","current_text":"- `.aioson/briefings/aioson-capture/expansion-scout.md` — mapa exploratório de superfície e cortes.\n- `researchs/aioson-capture-desktop-feasibility/summary.md` — viabilidade técnica com fontes primárias.","status":"unchanged","comments_count":0},{"id":"open-questions","title":"Open questions","source_path":".aioson/briefings/aioson-capture/briefings.md","original_text":"### Decisões confirmadas na rodada 1\n\n1. **Frames do primeiro release:** amostragem temporal previsível de aproximadamente 1 fps, até 30 frames, seguida de curadoria humana. Smart Frames, ranking e deduplicação permanecem V2.\n2. **Compatibilidade inicial:** processos locais no Windows — PowerShell, CMD, Windows Terminal e Git Bash. WSL, containers, SSH e agentes remotos não fazem parte da promessa do V1.\n3. **Editor do primeiro release:** Redact, seta, retângulo, texto e marcador numerado, entregues após a estabilidade do pipeline capture-to-paste.\n4. **Retenção após cópia:** Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas; Keep mantém o arquivo sem expiração até exclusão explícita.\n5. **Estratégia de entrega:** três fatias verticais — screenshot até path; sequência até paths selecionados; confiança e acabamento.\n6. **Portabilidade futura:** macOS e Linux permanecem posteriores. O V1 deve isolar integrações nativas por adaptadores para reduzir retrabalho, sem prometer que novos ports serão automáticos ou triviais.\n\n### Questões ainda abertas\n\n1. **[research-able]** Qual casca desktop Rust e qual API de captura oferecem melhor combinação de overlay, tray, instalador, multi-monitor e testabilidade?\n   - Owner: engineering/Planner. Path: spike curto Tauri 2 + Windows.Graphics.Capture versus alternativa selecionada.\n2. **[testable]** Qual tempo capture-to-paste é percebido como instantâneo e qual número de frames mantém a revisão leve?\n   - Owner: Product + Design. Path: protótipo e cinco tarefas representativas.\n3. **[testable]** Quais limites de CPU, memória, I/O e tamanho de arquivo mantêm uma sessão de 30 segundos invisível ao fluxo de desenvolvimento?\n   - Owner: engineering. Path: benchmark em hardware Windows 11 alvo.\n4. **[testable]** O protótipo de toast, revisão, histórico e settings mantém teclado, foco, escala e estados de erro claros sem parecer um editor pesado?\n   - Owner: Briefing Refiner + owner. Path: protótipo `interface-design` e revisão visual antes do PRD.\n5. **[out-of-scope]** Quais APIs e permissões serão usadas em macOS e Linux?\n   - Owner: futuro ciclo de produto. Não bloqueia Windows 11; a arquitetura do V1 apenas preserva uma fronteira de adaptação.\n6. **[research-able]** Qual estratégia de assinatura, instalador e atualização é adequada para a primeira distribuição Windows?\n   - Owner: Planner. Path: pesquisa de distribuição depois que a casca desktop for escolhida.","original_hash":"8644af2e92c636e71f0505d8f046d0d3a8eea33f15c3f8be78d3920d28c34df2","current_text":"### Decisões confirmadas na rodada 1\n\n1. **Frames do primeiro release:** amostragem temporal previsível de aproximadamente 1 fps, até 30 frames, seguida de curadoria humana. Smart Frames, ranking e deduplicação permanecem V2.\n2. **Compatibilidade inicial:** processos locais no Windows — PowerShell, CMD, Windows Terminal e Git Bash. WSL, containers, SSH e agentes remotos não fazem parte da promessa do V1.\n3. **Editor do primeiro release:** Redact, seta, retângulo, texto e marcador numerado, entregues após a estabilidade do pipeline capture-to-paste.\n4. **Retenção após cópia:** Copy Path e Copy Selected Paths reiniciam o TTL para 24 horas; Keep mantém o arquivo sem expiração até exclusão explícita.\n5. **Estratégia de entrega:** três fatias verticais — screenshot até path; sequência até paths selecionados; confiança e acabamento.\n6. **Portabilidade futura:** macOS e Linux permanecem posteriores. O V1 deve isolar integrações nativas por adaptadores para reduzir retrabalho, sem prometer que novos ports serão automáticos ou triviais.\n\n### Questões ainda abertas\n\n1. **[research-able]** Qual casca desktop Rust e qual API de captura oferecem melhor combinação de overlay, tray, instalador, multi-monitor e testabilidade?\n   - Owner: engineering/Planner. Path: spike curto Tauri 2 + Windows.Graphics.Capture versus alternativa selecionada.\n2. **[testable]** Qual tempo capture-to-paste é percebido como instantâneo e qual número de frames mantém a revisão leve?\n   - Owner: Product + Design. Path: protótipo e cinco tarefas representativas.\n3. **[testable]** Quais limites de CPU, memória, I/O e tamanho de arquivo mantêm uma sessão de 30 segundos invisível ao fluxo de desenvolvimento?\n   - Owner: engineering. Path: benchmark em hardware Windows 11 alvo.\n4. **[testable]** O protótipo de toast, revisão, histórico e settings mantém teclado, foco, escala e estados de erro claros sem parecer um editor pesado?\n   - Owner: Briefing Refiner + owner. Path: protótipo `interface-design` e revisão visual antes do PRD.\n5. **[out-of-scope]** Quais APIs e permissões serão usadas em macOS e Linux?\n   - Owner: futuro ciclo de produto. Não bloqueia Windows 11; a arquitetura do V1 apenas preserva uma fronteira de adaptação.\n6. **[research-able]** Qual estratégia de assinatura, instalador e atualização é adequada para a primeira distribuição Windows?\n   - Owner: Planner. Path: pesquisa de distribuição depois que a casca desktop for escolhida.","status":"unchanged","comments_count":0}],"findings":[{"id":"F6","section_id":"proposed-solution","category":"pending-decision","severity":"high","blocking":true,"text":"O briefing exige captura de região e sequência curta, mas ainda não fixa a mecânica de seleção nem o destino após soltar o mouse. O owner confirmou que screenshot e gravação devem começar por uma área livre desenhada por clique e arraste.","recommendation":"","status":"pending","note":"","question":"Como a seleção de região deve concluir cada fluxo no V1?","selection_mode":"single","options":[{"id":"free-drag-direct-flow","label":"Arraste livre e fluxo direto","description":"Mouse down ancora a primeira ponta, o arraste desenha qualquer retângulo e mouse up confirma. Screenshot abre imediatamente o editor leve; gravação começa na mesma região e termina na revisão de frames.","impact":"Entrega o comportamento familiar de ferramentas nativas com uma etapa a menos; exige tratar seleção mínima, cancelamento, DPI e coordenadas multi-monitor no overlay.","recommended":true,"evidence_refs":["plans/plano.md",".aioson/briefings/aioson-capture/briefings.md",".aioson/briefings/aioson-capture/prototype.html"]},{"id":"drag-then-confirm","label":"Arraste e confirmação extra","description":"Mouse up apenas fixa a região; um botão ou Enter ainda é necessário para capturar ou gravar.","impact":"Facilita ajustes finos antes da captura, mas adiciona fricção ao caminho usado repetidamente durante debugging.","recommended":false,"evidence_refs":[".aioson/briefings/aioson-capture/prototype.html"]},{"id":"preset-region-first","label":"Área predefinida","description":"Abrir uma área anterior ou preset redimensionável em vez de desenhar uma nova região em cada acionamento.","impact":"É rápido para repetições, mas não atende como comportamento principal à seleção livre confirmada pelo owner.","recommended":false,"evidence_refs":["plans/plano.md"]}],"selected_option_ids":["free-drag-direct-flow"],"rationale":"O owner confirmou explicitamente a seleção livre por clique e arraste tanto para screenshot quanto para a sequência de 30 segundos, com transição direta ao próximo estágio.","evidence_refs":["plans/plano.md",".aioson/briefings/aioson-capture/briefings.md",".aioson/briefings/aioson-capture/prototype.html"]},{"id":"F7","section_id":"proposed-solution","category":"pending-decision","severity":"high","blocking":true,"text":"Copy Path e o editor existem no escopo, mas o briefing ainda permite uma corrida entre edição, persistência e clipboard. O owner confirmou Ctrl+C no editor como uma única operação de salvar a revisão atual e copiar o path correspondente.","recommendation":"","status":"pending","note":"","question":"Qual deve ser o contrato de Ctrl+C dentro do editor?","selection_mode":"single","options":[{"id":"atomic-save-copy-path","label":"Salvar e copiar path","description":"As alterações usam autosave; Ctrl+C força o flush e o achatamento da revisão atual, grava o PNG de modo atômico, renova o TTL para 24 horas e só então copia o path absoluto entre aspas.","impact":"Mantém o conteúdo referenciado coerente com o que o usuário vê. Falha de gravação bloqueia a cópia e exige feedback acionável; Redact não preserva pixels ocultos no arquivo compartilhável.","recommended":true,"evidence_refs":["plans/plano.md",".aioson/briefings/aioson-capture/briefings.md",".aioson/briefings/aioson-capture/prototype.html"]},{"id":"manual-save-then-copy","label":"Salvar antes de copiar","description":"O usuário precisa acionar Salvar e depois usar Copy Path em uma segunda ação.","impact":"Separa responsabilidades, mas recria a fricção que o produto pretende remover e permite copiar uma revisão antiga por engano.","recommended":false,"evidence_refs":[".aioson/briefings/aioson-capture/prototype.html"]},{"id":"ctrl-c-image-only","label":"Ctrl+C copia imagem","description":"Ctrl+C coloca apenas pixels no clipboard e mantém Copy Path como botão separado.","impact":"Segue convenções comuns de editores, mas não otimiza o paste de paths no terminal, que é o diferencial central do produto.","recommended":false,"evidence_refs":["plans/plano.md"]}],"selected_option_ids":["atomic-save-copy-path"],"rationale":"No editor do Capture, Ctrl+C é uma ação de produto especializada em contexto para terminal; Copy Image continua disponível como ação explícita separada.","evidence_refs":["plans/plano.md",".aioson/briefings/aioson-capture/briefings.md",".aioson/briefings/aioson-capture/prototype.html"]},{"id":"F8","section_id":"risks","category":"pending-decision","severity":"high","blocking":true,"text":"Velocidade é parte do valor, mas o briefing ainda trata latência apenas como gap futuro. O owner confirmou que o acionamento por atalho deve parecer imediato e oferecer captura ou gravação sem carregar a janela principal.","recommendation":"","status":"pending","note":"","question":"Qual contrato de ativação e desempenho deve orientar o V1?","selection_mode":"single","options":[{"id":"resident-prewarmed-budgeted","label":"Residente, pré-aquecido e medido","description":"Manter o utilitário no tray com overlay preparado; um atalho abre um launcher de duas opções e atalhos diretos continuam disponíveis. Usar como metas iniciais p95 até 150 ms para exibir overlay e até 500 ms entre mouse up e preview, sempre validadas em hardware-alvo.","impact":"Evita cold start e torna velocidade verificável; mantém pequena memória residente e exige benchmark do caminho real antes de transformar as metas em garantia de release.","recommended":true,"evidence_refs":["plans/plano.md",".aioson/briefings/aioson-capture/briefings.md",".aioson/briefings/aioson-capture/prototype.html"]},{"id":"direct-hotkeys-only","label":"Somente atalhos diretos","description":"Oferecer apenas combinações separadas para screenshot e gravação, sem launcher de escolha.","impact":"Minimiza uma superfície, mas exige memorizar dois atalhos e não atende ao acionamento único confirmado pelo owner.","recommended":false,"evidence_refs":[".aioson/briefings/aioson-capture/prototype.html"]},{"id":"cold-main-window","label":"Abrir janela principal","description":"Iniciar ou restaurar toda a aplicação e escolher o modo pela janela de histórico.","impact":"Simplifica lifecycle de UI, mas torna a latência perceptível e interrompe o terminal no caminho mais frequente.","recommended":false,"evidence_refs":["plans/plano.md"]}],"selected_option_ids":["resident-prewarmed-budgeted"],"rationale":"As metas são um orçamento inicial falsificável, não uma alegação de desempenho já comprovado; Product e engenharia devem ajustá-las somente com benchmark explícito.","evidence_refs":["plans/plano.md",".aioson/briefings/aioson-capture/briefings.md",".aioson/briefings/aioson-capture/prototype.html"]}],"comments":[],"decisions":[],"blocking_items":[]};
+    const L = {"title":"Sala de Decisões do Briefing","eyebrow":"Workspace de revisão guiada","round":"rodada","source":"fonte","decisions":"Decisões","document":"Documento","review_summary":"Resumo final","decision_queue":"Fila de decisões","section_index":"Seções do documento","queue_empty":"Não há decisões guiadas pendentes. Leia o documento completo ou salve a revisão como está.","open_document":"Abrir documento","previous":"Anterior","next":"Próxima","question_fallback":"Revise este achado","recommendation":"Recomendação","recommended":"Recomendado","tradeoff":"Impacto / trade-off","evidence":"Evidências de apoio","no_evidence":"Nenhuma referência de evidência informada","rationale":"Justificativa ou nota","rationale_placeholder":"Por que esta escolha combina com o projeto?","approve_selection":"Aprovar seleção","accept_recommendation":"Aceitar recomendação","request_change":"Solicitar mudança","defer":"Adiar","reopen":"Reabrir","status_pending":"Pendente","status_accepted":"Aprovada","status_rejected":"Mudança solicitada","status_deferred":"Adiada","blocking_chip":"bloqueante","progress":"Progresso das decisões","decided":"decididas","approved":"Decisões aprovadas","unresolved":"Decisões pendentes","other_states":"Rejeitadas / adiadas","changed_sections":"Seções alteradas","blocking_items":"Itens bloqueantes","notes":"Notas","pending_findings":"Decisões pendentes","filters_title":"Filtrar decisões","filter_all":"todas","edit":"Editar texto","finish_editing":"Concluir edição","section_status":"Estado da seção","section_statuses":{"unchanged":"Sem mudança","accepted":"Aceita","change_requested":"Mudança solicitada","remove_requested":"Remoção solicitada","blocked":"Bloqueada"},"note_placeholder":"Nota em texto puro para esta seção","btn_download":"Baixar JSON","btn_copy":"Copiar JSON","btn_save":"Salvar no arquivo","btn_copy_path":"Copiar caminho","target_hint":"Destino:","save_hint":"As escolhas são salvas localmente. O JSON só vira canônico após a aplicação confirmada.","details":"Detalhes técnicos e exportação","discard_draft":"Descartar rascunho","section_blocked":"Seção marcada como bloqueada","blocks_prd":"Bloqueia o PRD:","autosaved":"Rascunho salvo localmente às","draft_restored":"Rascunho local restaurado","downloaded":"refinement-feedback.json baixado — mova por cima do arquivo existente na pasta do briefing.","copied":"JSON copiado — cole no chat ou dentro de refinement-feedback.json.","saved":"refinement-feedback.json salvo.","path_copied":"Caminho copiado.","no_fsa":"Salvamento direto indisponível neste navegador; o JSON foi baixado.","sandbox_fallback":"Salvamento direto bloqueado aqui; o JSON foi baixado. Abra este arquivo num navegador de verdade para salvar direto.","selection_required":"Escolha a opção obrigatória antes de aprovar esta decisão."};
+    const LS_KEY = 'aioson-review:' + feedback.briefing_slug + ':' + feedback.source_hash;
+    const sectionById = new Map(feedback.sections.map(section => [section.id, section]));
+    const findingById = new Map((feedback.findings || []).map(finding => [finding.id, finding]));
+    const statusEl = document.getElementById('status');
+    const autosaveEl = document.getElementById('autosave');
+    let activeCategory = 'all';
+    let currentFindingId = feedback.findings && feedback.findings[0] ? feedback.findings[0].id : null;
+
+    const escapeHtml = function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+const renderInlineMarkdown = function renderInlineMarkdown(value) {
+  return String(value || '')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,;:!?])/g, '$1<em>$2</em>')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,;:!?])/g, '$1<em>$2</em>');
+};
+const renderSafeMarkdown = function renderSafeMarkdown(markdown) {
+  const lines = escapeHtml(markdown).split('\n');
+  const output = [];
+  let listType = '';
+  let isCode = false;
+
+  function closeList() {
+    if (!listType) return;
+    output.push(`</${listType}>`);
+    listType = '';
+  }
+
+  function openList(type) {
+    if (listType === type) return;
+    closeList();
+    listType = type;
+    output.push(`<${type}>`);
+  }
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+
+    if (/^\s*```/.test(line)) {
+      closeList();
+      output.push(isCode ? '</code></pre>' : '<pre><code>');
+      isCode = !isCode;
+      continue;
+    }
+    if (isCode) {
+      output.push(`${line}\n`);
+      continue;
+    }
+    if (!line.trim()) {
+      closeList();
+      continue;
+    }
+
+    const tableDivider = lines[index + 1] && /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(lines[index + 1]);
+    if (line.includes('|') && tableDivider) {
+      closeList();
+      const headers = line.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+      output.push(`<table><thead><tr>${headers.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join('')}</tr></thead><tbody>`);
+      index += 2;
+      while (index < lines.length && lines[index].includes('|') && lines[index].trim()) {
+        const cells = lines[index].replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+        output.push(`<tr>${cells.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join('')}</tr>`);
+        index += 1;
+      }
+      output.push('</tbody></table>');
+      index -= 1;
+      continue;
+    }
+
+    const heading = line.match(/^(#{1,4})\s+(.+)$/);
+    if (heading) {
+      closeList();
+      const level = heading[1].length;
+      output.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+      continue;
+    }
+    const unordered = line.match(/^\s*[-*]\s+(.+)$/);
+    if (unordered) {
+      openList('ul');
+      output.push(`<li>${renderInlineMarkdown(unordered[1])}</li>`);
+      continue;
+    }
+    const ordered = line.match(/^\s*\d+\.\s+(.+)$/);
+    if (ordered) {
+      openList('ol');
+      output.push(`<li>${renderInlineMarkdown(ordered[1])}</li>`);
+      continue;
+    }
+    const quote = line.match(/^\s*&gt;\s?(.+)$/);
+    if (quote) {
+      closeList();
+      output.push(`<blockquote>${renderInlineMarkdown(quote[1])}</blockquote>`);
+      continue;
+    }
+
+    closeList();
+    output.push(`<p>${renderInlineMarkdown(line)}</p>`);
+  }
+
+  closeList();
+  if (isCode) output.push('</code></pre>');
+  return output.join('');
+};
+
+    function plainText(node) {
+      return (node.innerText || node.textContent || '').replace(/\r\n?/g, '\n');
+    }
+
+    function setText(id, value) {
+      const node = document.getElementById(id);
+      if (node) node.textContent = String(value);
+    }
+
+    function statusLabel(status) {
+      return L['status_' + status] || status;
+    }
+
+    function visibleFindingIds() {
+      return (feedback.findings || [])
+        .filter(finding => activeCategory === 'all' || finding.category === activeCategory)
+        .map(finding => finding.id);
+    }
+
+    function showFinding(id) {
+      const visible = visibleFindingIds();
+      if (!visible.includes(id)) id = visible[0] || null;
+      currentFindingId = id;
+      document.querySelectorAll('.decision-card').forEach(card => {
+        const isActive = card.dataset.finding === id;
+        card.hidden = !isActive;
+        card.classList.toggle('is-active', isActive);
+      });
+      document.querySelectorAll('[data-decision-id]').forEach(button => {
+        const isVisible = activeCategory === 'all' || button.dataset.cat === activeCategory;
+        button.hidden = !isVisible;
+        button.classList.toggle('active', isVisible && button.dataset.decisionId === id);
+      });
+      const position = visible.indexOf(id);
+      const previous = document.getElementById('previous-decision');
+      const next = document.getElementById('next-decision');
+      if (previous) previous.disabled = position <= 0;
+      if (next) next.disabled = position < 0 || position >= visible.length - 1;
+    }
+
+    function moveFinding(offset) {
+      const visible = visibleFindingIds();
+      const current = visible.indexOf(currentFindingId);
+      const target = visible[current + offset];
+      if (target) showFinding(target);
+    }
+
+    function showView(name) {
+      document.querySelectorAll('[data-view-target]').forEach(button => {
+        button.classList.toggle('active', button.dataset.viewTarget === name);
+      });
+      document.querySelectorAll('.view').forEach(view => {
+        view.hidden = view.id !== 'view-' + name;
+      });
+      document.getElementById('decision-rail').hidden = name !== 'decisions';
+      document.getElementById('section-rail').hidden = name !== 'document';
+      if (name === 'summary') collect();
+    }
+
+    function selectedOptionIds(card) {
+      return [...card.querySelectorAll('[data-role="options"] input:checked')].map(input => input.value);
+    }
+
+    function hasValidSelection(card, finding) {
+      if (!finding.options || finding.options.length === 0) return Boolean(finding.recommendation);
+      const count = selectedOptionIds(card).length;
+      return finding.selection_mode === 'single' ? count === 1 : count > 0;
+    }
+
+    function setFindingStatus(card, status) {
+      const finding = findingById.get(card.dataset.finding);
+      if (!finding) return;
+      if (status === 'accepted' && !hasValidSelection(card, finding)) {
+        statusEl.textContent = L.selection_required;
+        const firstInput = card.querySelector('[data-role="options"] input');
+        if (firstInput) firstInput.focus();
+        return;
+      }
+      finding.status = status;
+      card.dataset.status = status;
+      touch();
+      const visible = visibleFindingIds();
+      const position = visible.indexOf(finding.id);
+      if (status !== 'pending' && position >= 0 && position < visible.length - 1) {
+        showFinding(visible[position + 1]);
+      }
+    }
+
+    function appendSummaryItem(list, text) {
+      const item = document.createElement('li');
+      item.textContent = text;
+      list.appendChild(item);
+    }
+
+    function updateSummaryLists() {
+      const approvedList = document.getElementById('approved-list');
+      const unresolvedList = document.getElementById('unresolved-list');
+      const otherList = document.getElementById('other-list');
+      for (const list of [approvedList, unresolvedList, otherList]) list.replaceChildren();
+      (feedback.findings || []).forEach(finding => {
+        const selected = (finding.selected_option_ids || []).map(id => {
+          const option = (finding.options || []).find(candidate => candidate.id === id);
+          return option ? option.label : id;
+        });
+        const suffix = selected.length ? ': ' + selected.join(', ') : finding.recommendation ? ': ' + finding.recommendation : '';
+        const text = finding.id + ' — ' + (finding.question || finding.text) + suffix;
+        if (finding.status === 'accepted') appendSummaryItem(approvedList, text);
+        else if (finding.status === 'pending') appendSummaryItem(unresolvedList, text);
+        else appendSummaryItem(otherList, text + ' (' + statusLabel(finding.status) + ')');
+      });
+      for (const list of [approvedList, unresolvedList, otherList]) {
+        if (!list.children.length) appendSummaryItem(list, '—');
+      }
+    }
+
+    function collect() {
+      feedback.last_modified_at = new Date().toISOString();
+      let changed = 0;
+      let notes = 0;
+      document.querySelectorAll('.document-section[data-section]').forEach(sectionEl => {
+        const section = sectionById.get(sectionEl.dataset.section);
+        if (!section) return;
+        const editor = sectionEl.querySelector('[data-role="editor"]');
+        const reader = sectionEl.querySelector('[data-role="reader"]');
+        section.current_text = plainText(editor);
+        reader.innerHTML = renderSafeMarkdown(section.current_text);
+        section.status = sectionEl.querySelector('[data-role="status"]').value;
+        const note = sectionEl.querySelector('[data-role="note"]').value.trim();
+        section.comments_count = note ? 1 : 0;
+        if (section.current_text !== section.original_text || section.status !== 'unchanged') changed += 1;
+        if (note) notes += 1;
+        sectionEl.classList.toggle('is-blocked', section.status === 'blocked');
+      });
+
+      document.querySelectorAll('.decision-card').forEach(card => {
+        const finding = findingById.get(card.dataset.finding);
+        if (!finding) return;
+        finding.selected_option_ids = selectedOptionIds(card);
+        finding.rationale = card.querySelector('[data-role="f-rationale"]').value.trim();
+        finding.note = finding.rationale;
+        finding.status = card.dataset.status || 'pending';
+        const statusText = card.querySelector('[data-role="f-status-text"]');
+        if (statusText) statusText.textContent = statusLabel(finding.status);
+        const navStatus = document.querySelector('[data-nav-status="' + finding.id + '"]');
+        if (navStatus) navStatus.textContent = statusLabel(finding.status);
+      });
+
+      feedback.comments = [];
+      feedback.blocking_items = [];
+      document.querySelectorAll('.document-section[data-section]').forEach(sectionEl => {
+        const section = sectionById.get(sectionEl.dataset.section);
+        if (!section) return;
+        const note = sectionEl.querySelector('[data-role="note"]').value.trim();
+        if (note) {
+          const severity = section.status === 'blocked' ? 'blocking' : 'note';
+          feedback.comments.push({ id: 'comment-' + section.id, section_id: section.id, target_text_hash: null, note, severity, resolved: false });
+        }
+        if (section.status === 'blocked') {
+          feedback.blocking_items.push({ id: 'block-' + section.id, section_id: section.id, note: note || L.section_blocked, resolved: false });
+        }
+      });
+      (feedback.findings || []).forEach(finding => {
+        if (finding.blocking && finding.status === 'pending') {
+          feedback.blocking_items.push({ id: 'block-' + finding.id, section_id: finding.section_id, note: finding.text, resolved: false });
+        }
+      });
+
+      const total = (feedback.findings || []).length;
+      const decided = (feedback.findings || []).filter(finding => finding.status !== 'pending').length;
+      const pending = total - decided;
+      const percent = total ? Math.round(decided / total * 100) : 100;
+      setText('decided-count', decided);
+      setText('progress-percent', percent + '%');
+      document.getElementById('progress-bar').style.width = percent + '%';
+      setText('changed', changed);
+      setText('blocked', feedback.blocking_items.length);
+      setText('notes', notes);
+      setText('pending-findings', pending);
+      const blockersEl = document.getElementById('blockers');
+      blockersEl.textContent = feedback.blocking_items.length
+        ? L.blocks_prd + '\n' + feedback.blocking_items.map(item => '- ' + item.note).join('\n')
+        : '';
+      updateSummaryLists();
+    }
+
+    function autosave() {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(feedback));
+        autosaveEl.textContent = L.autosaved + ' ' + new Date().toTimeString().slice(0, 5);
+      } catch (error) { /* storage unavailable — export remains usable */ }
+    }
+
+    function touch() {
+      collect();
+      autosave();
+    }
+
+    function restoreDraft() {
+      let raw = null;
+      try { raw = localStorage.getItem(LS_KEY); } catch (error) { return; }
+      if (!raw) return;
+      let draft;
+      try { draft = JSON.parse(raw); } catch (error) { return; }
+      if (!draft || draft.source_hash !== feedback.source_hash) return;
+      (draft.sections || []).forEach(draftSection => {
+        const sectionEl = document.querySelector('.document-section[data-section="' + draftSection.id + '"]');
+        if (!sectionEl) return;
+        if (typeof draftSection.current_text === 'string') {
+          sectionEl.querySelector('[data-role="editor"]').innerText = draftSection.current_text;
+          sectionEl.querySelector('[data-role="reader"]').innerHTML = renderSafeMarkdown(draftSection.current_text);
+        }
+        sectionEl.querySelector('[data-role="status"]').value = draftSection.status || 'unchanged';
+        const draftNote = (draft.comments || []).find(comment => comment.section_id === draftSection.id);
+        sectionEl.querySelector('[data-role="note"]').value = draftNote ? draftNote.note : '';
+      });
+      (draft.findings || []).forEach(draftFinding => {
+        const card = document.querySelector('.decision-card[data-finding="' + draftFinding.id + '"]');
+        if (!card) return;
+        card.dataset.status = draftFinding.status || 'pending';
+        card.querySelectorAll('[data-role="options"] input').forEach(input => {
+          input.checked = (draftFinding.selected_option_ids || []).includes(input.value);
+        });
+        card.querySelector('[data-role="f-rationale"]').value = draftFinding.rationale || draftFinding.note || '';
+      });
+      const banner = document.getElementById('restore-banner');
+      banner.hidden = false;
+      banner.querySelector('span').textContent = L.draft_restored
+        + (draft.last_modified_at ? ' (' + draft.last_modified_at.slice(0, 16).replace('T', ' ') + ')' : '');
+    }
+
+    function jsonText(method) {
+      feedback.export_method = method;
+      collect();
+      return JSON.stringify(feedback, null, 2);
+    }
+
+    function download() {
+      const blob = new Blob([jsonText('download')], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'refinement-feedback.json';
+      link.click();
+      URL.revokeObjectURL(link.href);
+      statusEl.textContent = L.downloaded;
+      autosave();
+    }
+
+    async function copyJson() {
+      await navigator.clipboard.writeText(jsonText('copy-paste'));
+      statusEl.textContent = L.copied;
+      autosave();
+    }
+
+    let fileHandle = null;
+    async function saveDirect() {
+      if (!window.showSaveFilePicker) {
+        download();
+        statusEl.textContent = L.no_fsa;
+        return;
+      }
+      try {
+        if (!fileHandle) {
+          fileHandle = await window.showSaveFilePicker({
+            id: 'aioson-refinement-feedback',
+            suggestedName: 'refinement-feedback.json',
+            types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+          });
+        }
+        const writable = await fileHandle.createWritable();
+        await writable.write(jsonText('file-system-access'));
+        await writable.close();
+        statusEl.textContent = L.saved;
+        autosave();
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+        fileHandle = null;
+        download();
+        statusEl.textContent = L.sandbox_fallback;
+      }
+    }
+
+    document.addEventListener('input', event => {
+      if (event.target.matches('[data-role="options"] input') || event.target.matches('textarea') || event.target.matches('[contenteditable]')) touch();
+    });
+    document.addEventListener('change', event => {
+      if (event.target.matches('select') || event.target.matches('[data-role="options"] input')) touch();
+    });
+    document.addEventListener('click', event => {
+      const viewButton = event.target.closest('[data-view-target]');
+      if (viewButton) showView(viewButton.dataset.viewTarget);
+      const navButton = event.target.closest('[data-decision-id]');
+      if (navButton) showFinding(navButton.dataset.decisionId);
+      const statusButton = event.target.closest('[data-set-f-status]');
+      if (statusButton) setFindingStatus(statusButton.closest('.decision-card'), statusButton.dataset.setFStatus);
+      const editButton = event.target.closest('[data-edit-section]');
+      if (editButton) {
+        const sectionEl = editButton.closest('.document-section');
+        const editor = sectionEl.querySelector('[data-role="editor"]');
+        const reader = sectionEl.querySelector('[data-role="reader"]');
+        const isEditing = !editor.hidden;
+        if (isEditing) {
+          const text = plainText(editor);
+          reader.innerHTML = renderSafeMarkdown(text);
+          editor.hidden = true;
+          reader.hidden = false;
+          editButton.textContent = L.edit;
+          editButton.setAttribute('aria-pressed', 'false');
+          touch();
+        } else {
+          reader.hidden = true;
+          editor.hidden = false;
+          editButton.textContent = L.finish_editing;
+          editButton.setAttribute('aria-pressed', 'true');
+          editor.focus();
+        }
+      }
+      if (event.target.closest('[data-open-document]')) showView('document');
+    });
+    document.getElementById('download').addEventListener('click', download);
+    document.getElementById('copy').addEventListener('click', () => copyJson().catch(() => download()));
+    document.getElementById('save').addEventListener('click', saveDirect);
+    const previousButton = document.getElementById('previous-decision');
+    const nextButton = document.getElementById('next-decision');
+    if (previousButton) previousButton.addEventListener('click', () => moveFinding(-1));
+    if (nextButton) nextButton.addEventListener('click', () => moveFinding(1));
+    const copyPathButton = document.getElementById('copy-path');
+    if (copyPathButton) copyPathButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('target-path').textContent);
+        statusEl.textContent = L.path_copied;
+      } catch (error) { /* path remains visible for manual copy */ }
+    });
+    document.getElementById('discard-draft').addEventListener('click', () => {
+      try { localStorage.removeItem(LS_KEY); } catch (error) { /* ignore */ }
+      location.reload();
+    });
+    document.getElementById('filters').addEventListener('click', event => {
+      const button = event.target.closest('button[data-cat]');
+      if (!button) return;
+      document.querySelectorAll('#filters button').forEach(other => other.classList.remove('active'));
+      button.classList.add('active');
+      activeCategory = button.dataset.cat;
+      showFinding(visibleFindingIds()[0] || null);
+    });
+
+    restoreDraft();
+    collect();
+    showFinding(currentFindingId);
+    autosave();
+  </script>
+</body>
+</html>

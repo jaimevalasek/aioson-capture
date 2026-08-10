@@ -1,0 +1,260 @@
+[
+  {
+    "id": "F1",
+    "section_id": "proposed-solution",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "O briefing limita a sessão a 30 segundos e 30 imagens, mas o significado contratual de ‘melhores frames’ ainda depende de uma decisão do owner. Sem esse corte, o PRD pode transformar uma coleta previsível em um motor prematuro de vídeo ou ranking.",
+    "status": "pending",
+    "question": "O que ‘melhores frames’ deve significar no primeiro release?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "temporal-manual",
+        "label": "Amostragem + curadoria humana",
+        "description": "Capturar aproximadamente um frame por segundo, limitar a 30 e deixar o usuário selecionar os representativos em ordem cronológica.",
+        "impact": "Comportamento simples, explicável e alinhado ao fluxo local; um evento muito rápido pode não aparecer e deverá ser tratado depois por Smart Frames.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          "researchs/aioson-capture-desktop-feasibility/summary.md"
+        ]
+      },
+      {
+        "id": "video-then-extract",
+        "label": "Vídeo completo + extração",
+        "description": "Gravar vídeo contínuo e extrair frames depois da captura para preservar eventos transitórios.",
+        "impact": "Aumenta fidelidade, mas introduz codec, I/O, arquivos maiores e mais estados de falha antes de validar o valor principal.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      },
+      {
+        "id": "smart-change-mvp",
+        "label": "Smart Frames no MVP",
+        "description": "Usar detecção de mudança, deduplicação ou ranking automático já no primeiro release.",
+        "impact": "Pode reduzir revisão manual, mas cria heurísticas, calibração e risco de omitir a evidência certa sem baseline de qualidade.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/expansion-scout.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [],
+    "rationale": "A recomendação mantém a promessa de contexto temporal útil sem confundir o primeiro release com um gravador ou classificador inteligente.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/briefings/aioson-capture/expansion-scout.md"
+    ]
+  },
+  {
+    "id": "F2",
+    "section_id": "risks",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "A promessa de colar caminhos em ‘qualquer terminal’ não é verdadeira quando o processo consumidor está em WSL, container, SSH ou máquina remota. O limite de compatibilidade precisa ser explícito para que o valor do produto seja testável.",
+    "status": "pending",
+    "question": "Qual fronteira de terminais o V1 deve prometer?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "windows-local-first",
+        "label": "Terminais Windows locais",
+        "description": "Garantir paths legíveis por processos locais em PowerShell, CMD, Windows Terminal e Git Bash; documentar WSL, containers e remoto como fora do V1.",
+        "impact": "Preserva o fluxo direto de path local e permite validar cedo a utilidade central com uma matriz pequena e realista.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          ".aioson/context/project.context.md"
+        ]
+      },
+      {
+        "id": "windows-plus-wsl",
+        "label": "Windows local + WSL",
+        "description": "Incluir tradução de paths e testes de acesso ao filesystem para distribuições WSL suportadas.",
+        "impact": "Cobre um fluxo comum de desenvolvimento, mas adiciona detecção de ambiente, tradução e uma matriz maior de permissões e mounts.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      },
+      {
+        "id": "universal-terminal",
+        "label": "Local, container e remoto",
+        "description": "Tratar também containers, SSH e agentes remotos por cópia, upload ou bridge de arquivos.",
+        "impact": "Aproxima a linguagem ‘qualquer terminal’, mas muda o produto de utilitário local para sistema de transporte e integração de contexto.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [],
+    "rationale": "O caminho local no Windows é a menor fronteira que entrega a proposta sem esconder a limitação estrutural de paths locais.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/context/project.context.md"
+    ]
+  },
+  {
+    "id": "F3",
+    "section_id": "proposed-solution",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "Redact protege privacidade, mas sozinho não cobre a necessidade original de explicar visualmente um bug. Por outro lado, o editor completo ameaça dominar o release. É necessário escolher um corte claro e equilibrado.",
+    "status": "pending",
+    "question": "Qual conjunto de edição pertence ao primeiro release?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "essential-annotation-kit",
+        "label": "Kit essencial após o núcleo",
+        "description": "Entregar Redact, seta, retângulo, texto e marcador numerado depois que screenshot, gravação, revisão e cópia estiverem estáveis.",
+        "impact": "Mantém privacidade e explicação visual de alto valor com escopo moderado; exige modelo de edição e uma experiência mínima de desfazer antes do release.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          ".aioson/briefings/aioson-capture/expansion-scout.md"
+        ]
+      },
+      {
+        "id": "redact-only",
+        "label": "Somente Redact",
+        "description": "Entregar apenas redação irreversível e adiar todas as anotações explicativas.",
+        "impact": "É o menor escopo e reduz risco, mas pode deixar o produto simples demais para apontar relações e etapas em uma captura enviada à IA.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      },
+      {
+        "id": "full-basic-editor",
+        "label": "Editor básico completo",
+        "description": "Adicionar também blur, crop, highlight, desenho livre, estilos, espessuras e demais controles previstos no plano.",
+        "impact": "Entrega mais poder de uma vez, mas amplia canvas, estado, atalhos, acessibilidade e testes antes de provar capture-to-paste.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/expansion-scout.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [],
+    "rationale": "O kit essencial traduz o pedido de não ser simples demais nem complexo demais, preservando uma ordem de implementação que protege o fluxo principal.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/briefings/aioson-capture/expansion-scout.md"
+    ]
+  },
+  {
+    "id": "F4",
+    "section_id": "risks",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "O briefing sugere limpeza em 24 horas, mas ainda não define o relógio de um arquivo cujo path foi copiado. Um caminho válido no momento da cópia pode desaparecer antes de o terminal ou agente terminar de usá-lo.",
+    "status": "pending",
+    "question": "Como a cópia de um path deve afetar a retenção temporária?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "refresh-ttl-on-copy",
+        "label": "Renovar 24 h ao copiar",
+        "description": "Cada cópia reinicia a expiração para 24 horas a partir daquele momento; Keep remove a expiração até exclusão explícita.",
+        "impact": "É simples de explicar e testar, protege o uso recente e ainda mantém limpeza automática previsível.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      },
+      {
+        "id": "creation-ttl-only",
+        "label": "Expirar pela criação",
+        "description": "A cópia não altera a expiração; somente Keep impede a limpeza após 24 horas da captura.",
+        "impact": "Simplifica o mecanismo, mas cria o risco de copiar um path perto do vencimento e perdê-lo durante o uso.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      },
+      {
+        "id": "active-lease",
+        "label": "Lease de uso ativo",
+        "description": "Manter o arquivo enquanto houver um consumidor detectado e excluir depois que o lease terminar.",
+        "impact": "Parece robusto, mas um utilitário não consegue observar com confiança quando qualquer terminal ou LLM terminou de ler um path.",
+        "recommended": false,
+        "evidence_refs": [
+          ".aioson/briefings/aioson-capture/briefings.md",
+          "researchs/aioson-capture-desktop-feasibility/summary.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [],
+    "rationale": "Renovar o TTL na cópia oferece uma regra observável para processos arbitrários sem exigir rastreamento impossível de consumidores externos.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      "researchs/aioson-capture-desktop-feasibility/summary.md"
+    ]
+  },
+  {
+    "id": "F5",
+    "section_id": "proposed-solution",
+    "category": "scope-suggestion",
+    "severity": "medium",
+    "blocking": false,
+    "text": "Mesmo com itens classificados como núcleo e opcionais, o primeiro release ainda combina motor nativo, gravação, revisão, histórico, limpeza, atalhos, tray e edição. Uma sequência vertical explícita reduz o risco de construir muitas fundações antes de validar o fluxo completo.",
+    "status": "pending",
+    "question": "Como o escopo aprovado deve ser organizado para entrega?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "vertical-slices",
+        "label": "Três fatias verticais",
+        "description": "A: screenshot até path; B: sessão temporal até paths selecionados; C: confiança e acabamento com histórico, retenção, Redact/anotações e instalador.",
+        "impact": "Produz marcos utilizáveis e valida o risco de maior valor antes do acabamento, mantendo todos os itens aprovados no horizonte do V1.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          ".aioson/briefings/aioson-capture/expansion-scout.md"
+        ]
+      },
+      {
+        "id": "single-v1-batch",
+        "label": "Um único lote V1",
+        "description": "Planejar e implementar todos os itens obrigatórios antes de considerar o primeiro release utilizável.",
+        "impact": "Reduz cerimônia entre marcos, mas posterga feedback real e concentra riscos nativos, de UX e de lifecycle no mesmo ciclo.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [],
+    "rationale": "As fatias são uma recomendação de execução, não uma remoção de escopo, e tornam concreto o equilíbrio pedido entre qualidade e efetividade.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/briefings/aioson-capture/expansion-scout.md"
+    ]
+  }
+]

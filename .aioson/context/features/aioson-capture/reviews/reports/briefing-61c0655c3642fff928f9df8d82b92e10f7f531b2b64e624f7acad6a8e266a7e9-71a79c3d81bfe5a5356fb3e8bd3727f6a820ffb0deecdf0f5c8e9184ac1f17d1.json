@@ -1,0 +1,102 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:61c0655c3642fff928f9df8d82b92e10f7f531b2b64e624f7acad6a8e266a7e9",
+  "feature_slug": "aioson-capture",
+  "agent": "briefing",
+  "profile": "framing",
+  "review_mode": "self_review",
+  "artifact": {
+    "path": ".aioson/briefings/aioson-capture/briefings.md",
+    "sha256": "9aecb82c849a606ccb51a675a376695025133ed1358b4d0b91e65488d02cc329"
+  },
+  "passes_completed": 2,
+  "review_status": "decision_required",
+  "summary": "O framing preserva a promessa central e contém o escopo, mas três escolhas do owner ainda alteram o significado do MVP.",
+  "findings": [
+    {
+      "id": "REVIEW-FRM-001",
+      "lens": "assumptions",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "O draft interpreta 'melhores frames' no MVP como amostragem temporal previsível seguida de seleção humana, não ranking automático.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Proposed solution recomenda aproximadamente um frame por segundo; Open question 1 pede confirmação do owner."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O plano define amostragem previsível no comportamento inicial e coloca Smart Frames/Change Detection como evolução."
+        }
+      ],
+      "impact": "A resposta muda o motor de captura, os critérios de qualidade e a complexidade do primeiro release.",
+      "recommendation": "Confirmar amostragem temporal + curadoria humana para o MVP e manter automação em V2.",
+      "alternatives": [
+        "Codificar vídeo completo e extrair frames posteriormente.",
+        "Introduzir deduplicação e change detection já no MVP."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Sem confirmação, Product pode transformar uma gravação limitada em pipeline de vídeo ou visão computacional."
+    },
+    {
+      "id": "REVIEW-FRM-002",
+      "lens": "user-value",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "A promessa de funcionar em qualquer terminal excede o que paths Windows locais garantem para WSL, containers, SSH e agentes remotos.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Risks e Open question 2 expõem a fronteira de filesystem ainda não decidida."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O plano cita PowerShell, CMD, Git Bash, WSL e qualquer ferramenta de IA usando paths locais."
+        }
+      ],
+      "impact": "O fluxo principal pode parecer bem-sucedido ao copiar, mas falhar no momento em que o agente tenta ler o arquivo.",
+      "recommendation": "Assumir Windows local como promessa inicial e promover WSL somente após teste de tradução e acesso real.",
+      "alternatives": [
+        "Converter automaticamente paths Windows para WSL.",
+        "Copiar também a imagem para o clipboard e deixar integração remota fora de escopo."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Marketing amplo demais pode gerar uma incompatibilidade estrutural no principal diferencial."
+    },
+    {
+      "id": "REVIEW-FRM-003",
+      "lens": "scope",
+      "status": "decision_required",
+      "severity": "warning",
+      "description": "O conjunto do editor no primeiro release ainda varia entre Redact apenas e um kit de anotações com cinco ferramentas.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Core recomenda Redact; Optional V1 adiciona seta, retângulo, texto e marcador; Open question 3 mantém a escolha explícita."
+        },
+        {
+          "type": "artifact",
+          "path": "plans/plano.md",
+          "detail": "O MVP sugerido contém editor básico e várias ferramentas, enquanto a orientação final proíbe complexidade excessiva."
+        }
+      ],
+      "impact": "A escolha muda a superfície visual, o protótipo, undo/redo, persistência e a provável classificação de entrega.",
+      "recommendation": "Manter Redact como requisito de confiança e liberar o kit de anotação somente depois do pipeline capture-to-paste.",
+      "alternatives": [
+        "Entregar o kit completo de anotação no primeiro release.",
+        "Adiar todo editor e aceitar apenas captura sem tratamento."
+      ],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "O editor pode dominar o cronograma antes da validação do valor central."
+    }
+  ],
+  "completed_at": "2026-08-08T23:11:29.488Z"
+}

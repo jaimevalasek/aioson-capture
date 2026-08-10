@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "protocol_id": "hnd-dev-qa-1786268335920",
+  "created_at": "2026-08-09T09:38:55.920Z",
+  "workflow_mode": "feature",
+  "classification": "MEDIUM",
+  "feature_slug": "aioson-capture",
+  "from": {
+    "agent_id": "dev",
+    "capability_transferred": "implement_feature"
+  },
+  "to": {
+    "agent_id": "qa",
+    "capability_required": "verify_feature"
+  },
+  "capabilities_transferred": [
+    "implement_feature"
+  ],
+  "artifact_uris": [
+    {
+      "path": ".aioson/context/implementation-plan-aioson-capture.md",
+      "kind": "plan",
+      "agent": "dev",
+      "added_at": "2026-08-09T09:38:55.920Z"
+    },
+    {
+      "path": ".aioson/context/features/aioson-capture/dossier.md",
+      "kind": "dossier",
+      "agent": "dev",
+      "added_at": "2026-08-09T09:38:55.920Z"
+    }
+  ],
+  "gate_status": {},
+  "autonomy_mode": "guarded",
+  "validation": {
+    "handoff_contract_ok": true,
+    "technical_gate_ok": true,
+    "validated_at": "2026-08-09T09:38:55.920Z"
+  }
+}

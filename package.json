@@ -1,0 +1,27 @@
+{
+  "name": "aioson-capture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --max-old-space-size=768 ./node_modules/vite/bin/vite.js",
+    "start": "node --max-old-space-size=768 ./node_modules/vite/bin/vite.js",
+    "build": "node --max-old-space-size=1024 ./node_modules/typescript/bin/tsc --noEmit && node --max-old-space-size=1024 ./node_modules/vite/bin/vite.js build",
+    "test": "node --max-old-space-size=1024 ./node_modules/vitest/vitest.mjs run --maxWorkers=1",
+    "tauri": "node --max-old-space-size=1024 ./node_modules/@tauri-apps/cli/tauri.js"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.11.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.4",
+    "@types/node": "26.2.0",
+    "typescript": "7.0.2",
+    "vite": "8.2.1",
+    "vitest": "4.1.10"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@9.15.9"
+}

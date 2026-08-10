@@ -1,0 +1,148 @@
+import type { CaptureMode, HotkeySettings } from "./models";
+import type { NativeBridge } from "./native-bridge";
+import { NativeBridgeError } from "./native-bridge";
+
+export interface LauncherOption {
+  mode: CaptureMode;
+  label: string;
+  shortcut: string;
+  description: string;
+}
+
+export const LAUNCHER_OPTIONS: readonly LauncherOption[] = [
+  {
+    mode: "screenshot",
+    label: "Capturar região",
+    shortcut: "Ctrl Shift 4",
+    description: "Arraste e siga direto para o editor.",
+  },
+  {
+    mode: "recording",
+    label: "Gravar 30 s",
+    shortcut: "Ctrl Shift 5",
+    description: "Selecione livremente a área da sequência.",
+  },
+] as const;
+
+export function optionForMode(mode: CaptureMode): LauncherOption {
+  return LAUNCHER_OPTIONS.find((option) => option.mode === mode) ?? LAUNCHER_OPTIONS[0]!;
+}
+
+function cameraIcon(): string {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7.5h3l1.3-2h7.4l1.3 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+}
+
+function recordingIcon(): string {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="6" width="12" height="12" rx="2"/><path d="m16 10 4-2v8l-4-2z"/></svg>';
+}
+
+export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): void {
+  root.className = "surface surface--launcher";
+  root.innerHTML = `
+    <section class="launcher" aria-labelledby="launcher-title">
+      <header class="launcher__header">
+        <div>
+          <p class="eyebrow">AIOSON CAPTURE</p>
+          <h1 id="launcher-title">Criar evidência</h1>
+        </div>
+        <button class="icon-button" data-action="close" aria-label="Fechar launcher">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+      </header>
+      <div class="launcher__options" role="group" aria-label="Modo de captura">
+        ${LAUNCHER_OPTIONS.map(
+          (option) => `
+            <button class="launcher-option" data-mode="${option.mode}" type="button">
+              <span class="launcher-option__icon">${option.mode === "screenshot" ? cameraIcon() : recordingIcon()}</span>
+              <span class="launcher-option__copy">
+                <strong>${option.label}</strong>
+                <span>${option.description}</span>
+              </span>
+              <kbd>${option.shortcut}</kbd>
+            </button>
+          `,
+        ).join("")}
+      </div>
+      <p class="launcher__status" data-role="status" aria-live="polite">Escolha um modo.</p>
+    </section>
+  `;
+
+  const status = root.querySelector<HTMLElement>('[data-role="status"]');
+  const buttons = root.querySelectorAll<HTMLButtonElement>("[data-mode]");
+
+  const setPreferredMode = (mode: CaptureMode): void => {
+    for (const button of buttons) {
+      const preferred = button.dataset.mode === mode;
+      button.classList.toggle("is-preferred", preferred);
+      if (preferred) {
+        button.focus({ preventScroll: true });
+      }
+    }
+  };
+
+  const renderHotkeys = (settings: HotkeySettings): void => {
+    for (const button of buttons) {
+      const hint = button.querySelector<HTMLElement>("kbd");
+      if (hint !== null) {
+        hint.textContent = button.dataset.mode === "recording" ? settings.recording : settings.screenshot;
+      }
+    }
+  };
+
+  const setStatus = (message: string, isError = false): void => {
+    if (status !== null) {
+      status.textContent = message;
+      status.dataset.tone = isError ? "error" : "neutral";
+    }
+  };
+
+  const chooseMode = async (mode: CaptureMode): Promise<void> => {
+    setStatus(mode === "screenshot" ? "Abrindo seleção…" : "Preparando gravação…");
+    try {
+      if (mode === "screenshot") {
+        await bridge.beginRegionCapture();
+      } else {
+        await bridge.beginRecording();
+      }
+    } catch (error: unknown) {
+      const message =
+        error instanceof NativeBridgeError
+          ? error.message
+          : "Não foi possível iniciar este modo.";
+      setStatus(message, true);
+    }
+  };
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.mode;
+      if (mode === "screenshot" || mode === "recording") {
+        void chooseMode(mode);
+      }
+    });
+  }
+
+  root.querySelector<HTMLButtonElement>('[data-action="close"]')?.addEventListener("click", () => {
+    void bridge.hideLauncher();
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      void bridge.hideLauncher();
+    }
+    if (event.altKey && (event.key === "1" || event.key === "2")) {
+      event.preventDefault();
+      void chooseMode(event.key === "1" ? "screenshot" : "recording");
+    }
+  });
+
+  void bridge.onLauncherOpened(({ preferredMode }) => {
+    setPreferredMode(preferredMode);
+    setStatus("Escolha um modo.");
+  });
+  void bridge.onHotkeysUpdated(renderHotkeys);
+  void bridge.getHotkeySettings().then(renderHotkeys);
+
+  setPreferredMode("screenshot");
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Core IPC mínimo para as quatro superfícies locais do Aioson Capture.",
+  "windows": ["editor", "launcher", "capture", "recording"],
+  "permissions": ["core:default"]
+}

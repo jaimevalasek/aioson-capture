@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Aioson Capture</title>
+  <desc id="desc">Moldura de captura com um ponto de evidência verde.</desc>
+  <rect width="256" height="256" rx="48" fill="#0b0f12"/>
+  <path d="M72 44H44v28M184 44h28v28M72 212H44v-28M184 212h28v-28" fill="none" stroke="#e7f0f8" stroke-width="18" stroke-linecap="square"/>
+  <rect x="75" y="75" width="106" height="106" rx="16" fill="#151b20" stroke="#6f7b84" stroke-width="6"/>
+  <circle cx="164" cy="92" r="17" fill="#a6ef70"/>
+  <path d="M91 157l27-29 18 18 14-14 19 25H91z" fill="#94a1aa"/>
+</svg>

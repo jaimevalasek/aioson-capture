@@ -1,0 +1,51 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+
+  --color-base: #0b0f12;
+  --color-surface: #10161a;
+  --color-elevated: #151c21;
+  --color-sunken: #080b0e;
+  --color-ink: #e7f0f8;
+  --color-muted: #94a1aa;
+  --color-faint: #66737c;
+  --color-accent: #a6ef70;
+  --color-accent-ink: #0c1608;
+  --color-danger: #ed6a5a;
+  --color-warning: #e7b95c;
+  --border-subtle: rgba(231, 240, 248, 0.09);
+  --border-strong: rgba(231, 240, 248, 0.18);
+  --focus-ring: rgba(166, 239, 112, 0.62);
+
+  --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 14px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --control-height: 32px;
+  --action-height: 36px;
+  --motion-fast: 120ms;
+  --motion-normal: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 1ms;
+    --motion-normal: 1ms;
+  }
+}

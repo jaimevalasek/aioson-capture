@@ -1,0 +1,6 @@
+[build]
+# Limite conservador para evitar que rustc/link.exe ocupem toda a memória do computador.
+jobs = 1
+
+[env]
+CARGO_BUILD_JOBS = { value = "1", force = true }

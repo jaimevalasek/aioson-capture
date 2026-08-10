@@ -1,0 +1,32 @@
+{
+  "packet_id": "sha256:6b431fe502669f79f77da2a84c324948873ced5975c260ec979067ce1b224e50",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "aioson-capture",
+  "agent": "briefing-refiner",
+  "profile": "framing",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/briefings/aioson-capture/briefings.md",
+    "sha256": "467ee7c56cfc57742bb53da04a185993f09e2285739694ed922f854aaa028f44",
+    "bytes": 25218
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/framing.md",
+  "challenge_lenses": [
+    "problem",
+    "user-value",
+    "scope",
+    "assumptions",
+    "future-state",
+    "ownership"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-08-09T02:04:28.321Z"
+}

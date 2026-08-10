@@ -1,0 +1,328 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+import type {
+  AppFailure,
+  CaptureAsset,
+  CaptureMode,
+  CaptureSelectionContext,
+  CatalogItem,
+  HotkeySettings,
+  NativeEnvironment,
+  RegionSelection,
+  RuntimeSnapshot,
+  SequenceReview,
+  SequenceProgress,
+  SequenceSession,
+  StorageSettings,
+  TrashPurgeResult,
+} from "./models";
+import { isAppFailure } from "./models";
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
+export class NativeBridgeError extends Error implements AppFailure {
+  readonly code: string;
+  readonly recoverable: boolean;
+
+  constructor(failure: AppFailure) {
+    super(failure.message);
+    this.name = "NativeBridgeError";
+    this.code = failure.code;
+    this.recoverable = failure.recoverable;
+  }
+}
+
+export function isNativeRuntime(): boolean {
+  return typeof window !== "undefined" && window.__TAURI_INTERNALS__ !== undefined;
+}
+
+function nativeRequired(): NativeBridgeError {
+  return new NativeBridgeError({
+    code: "native_runtime_required",
+    message: "A captura nativa está disponível somente no aplicativo instalado.",
+    recoverable: false,
+  });
+}
+
+function normalizeFailure(error: unknown): NativeBridgeError {
+  if (error instanceof NativeBridgeError) {
+    return error;
+  }
+
+  if (isAppFailure(error)) {
+    return new NativeBridgeError(error);
+  }
+
+  if (error instanceof Error) {
+    return new NativeBridgeError({
+      code: "native_command_failed",
+      message: error.message,
+      recoverable: true,
+    });
+  }
+
+  return new NativeBridgeError({
+    code: "native_command_failed",
+    message: "O aplicativo nativo não concluiu a operação.",
+    recoverable: true,
+  });
+}
+
+async function callNative<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isNativeRuntime()) {
+    throw nativeRequired();
+  }
+
+  try {
+    return await invoke<T>(command, args);
+  } catch (error: unknown) {
+    throw normalizeFailure(error);
+  }
+}
+
+async function callNativeBinary<T>(
+  command: string,
+  bytes: ArrayBuffer,
+  headers: Record<string, string>,
+): Promise<T> {
+  if (!isNativeRuntime()) {
+    throw nativeRequired();
+  }
+
+  try {
+    return await invoke<T>(command, bytes, { headers });
+  } catch (error: unknown) {
+    throw normalizeFailure(error);
+  }
+}
+
+async function subscribe<T>(
+  eventName: string,
+  handler: (payload: T) => void,
+): Promise<UnlistenFn> {
+  if (!isNativeRuntime()) {
+    return () => undefined;
+  }
+
+  return listen<T>(eventName, (event) => handler(event.payload));
+}
+
+export const nativeBridge = {
+  environment(): Promise<NativeEnvironment> {
+    if (!isNativeRuntime()) {
+      return Promise.resolve({
+        kind: "play-preview",
+        platform: "browser",
+        nativeCaptureAvailable: false,
+      });
+    }
+    return callNative<NativeEnvironment>("native_environment");
+  },
+
+  showLauncher(preferredMode: CaptureMode = "screenshot"): Promise<void> {
+    return callNative<void>("show_launcher", { preferredMode });
+  },
+
+  hideLauncher(): Promise<void> {
+    return callNative<void>("hide_launcher");
+  },
+
+  hideCurrentWindow(): Promise<void> {
+    return callNative<void>("hide_current_window");
+  },
+
+  beginRegionCapture(): Promise<CaptureSelectionContext> {
+    return callNative<CaptureSelectionContext>("begin_region_capture");
+  },
+
+  beginRecording(): Promise<CaptureSelectionContext> {
+    return callNative<CaptureSelectionContext>("begin_recording");
+  },
+
+  activeCaptureContext(): Promise<CaptureSelectionContext | null> {
+    return callNative<CaptureSelectionContext | null>("active_capture_context");
+  },
+
+  completeRegionCapture(selection: RegionSelection): Promise<CaptureAsset> {
+    return callNative<CaptureAsset>("complete_region_capture", { selection });
+  },
+
+  cancelRegionCapture(): Promise<void> {
+    return callNative<void>("cancel_region_capture");
+  },
+
+  startSequenceRecording(selection: RegionSelection): Promise<SequenceSession> {
+    return callNative<SequenceSession>("start_sequence_recording", { selection });
+  },
+
+  stopSequenceRecording(): Promise<void> {
+    return callNative<void>("stop_sequence_recording");
+  },
+
+  cancelSequenceRecording(): Promise<void> {
+    return callNative<void>("cancel_sequence_recording");
+  },
+
+  activeSequenceSession(): Promise<SequenceSession | null> {
+    return callNative<SequenceSession | null>("active_sequence_session");
+  },
+
+  currentSequenceReview(): Promise<SequenceReview | null> {
+    return callNative<SequenceReview | null>("current_sequence_review");
+  },
+
+  readSequenceFramePreview(frameId: string): Promise<ArrayBuffer> {
+    return callNative<ArrayBuffer>("read_sequence_frame_preview", { frameId });
+  },
+
+  setSequenceFrameRemoved(frameId: string, removed: boolean): Promise<SequenceReview> {
+    return callNative<SequenceReview>("set_sequence_frame_removed", { frameId, removed });
+  },
+
+  copySelectedFramePaths(frameIds: string[]): Promise<SequenceReview> {
+    return callNative<SequenceReview>("copy_selected_frame_paths", { frameIds });
+  },
+
+  activateSequenceFrame(frameId: string): Promise<CaptureAsset> {
+    return callNative<CaptureAsset>("activate_sequence_frame", { frameId });
+  },
+
+  currentAsset(): Promise<CaptureAsset | null> {
+    return callNative<CaptureAsset | null>("current_asset");
+  },
+
+  readAssetPreview(path: string): Promise<ArrayBuffer> {
+    return callNative<ArrayBuffer>("read_asset_preview", { path });
+  },
+
+  saveEditedAsset(assetId: string, png: ArrayBuffer): Promise<CaptureAsset> {
+    return callNativeBinary<CaptureAsset>("save_edited_asset", png, {
+      "x-aioson-asset-id": assetId,
+    });
+  },
+
+  copyAssetPath(path: string): Promise<CaptureAsset> {
+    return callNative<CaptureAsset>("copy_asset_path", { path });
+  },
+
+  copyAssetImage(path: string): Promise<CaptureAsset> {
+    return callNative<CaptureAsset>("copy_asset_image", { path });
+  },
+
+  setAssetKept(path: string, kept: boolean): Promise<CaptureAsset> {
+    return callNative<CaptureAsset>("set_asset_kept", { path, kept });
+  },
+
+  openAssetFolder(path: string): Promise<void> {
+    return callNative<void>("open_asset_folder", { path });
+  },
+
+  listHistory(): Promise<CatalogItem[]> {
+    return callNative<CatalogItem[]>("list_history");
+  },
+
+  openHistoryItem(itemId: string): Promise<void> {
+    return callNative<void>("open_history_item", { itemId });
+  },
+
+  copyHistoryItemPaths(itemId: string): Promise<CatalogItem> {
+    return callNative<CatalogItem>("copy_history_item_paths", { itemId });
+  },
+
+  setHistoryItemKept(itemId: string, kept: boolean): Promise<CatalogItem> {
+    return callNative<CatalogItem>("set_history_item_kept", { itemId, kept });
+  },
+
+  setHistoryItemTrashed(itemId: string, trashed: boolean): Promise<CatalogItem> {
+    return callNative<CatalogItem>("set_history_item_trashed", { itemId, trashed });
+  },
+
+  saveHistoryItemPermanently(
+    itemId: string,
+    destinationDirectory?: string,
+  ): Promise<CatalogItem> {
+    return callNative<CatalogItem>("save_history_item_permanently", {
+      itemId,
+      destinationDirectory: destinationDirectory ?? null,
+    });
+  },
+
+  setHistoryItemsTrashed(itemIds: string[], trashed: boolean): Promise<CatalogItem[]> {
+    return callNative<CatalogItem[]>("set_history_items_trashed", { itemIds, trashed });
+  },
+
+  emptyHistoryTrash(): Promise<TrashPurgeResult> {
+    return callNative<TrashPurgeResult>("empty_history_trash");
+  },
+
+  readHistoryItemPreview(itemId: string): Promise<ArrayBuffer> {
+    return callNative<ArrayBuffer>("read_history_item_preview", { itemId });
+  },
+
+  openHistoryItemFolder(itemId: string): Promise<void> {
+    return callNative<void>("open_history_item_folder", { itemId });
+  },
+
+  getStorageSettings(): Promise<StorageSettings> {
+    return callNative<StorageSettings>("get_storage_settings");
+  },
+
+  saveStorageSettings(storage: StorageSettings): Promise<StorageSettings> {
+    return callNative<StorageSettings>("save_storage_settings", { storage });
+  },
+
+  getHotkeySettings(): Promise<HotkeySettings> {
+    return callNative<HotkeySettings>("get_hotkey_settings");
+  },
+
+  saveHotkeySettings(settings: HotkeySettings): Promise<HotkeySettings> {
+    return callNative<HotkeySettings>("save_hotkey_settings", { settings });
+  },
+
+  runtimeSnapshot(): Promise<RuntimeSnapshot> {
+    return callNative<RuntimeSnapshot>("runtime_snapshot");
+  },
+
+  onCaptureContext(
+    handler: (context: CaptureSelectionContext) => void,
+  ): Promise<UnlistenFn> {
+    return subscribe("capture-context", handler);
+  },
+
+  onCaptureReady(handler: (asset: CaptureAsset) => void): Promise<UnlistenFn> {
+    return subscribe("capture-ready", handler);
+  },
+
+  onSequenceStarted(handler: (session: SequenceSession) => void): Promise<UnlistenFn> {
+    return subscribe("sequence-started", handler);
+  },
+
+  onSequenceProgress(handler: (progress: SequenceProgress) => void): Promise<UnlistenFn> {
+    return subscribe("sequence-progress", handler);
+  },
+
+  onSequenceFinished(handler: () => void): Promise<UnlistenFn> {
+    return subscribe("sequence-finished", handler);
+  },
+
+  onSequenceReady(handler: (review: SequenceReview) => void): Promise<UnlistenFn> {
+    return subscribe("sequence-ready", handler);
+  },
+
+  onLauncherOpened(
+    handler: (payload: { preferredMode: CaptureMode }) => void,
+  ): Promise<UnlistenFn> {
+    return subscribe("launcher-opened", handler);
+  },
+
+  onHotkeysUpdated(handler: (settings: HotkeySettings) => void): Promise<UnlistenFn> {
+    return subscribe("hotkeys-updated", handler);
+  },
+};
+
+export type NativeBridge = typeof nativeBridge;

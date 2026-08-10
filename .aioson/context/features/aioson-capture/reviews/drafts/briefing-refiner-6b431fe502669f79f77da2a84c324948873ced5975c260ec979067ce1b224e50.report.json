@@ -1,0 +1,118 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:6b431fe502669f79f77da2a84c324948873ced5975c260ec979067ce1b224e50",
+  "feature_slug": "aioson-capture",
+  "agent": "briefing-refiner",
+  "profile": "framing",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/briefings/aioson-capture/briefings.md",
+    "sha256": "467ee7c56cfc57742bb53da04a185993f09e2285739694ed922f854aaa028f44"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "A rodada 2 fecha as ambiguidades materiais sobre seleção livre, save-before-copy e ativação rápida sem ampliar o menor resultado coerente. Falhas, cancelamento, ownership e hipóteses técnicas estão explícitos; não restam bloqueios de framing, enquanto protótipo e desempenho nativo continuam sujeitos à aprovação e validação humanas.",
+  "findings": [
+    {
+      "id": "REVIEW-REF-R2-001",
+      "lens": "scope",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Screenshot e sequência de 30 segundos agora compartilham uma seleção livre por arraste com transição direta e comportamento de cancelamento definido.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Interação rápida confirmada na rodada 2 fixa mouse down, arraste, mouse up, seleção mínima inválida, Esc sem item fantasma, editor imediato para screenshot e início da coleta na mesma região para gravação."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/refinement-report.md",
+          "detail": "F6 está aplicada como free-drag-direct-flow e o relatório aponta zero itens bloqueantes."
+        }
+      ],
+      "impact": "Product e Planner podem converter um único comportamento central em critérios de aceite para os dois modos sem inventar uma etapa de confirmação adicional.",
+      "recommendation": "Preservar F6 e PROM-003/PROM-005 na rastreabilidade downstream, incluindo teclado, seleção mínima, DPI e cancelamento.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "product-planner",
+      "residual_risk": "O protótipo valida a interação, mas coordenadas, foco, DPI misto e multi-monitor ainda precisam ser provados no overlay nativo."
+    },
+    {
+      "id": "REVIEW-REF-R2-002",
+      "lens": "future-state",
+      "status": "resolved",
+      "severity": "info",
+      "description": "O estado após editar e pressionar Ctrl+C está definido como uma operação save-before-copy atômica, inclusive quando a gravação do PNG falha.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "Contrato de autosave e Ctrl+C exige flush, achatamento de anotações e Redact, escrita atômica, renovação do TTL e alteração do clipboard somente após sucesso; falha mantém o clipboard intacto e oferece recuperação."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/refinement-feedback.applied-round2.json",
+          "detail": "F7 está accepted com seleção única atomic-save-copy-path e três alternativas válidas."
+        }
+      ],
+      "impact": "O path colado no terminal representa os pixels vistos pelo usuário, evitando revisão antiga, arquivo parcial ou Redact reversível no artefato compartilhável.",
+      "recommendation": "Transformar F7 e PROM-024 em testes de dirty state, lock, falta de espaço, retry, TTL e clipboard inalterado após falha.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "engineering-qa",
+      "residual_risk": "A UI mock demonstra os estados, mas não prova atomicidade, durabilidade ou integração real com o clipboard do Windows."
+    },
+    {
+      "id": "REVIEW-REF-R2-003",
+      "lens": "assumptions",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A percepção de rapidez deixou de ser uma promessa vaga e virou arquitetura de ativação mais orçamentos iniciais falsificáveis.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/briefings.md",
+          "detail": "O processo residente, overlay preparado, launcher mínimo e atalhos diretos são requisitos; p95 de 150 ms para overlay e 500 ms de mouse up ao preview são explicitamente metas sujeitas a benchmark, não desempenho comprovado."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/refinement-report.md",
+          "detail": "F8 está aplicada como resident-prewarmed-budgeted com ownership de validação em Product e engenharia."
+        }
+      ],
+      "impact": "A equipe consegue aceitar ou rejeitar o comportamento com medições no caminho real, preservando o valor capture-to-paste sem transformar metas provisórias em garantia fictícia.",
+      "recommendation": "Manter F8 e PROM-023 como orçamento inicial e devolver ao owner qualquer relaxamento material sustentado por benchmark warm/cold em hardware-alvo.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "product-engineering",
+      "residual_risk": "Consumo de memória residente, encoding 4K, I/O e latência nativa permanecem desconhecidos até o spike e os benchmarks planejados."
+    },
+    {
+      "id": "REVIEW-REF-R2-004",
+      "lens": "ownership",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A autoridade da rodada 2 é rastreável e a aprovação final permanece corretamente reservada ao owner.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/refinement-report.md",
+          "detail": "Status applied, autoridade binding, round 2, source hash a38f2d... e applied hash 467ee7... apontam para o arquivo exato refinement-feedback.applied-round2.json."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/prototype-manifest.md",
+          "detail": "O protótipo continua draft e mock-only, portanto não substitui aprovação humana nem evidência das integrações nativas."
+        }
+      ],
+      "impact": "Product pode consumir apenas F6, F7 e F8 como decisões binding, enquanto o owner ainda decide se briefing e protótipo estão aprovados para o próximo estágio.",
+      "recommendation": "Solicitar aprovação explícita do briefing e do protótipo antes de ativar Product; depois carregar o relatório e o archive exatos para a rastreabilidade PROM/CAP/AC.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "O protótipo atualizado ainda precisa da aceitação explícita do owner e não comprova captura, hotkeys, filesystem ou clipboard reais."
+    }
+  ],
+  "completed_at": "2026-08-09T02:05:40.8311817Z"
+}

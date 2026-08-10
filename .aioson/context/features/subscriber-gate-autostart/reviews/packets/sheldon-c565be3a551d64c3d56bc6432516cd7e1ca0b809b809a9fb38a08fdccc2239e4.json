@@ -1,0 +1,32 @@
+{
+  "packet_id": "sha256:c565be3a551d64c3d56bc6432516cd7e1ca0b809b809a9fb38a08fdccc2239e4",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "subscriber-gate-autostart",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-subscriber-gate-autostart.md",
+    "sha256": "04c159d65627604f34c546678e5b025b5a457768dda8a4823861dfbb1f6f7ad0",
+    "bytes": 46235
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/specification.md",
+  "challenge_lenses": [
+    "coverage",
+    "ambiguity",
+    "edge-cases",
+    "failure-modes",
+    "ownership",
+    "verifiability"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-08-10T14:51:17.654Z"
+}

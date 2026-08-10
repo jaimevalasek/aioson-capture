@@ -1,0 +1,108 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:c05c3c40ada5bbb5dec05cabd89d4f98de8a996f4c12877d312b1c8e8413474f",
+  "feature_slug": "aioson-capture",
+  "agent": "product",
+  "profile": "framing",
+  "review_mode": "self_review",
+  "artifact": {
+    "path": ".aioson/context/prd-aioson-capture.md",
+    "sha256": "ee57fad4bab74648e2e1466bf8d2bc60b44c591d3b235ea59b262991ff3634ec"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "O PRD converte o briefing aprovado em um resultado específico, operacional e falsificável: captura visual local pronta para terminais Windows. O corte preserva todos os 27 IDs de promessa, mantém extensões fora do V1, cobre lifecycle e falhas e vincula 40/40 interações do protótipo; não resta decisão de produto bloqueante antes da revisão independente de Sheldon.",
+  "findings": [
+    {
+      "id": "REVIEW-PRODUCT-001",
+      "lens": "problem",
+      "status": "resolved",
+      "severity": "info",
+      "description": "O problema está separado da solução e possui hipóteses que podem invalidar o valor do produto.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "Problem and users descreve a fricção entre evidência transitória e paths para LLMs; Hipóteses falsificáveis exige compatibilidade nos quatro terminais, ganho capture-to-paste, utilidade de 1 fps e desempenho residente."
+        }
+      ],
+      "impact": "Product, Sheldon e QA podem rejeitar o framing com evidência real em vez de preservar uma alegação genérica de produtividade.",
+      "recommendation": "Manter as hipóteses e métricas como critérios de decisão antes de ampliar editor, modos de captura ou Smart Frames.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "product-owner",
+      "residual_risk": "Ainda não existe baseline nativa; a validação depende do aplicativo real e do hardware-alvo."
+    },
+    {
+      "id": "REVIEW-PRODUCT-002",
+      "lens": "scope",
+      "status": "resolved",
+      "severity": "info",
+      "description": "O menor resultado coerente está fechado em oito capacidades relacionadas e todas as extensões atraentes têm destino explícito.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "Feature Capability Map declara oito CAPs required; Source Coverage contém PROM-001 a PROM-026 e o ID adicional PROM-017-MULTI exatamente uma vez; Out of scope separa vídeo, editor amplo, Sessions, Smart Frames, nuvem, remoto e outros sistemas operacionais."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/context/features/aioson-capture/scope-expansion.md",
+          "detail": "Core e Recommended MVP estão diferenciados de Optional V1, Delight, V2 e Cut List, com Operational Surface Map completo."
+        }
+      ],
+      "impact": "A classificação MEDIUM aumenta profundidade de planejamento e QA sem adicionar estágios ou inflar o V1.",
+      "recommendation": "Sheldon deve desafiar os CAPs/ACs, mas manter qualquer expansão fora do PRD required sem nova decisão do owner.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "A amplitude nativa continua relevante; reduzir documentação não reduz as fronteiras reais de filesystem, clipboard, captura e lifecycle."
+    },
+    {
+      "id": "REVIEW-PRODUCT-003",
+      "lens": "future-state",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Primeiro uso, retorno, falha parcial, retry, cancelamento, retenção, remoção e desinstalação têm consequências observáveis.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "User flows e Acceptance Criteria cobrem estado vazio, região inválida, permissão negada, perda de alvo, zero frames, clipboard inalterado, exclusão pendente, restore, Keep, Save Permanently e preservação de arquivos permanentes na desinstalação."
+        }
+      ],
+      "impact": "O produto não depende de happy path e o usuário entende quando a evidência permanece utilizável ou requer recuperação.",
+      "recommendation": "Planner deve manter cada recuperação na mesma fatia vertical da capacidade que pode falhar.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "planner",
+      "residual_risk": "Crash recovery, falta de espaço e arquivos bloqueados ainda precisam de provas causais no runtime Windows."
+    },
+    {
+      "id": "REVIEW-PRODUCT-004",
+      "lens": "ownership",
+      "status": "resolved",
+      "severity": "info",
+      "description": "Protótipo, identidade, decisões do owner e normalização de lineage possuem ownership explícito e rastreável.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-aioson-capture.md",
+          "detail": "Product authority registra o briefing aprovado após normalização apenas dos headers, fail-closed para o report histórico e autoridade atual no briefing/protótipo aprovados mais CONV-002; Prototype contract registra os desvios deliberados."
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/briefings/aioson-capture/prototype-manifest.md",
+          "detail": "Manifest aprovado pertence a aioson-capture e declara identidade, limitações mock-only e interações Core cobertas pelo contrato de aceite."
+        }
+      ],
+      "impact": "Downstream não precisa escolher novamente a direção visual, não confunde o mock com runtime e não promove um applied hash histórico como autoridade atual.",
+      "recommendation": "Sheldon deve validar o briefing atual, as confirmações diretas e os 27 pares PROM/Source Coverage antes de aprovar a mesma PRD in place.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "O report de refinamento anterior conserva valor de proveniência, mas seu applied hash é histórico após a normalização estrutural e deve permanecer nonbinding por fail-closed."
+    }
+  ],
+  "completed_at": "2026-08-09T02:42:53.097Z"
+}

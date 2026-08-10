@@ -1,0 +1,67 @@
+# AIOSON — keep shared project memory and tool contracts
+!AGENTS.md
+!CLAUDE.md
+!OPENCODE.md
+# Nested copies of these tool directories (e.g. left behind by running a
+# command from within a subdirectory) are local runtime state, not project
+# config — ignore them everywhere except the project root.
+**/.claude/
+**/.codex/
+**/.aioson/
+!/.claude/
+!/.claude/**
+!/.codex/
+!/.codex/**
+!/.aioson/
+!/.aioson/**
+# AIOSON — managed framework files (do not commit)
+.aioson/config.md
+.aioson/locales/
+.aioson/skills/
+.aioson/schemas/
+.aioson/tasks/
+.aioson/templates/
+.aioson/advisors/
+.aioson/mcp/servers.md
+# AIOSON — user-installed skills (versioned with project)
+!.aioson/installed-skills/
+!.aioson/installed-skills/**
+# AIOSON — custom agents (versioned with project)
+!.aioson/my-agents/
+!.aioson/my-agents/**
+# AIOSON — local-only artifacts
+aioson-logs/
+aioson-models.json
+.aioson/backups/
+.aioson/cloud-imports/
+.aioson/runtime/
+.aioson/mcp/presets/
+.aioson/install.json
+.aioson/mcp/servers.local.json
+.aioson/profiler-reports/*
+!.aioson/profiler-reports/.gitkeep
+.claude/settings.local.json
+*:Zone.Identifier
+# AIOSON — shared agent scratch caches (local-only)
+mappings/
+researchs/
+squad-searches/
+
+# Aioson Capture — generated dependencies and build output
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Local runtime state and captured evidence
+.aioson/preview.json
+*.tmp
+*.partial
+captures/
+
+# Editor and operating-system noise
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

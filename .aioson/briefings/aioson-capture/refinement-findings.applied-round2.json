@@ -1,0 +1,164 @@
+[
+  {
+    "id": "F6",
+    "section_id": "proposed-solution",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "O briefing exige captura de região e sequência curta, mas ainda não fixa a mecânica de seleção nem o destino após soltar o mouse. O owner confirmou que screenshot e gravação devem começar por uma área livre desenhada por clique e arraste.",
+    "status": "pending",
+    "question": "Como a seleção de região deve concluir cada fluxo no V1?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "free-drag-direct-flow",
+        "label": "Arraste livre e fluxo direto",
+        "description": "Mouse down ancora a primeira ponta, o arraste desenha qualquer retângulo e mouse up confirma. Screenshot abre imediatamente o editor leve; gravação começa na mesma região e termina na revisão de frames.",
+        "impact": "Entrega o comportamento familiar de ferramentas nativas com uma etapa a menos; exige tratar seleção mínima, cancelamento, DPI e coordenadas multi-monitor no overlay.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          ".aioson/briefings/aioson-capture/prototype.html"
+        ]
+      },
+      {
+        "id": "drag-then-confirm",
+        "label": "Arraste e confirmação extra",
+        "description": "Mouse up apenas fixa a região; um botão ou Enter ainda é necessário para capturar ou gravar.",
+        "impact": "Facilita ajustes finos antes da captura, mas adiciona fricção ao caminho usado repetidamente durante debugging.",
+        "recommended": false,
+        "evidence_refs": [
+          ".aioson/briefings/aioson-capture/prototype.html"
+        ]
+      },
+      {
+        "id": "preset-region-first",
+        "label": "Área predefinida",
+        "description": "Abrir uma área anterior ou preset redimensionável em vez de desenhar uma nova região em cada acionamento.",
+        "impact": "É rápido para repetições, mas não atende como comportamento principal à seleção livre confirmada pelo owner.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [
+      "free-drag-direct-flow"
+    ],
+    "rationale": "O owner confirmou explicitamente a seleção livre por clique e arraste tanto para screenshot quanto para a sequência de 30 segundos, com transição direta ao próximo estágio.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/briefings/aioson-capture/prototype.html"
+    ]
+  },
+  {
+    "id": "F7",
+    "section_id": "proposed-solution",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "Copy Path e o editor existem no escopo, mas o briefing ainda permite uma corrida entre edição, persistência e clipboard. O owner confirmou Ctrl+C no editor como uma única operação de salvar a revisão atual e copiar o path correspondente.",
+    "status": "pending",
+    "question": "Qual deve ser o contrato de Ctrl+C dentro do editor?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "atomic-save-copy-path",
+        "label": "Salvar e copiar path",
+        "description": "As alterações usam autosave; Ctrl+C força o flush e o achatamento da revisão atual, grava o PNG de modo atômico, renova o TTL para 24 horas e só então copia o path absoluto entre aspas.",
+        "impact": "Mantém o conteúdo referenciado coerente com o que o usuário vê. Falha de gravação bloqueia a cópia e exige feedback acionável; Redact não preserva pixels ocultos no arquivo compartilhável.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          ".aioson/briefings/aioson-capture/prototype.html"
+        ]
+      },
+      {
+        "id": "manual-save-then-copy",
+        "label": "Salvar antes de copiar",
+        "description": "O usuário precisa acionar Salvar e depois usar Copy Path em uma segunda ação.",
+        "impact": "Separa responsabilidades, mas recria a fricção que o produto pretende remover e permite copiar uma revisão antiga por engano.",
+        "recommended": false,
+        "evidence_refs": [
+          ".aioson/briefings/aioson-capture/prototype.html"
+        ]
+      },
+      {
+        "id": "ctrl-c-image-only",
+        "label": "Ctrl+C copia imagem",
+        "description": "Ctrl+C coloca apenas pixels no clipboard e mantém Copy Path como botão separado.",
+        "impact": "Segue convenções comuns de editores, mas não otimiza o paste de paths no terminal, que é o diferencial central do produto.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [
+      "atomic-save-copy-path"
+    ],
+    "rationale": "No editor do Capture, Ctrl+C é uma ação de produto especializada em contexto para terminal; Copy Image continua disponível como ação explícita separada.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/briefings/aioson-capture/prototype.html"
+    ]
+  },
+  {
+    "id": "F8",
+    "section_id": "risks",
+    "category": "pending-decision",
+    "severity": "high",
+    "blocking": true,
+    "text": "Velocidade é parte do valor, mas o briefing ainda trata latência apenas como gap futuro. O owner confirmou que o acionamento por atalho deve parecer imediato e oferecer captura ou gravação sem carregar a janela principal.",
+    "status": "pending",
+    "question": "Qual contrato de ativação e desempenho deve orientar o V1?",
+    "selection_mode": "single",
+    "options": [
+      {
+        "id": "resident-prewarmed-budgeted",
+        "label": "Residente, pré-aquecido e medido",
+        "description": "Manter o utilitário no tray com overlay preparado; um atalho abre um launcher de duas opções e atalhos diretos continuam disponíveis. Usar como metas iniciais p95 até 150 ms para exibir overlay e até 500 ms entre mouse up e preview, sempre validadas em hardware-alvo.",
+        "impact": "Evita cold start e torna velocidade verificável; mantém pequena memória residente e exige benchmark do caminho real antes de transformar as metas em garantia de release.",
+        "recommended": true,
+        "evidence_refs": [
+          "plans/plano.md",
+          ".aioson/briefings/aioson-capture/briefings.md",
+          ".aioson/briefings/aioson-capture/prototype.html"
+        ]
+      },
+      {
+        "id": "direct-hotkeys-only",
+        "label": "Somente atalhos diretos",
+        "description": "Oferecer apenas combinações separadas para screenshot e gravação, sem launcher de escolha.",
+        "impact": "Minimiza uma superfície, mas exige memorizar dois atalhos e não atende ao acionamento único confirmado pelo owner.",
+        "recommended": false,
+        "evidence_refs": [
+          ".aioson/briefings/aioson-capture/prototype.html"
+        ]
+      },
+      {
+        "id": "cold-main-window",
+        "label": "Abrir janela principal",
+        "description": "Iniciar ou restaurar toda a aplicação e escolher o modo pela janela de histórico.",
+        "impact": "Simplifica lifecycle de UI, mas torna a latência perceptível e interrompe o terminal no caminho mais frequente.",
+        "recommended": false,
+        "evidence_refs": [
+          "plans/plano.md"
+        ]
+      }
+    ],
+    "selected_option_ids": [
+      "resident-prewarmed-budgeted"
+    ],
+    "rationale": "As metas são um orçamento inicial falsificável, não uma alegação de desempenho já comprovado; Product e engenharia devem ajustá-las somente com benchmark explícito.",
+    "evidence_refs": [
+      "plans/plano.md",
+      ".aioson/briefings/aioson-capture/briefings.md",
+      ".aioson/briefings/aioson-capture/prototype.html"
+    ]
+  }
+]

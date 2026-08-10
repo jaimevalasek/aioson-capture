@@ -1,0 +1,56 @@
+{
+  "generator": "aioson verify:artifact@1.0.0",
+  "kind": "visual",
+  "slug": "aioson-capture",
+  "root": "C:\\dev\\playapps\\aioson-capture",
+  "mode": "advisory",
+  "ok": true,
+  "blocking": false,
+  "issues": [],
+  "warnings": [
+    "token adherence 41% (163 tokenized vs 234 literal values) — hardcoded colors and sizes are how a design system drifts",
+    "78 spacing values off the 4px grid (margin: 1px, gap: 10px, gap: 6px, gap: 2px, …) — systemless rhythm is the most visible amateur tell"
+  ],
+  "checks": [
+    {
+      "id": "visual",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "metrics": {
+    "declarations": 1290,
+    "token_adherence_pct": 41,
+    "tokenized_values": 163,
+    "literal_values": 234,
+    "spacing_on_grid": 110,
+    "spacing_off_grid": 78,
+    "depth_strategies": [
+      "borders"
+    ],
+    "depth_counts": {
+      "borders": 73,
+      "shadows": 0,
+      "blur": 0
+    },
+    "font_families": [],
+    "keyframes": 5,
+    "animated_declarations": 6,
+    "reduced_motion_handled": true,
+    "states_present": [
+      "loading",
+      "empty",
+      "error",
+      "disabled",
+      "focus"
+    ],
+    "states_missing": [],
+    "interactive_surface": true,
+    "max_card_nesting": 1,
+    "media_elements": 0,
+    "files": [
+      ".aioson/briefings/aioson-capture/prototype.html"
+    ]
+  },
+  "exitCode": 0
+}

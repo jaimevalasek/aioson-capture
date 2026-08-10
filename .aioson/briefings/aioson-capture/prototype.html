@@ -1,0 +1,1836 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; connect-src 'none';">
+  <title>AIOSON Capture — Protótipo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-base: #090d11;
+      --bg-surface: #0f151c;
+      --bg-elevated: #151e27;
+      --bg-sunken: #070a0e;
+      --fg: #eef4f8;
+      --fg-secondary: #aab7c3;
+      --fg-muted: #74818d;
+      --border: rgba(231, 240, 248, .09);
+      --border-strong: rgba(166, 239, 112, .62);
+      --signal-select: #a6ef70;
+      --signal-select-ink: #11180d;
+      --path-info: #69c7dd;
+      --keep-green: #72d6a0;
+      --expiry-amber: #f0bd62;
+      --tally-record: #f06f78;
+      --danger: #f06f78;
+      --r-sm: 4px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --control: 32px;
+      --motion: 120ms ease-out;
+      --ui: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; overflow-x: hidden; background: var(--bg-base); color: var(--fg); }
+    body { font-family: var(--ui); font-size: 12px; line-height: 1.5; }
+    button, input, select { font: inherit; }
+    button, select, input { color: inherit; }
+    button { border: 0; }
+    svg { display: block; }
+    .svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+    .icon-sm { width: 14px; height: 14px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    :focus-visible {
+      outline: 2px solid var(--signal-select);
+      outline-offset: 2px;
+    }
+
+    .app-shell { min-height: 100vh; background: var(--bg-base); }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      min-height: 52px;
+      display: grid;
+      grid-template-columns: minmax(214px, auto) auto 1fr auto;
+      align-items: center;
+      gap: 16px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 13, 17, .96);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      position: relative;
+      color: var(--signal-select);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--r-sm);
+      background:
+        linear-gradient(90deg, transparent 47%, rgba(166,239,112,.22) 48%, rgba(166,239,112,.22) 52%, transparent 53%),
+        linear-gradient(transparent 47%, rgba(166,239,112,.22) 48%, rgba(166,239,112,.22) 52%, transparent 53%);
+    }
+    .brand-mark::before, .brand-mark::after {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border-top: 2px solid currentColor;
+      border-left: 2px solid currentColor;
+    }
+    .brand-mark::after { transform: rotate(180deg); }
+    .brand-copy { min-width: 0; }
+    .brand-name { display: block; font-weight: 650; font-size: 13px; letter-spacing: .01em; }
+    .brand-sub { display: block; color: var(--fg-muted); font: 10px/1.3 var(--mono); white-space: nowrap; }
+    .local-status { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-secondary); white-space: nowrap; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--keep-green); }
+
+    .nav { display: flex; align-items: center; gap: 2px; justify-self: start; }
+    .nav-btn, .icon-btn, .btn, .tool-btn, .filter-btn {
+      min-height: var(--control);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: 1px solid transparent;
+      border-radius: var(--r-sm);
+      background: transparent;
+      color: var(--fg-secondary);
+      cursor: pointer;
+      transition: background var(--motion), color var(--motion), border-color var(--motion), transform var(--motion);
+    }
+    .nav-btn { padding: 0 10px; }
+    .nav-btn:hover, .icon-btn:hover, .tool-btn:hover, .filter-btn:hover { color: var(--fg); background: var(--bg-elevated); }
+    .nav-btn.active { color: var(--fg); border-color: var(--border); background: var(--bg-surface); }
+    .nav-btn:active, .icon-btn:active, .btn:active, .tool-btn:active { transform: translateY(1px); }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; justify-self: end; }
+    .demo-select {
+      height: 32px;
+      min-width: 124px;
+      padding: 0 28px 0 9px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      background: var(--bg-surface);
+      color: var(--fg-secondary);
+      cursor: pointer;
+    }
+    .icon-btn { width: 32px; padding: 0; border-color: var(--border); background: var(--bg-surface); }
+    .btn { padding: 0 12px; border-color: var(--border); background: var(--bg-surface); color: var(--fg); font-weight: 600; }
+    .btn:hover { border-color: rgba(231,240,248,.2); background: var(--bg-elevated); }
+    .btn-primary { background: var(--signal-select); color: var(--signal-select-ink); border-color: var(--signal-select); }
+    .btn-primary:hover { background: #b5f58a; color: var(--signal-select-ink); border-color: #b5f58a; }
+    .btn-danger { color: #ffd8dc; border-color: rgba(240,111,120,.35); background: rgba(240,111,120,.08); }
+    .btn-ghost { background: transparent; }
+    .btn-large { min-height: 36px; padding-inline: 16px; }
+    button:disabled { opacity: .42; cursor: not-allowed; transform: none !important; }
+
+    .workspace { width: min(1360px, 100%); margin: 0 auto; padding: 24px; }
+    .prototype-disclosure {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 28px;
+      margin-bottom: 16px;
+      padding: 4px 8px;
+      border-left: 2px solid var(--path-info);
+      color: var(--fg-muted);
+      background: rgba(105,199,221,.04);
+      font: 10px/1.4 var(--mono);
+    }
+    .page-heading {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+    }
+    .eyebrow { margin: 0 0 4px; color: var(--signal-select); font: 10px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .16em; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 4px; font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+    h2 { margin-bottom: 4px; font-size: 14px; line-height: 1.3; font-weight: 650; }
+    h3 { margin-bottom: 4px; font-size: 12px; line-height: 1.4; font-weight: 650; }
+    .page-subtitle { max-width: 640px; margin: 0; color: var(--fg-secondary); }
+    .heading-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+    .evidence-rail {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto minmax(120px, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+      padding: 8px 12px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+    .rail-label { display: flex; align-items: center; gap: 7px; color: var(--fg-secondary); white-space: nowrap; }
+    .rail-track { height: 10px; position: relative; }
+    .rail-track::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 4px;
+      height: 1px;
+      background: var(--border);
+    }
+    .rail-fill { position: absolute; left: 0; top: 3px; height: 3px; border-radius: 2px; background: var(--signal-select); }
+    .rail-ticks { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; }
+    .rail-tick { width: 2px; height: 7px; background: var(--fg-muted); border: 0; padding: 0; border-radius: 1px; }
+    button.rail-tick { cursor: pointer; }
+    .rail-tick.selected { height: 10px; background: var(--signal-select); }
+    .rail-meta { color: var(--fg-muted); font: 10px var(--mono); white-space: nowrap; }
+
+    .toolbar {
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .toolbar-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .filter-btn, .tool-btn { padding: 0 9px; min-height: 30px; }
+    .filter-btn.active, .tool-btn.active { color: var(--signal-select); border-color: var(--border-strong); background: rgba(166,239,112,.06); }
+    .search-wrap { position: relative; min-width: 240px; }
+    .search-wrap .icon { position: absolute; left: 9px; top: 8px; color: var(--fg-muted); pointer-events: none; }
+    .input, .select {
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      background: var(--bg-sunken);
+      color: var(--fg);
+    }
+    .search-wrap .input { padding-left: 30px; }
+    .input::placeholder { color: var(--fg-muted); }
+    .input:hover, .select:hover { border-color: rgba(231,240,248,.18); }
+    .input.invalid { border-color: var(--danger); }
+
+    .history-list {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-surface);
+    }
+    .history-row { border-bottom: 1px solid var(--border); }
+    .history-row:last-child { border-bottom: 0; }
+    .history-main {
+      width: 100%;
+      min-height: 78px;
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .history-main:hover { background: rgba(255,255,255,.018); }
+    .history-info { min-width: 0; }
+    .history-title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+    .kind-label { color: var(--path-info); font: 9px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .history-meta { display: flex; gap: 10px; margin-top: 4px; color: var(--fg-muted); font: 10px var(--mono); }
+    .path-line { margin-top: 4px; overflow: hidden; color: var(--fg-secondary); font: 10px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .history-actions { display: flex; align-items: center; gap: 4px; }
+    .history-detail {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      padding: 12px 16px 16px 120px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-sunken);
+    }
+    .detail-path {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      color: var(--fg-secondary);
+      font: 10px var(--mono);
+    }
+    .detail-path code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg-muted); font: 9px var(--mono); }
+    .tag.keep { color: var(--signal-select); border-color: rgba(166,239,112,.28); }
+    .tag.warning { color: var(--expiry-amber); border-color: rgba(240,189,98,.28); }
+
+    .mock-scene {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      background: #0a1016;
+    }
+    .mock-scene.compact { width: 96px; }
+    .mock-chrome { height: 16%; display: flex; align-items: center; gap: 3px; padding: 0 6px; border-bottom: 1px solid rgba(255,255,255,.08); background: #121b24; }
+    .mock-dot { width: 3px; height: 3px; border-radius: 50%; background: #53616e; }
+    .mock-body { position: absolute; inset: 16% 0 0; display: grid; grid-template-columns: 29% 1fr; }
+    .mock-side { border-right: 1px solid rgba(255,255,255,.07); background: #0d141b; }
+    .mock-side::before, .mock-side::after { content: ""; display: block; width: 62%; height: 3px; margin: 8px 6px 0; background: #34414d; }
+    .mock-code { position: relative; padding: 7px; }
+    .code-line { height: 3px; margin-bottom: 4px; background: #344653; border-radius: 2px; }
+    .code-line:nth-child(2n) { width: 78%; }
+    .code-line:nth-child(3n) { width: 54%; background: #46634a; }
+    .mock-error { position: absolute; left: 12%; right: 8%; bottom: 10%; min-height: 22%; border: 1px solid rgba(240,111,120,.5); background: rgba(80,23,28,.78); }
+    .mock-error::before { content: ""; display: block; width: 48%; height: 3px; margin: 6px; background: #f06f78; }
+    .scene-terminal .mock-error { border-color: rgba(105,199,221,.5); background: rgba(16,49,58,.75); }
+    .scene-terminal .mock-error::before { background: var(--path-info); }
+    .scene-settings .mock-body { grid-template-columns: 1fr; }
+    .scene-settings .mock-side { display: none; }
+    .scene-settings .mock-code { padding: 10px 14px; }
+
+    .state-panel {
+      min-height: 320px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      text-align: center;
+    }
+    .state-icon { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--r-md); color: var(--fg-secondary); background: var(--bg-sunken); }
+    .state-icon .icon { width: 22px; height: 22px; }
+    .state-panel h2 { font-size: 16px; }
+    .state-panel p { max-width: 440px; margin-bottom: 16px; color: var(--fg-secondary); }
+    .state-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+    .skeleton-row { min-height: 78px; display: grid; grid-template-columns: 96px 1fr 120px; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    .skeleton { border-radius: var(--r-sm); background: linear-gradient(90deg, #131b23 20%, #19232d 42%, #131b23 64%); background-size: 220% 100%; animation: skeleton 1.2s linear infinite; }
+    .skeleton-lines { display: grid; align-content: center; gap: 7px; }
+    .skeleton-lines span { height: 7px; width: 72%; }
+    .skeleton-lines span:last-child { width: 92%; }
+    @keyframes skeleton { to { background-position: -220% 0; } }
+
+    .notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border: 1px solid rgba(240,189,98,.26);
+      border-radius: var(--r-md);
+      color: #f6dcae;
+      background: rgba(240,189,98,.06);
+    }
+    .notice.info { border-color: rgba(105,199,221,.26); color: #c1e9f2; background: rgba(105,199,221,.06); }
+    .notice.danger { border-color: rgba(240,111,120,.3); color: #ffd6da; background: rgba(240,111,120,.06); }
+    .notice strong { display: block; margin-bottom: 1px; color: inherit; }
+    .notice p { margin: 0; color: var(--fg-secondary); }
+
+    .review-layout { display: grid; grid-template-columns: minmax(0, 1fr) 252px; gap: 16px; }
+    .frame-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 8px; align-content: start; }
+    .frame-tile {
+      position: relative;
+      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      background: var(--bg-surface);
+      overflow: hidden;
+      transition: border-color var(--motion), transform var(--motion), background var(--motion);
+    }
+    .frame-tile:hover { border-color: rgba(231,240,248,.2); }
+    .frame-tile.selected { border-color: var(--border-strong); background: rgba(166,239,112,.03); }
+    .frame-visual { position: relative; padding: 6px 6px 0; }
+    .frame-select {
+      position: absolute;
+      z-index: 2;
+      top: 12px;
+      left: 12px;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: var(--r-sm);
+      background: rgba(7,10,14,.84);
+      color: transparent;
+      cursor: pointer;
+    }
+    .frame-tile.selected .frame-select { color: var(--signal-select-ink); border-color: var(--signal-select); background: var(--signal-select); }
+    .frame-index { position: absolute; z-index: 2; top: 12px; right: 12px; padding: 2px 5px; border: 1px solid rgba(255,255,255,.16); border-radius: var(--r-sm); background: rgba(7,10,14,.82); color: var(--fg-secondary); font: 9px var(--mono); }
+    .frame-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; }
+    .frame-time { font: 10px var(--mono); color: var(--fg-secondary); }
+    .frame-actions { display: flex; gap: 2px; }
+    .frame-actions .icon-btn { width: 27px; height: 27px; min-height: 27px; border-color: transparent; background: transparent; }
+    .edited-mark { color: var(--path-info); font: 9px var(--mono); }
+
+    .review-side { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); align-self: start; }
+    .side-section { padding: 12px; border-bottom: 1px solid var(--border); }
+    .side-section:last-child { border-bottom: 0; }
+    .side-kicker { margin-bottom: 6px; color: var(--fg-muted); font: 9px var(--mono); text-transform: uppercase; letter-spacing: .12em; }
+    .selection-count { font-size: 24px; font-weight: 650; line-height: 1; }
+    .selection-count span { font-size: 11px; color: var(--fg-muted); font-weight: 400; }
+    .path-preview { max-height: 120px; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--fg-secondary); font: 9px/1.55 var(--mono); word-break: break-all; }
+    .side-actions { display: grid; gap: 6px; margin-top: 8px; }
+    .side-actions .btn { width: 100%; }
+
+    .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+    .settings-stack { border-top: 1px solid var(--border); background: var(--bg-surface); }
+    .settings-section { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 16px; border-bottom: 1px solid var(--border); }
+    .settings-copy p { margin: 0; color: var(--fg-muted); }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field { min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    .label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; color: var(--fg-secondary); font-size: 10px; }
+    .field-help { margin-top: 3px; color: var(--fg-muted); font-size: 10px; }
+    .field-error { margin-top: 3px; color: var(--danger); font-size: 10px; }
+    .toggle-row { min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .toggle-row:last-child { border-bottom: 0; }
+    .toggle-copy strong { display: block; font-size: 11px; }
+    .toggle-copy span { display: block; color: var(--fg-muted); font-size: 10px; }
+    .switch { position: relative; width: 34px; height: 18px; flex: 0 0 auto; }
+    .switch input { position: absolute; opacity: 0; pointer-events: none; }
+    .switch-track { position: absolute; inset: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-sunken); transition: background var(--motion), border-color var(--motion); cursor: pointer; }
+    .switch-track::after { content: ""; position: absolute; width: 12px; height: 12px; left: 2px; top: 2px; border-radius: 50%; background: var(--fg-muted); transition: transform var(--motion), background var(--motion); }
+    .switch input:checked + .switch-track { border-color: var(--border-strong); background: rgba(166,239,112,.13); }
+    .switch input:checked + .switch-track::after { transform: translateX(16px); background: var(--signal-select); }
+    .switch input:focus-visible + .switch-track { outline: 2px solid var(--signal-select); outline-offset: 2px; }
+    .settings-summary { align-self: start; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); }
+    .summary-head, .summary-row { padding: 12px; border-bottom: 1px solid var(--border); }
+    .summary-row:last-child { border-bottom: 0; }
+    .summary-row span { display: block; color: var(--fg-muted); font: 9px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+    .summary-row strong { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; }
+
+    .tray-menu {
+      position: fixed;
+      z-index: 70;
+      top: 48px;
+      right: 16px;
+      width: 264px;
+      border: 1px solid rgba(231,240,248,.16);
+      border-radius: var(--r-md);
+      background: var(--bg-elevated);
+      animation: pop-in 120ms ease-out;
+    }
+    .tray-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    .tray-title { font-weight: 650; }
+    .tray-caption { color: var(--fg-muted); font: 9px var(--mono); }
+    .tray-item {
+      width: 100%;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg-secondary);
+      text-align: left;
+      cursor: pointer;
+    }
+    .tray-item:hover { color: var(--fg); background: rgba(255,255,255,.025); }
+    .tray-item:last-child { border-bottom: 0; }
+    .tray-item kbd { margin-left: auto; color: var(--fg-muted); font: 9px var(--mono); }
+
+    .toast-stack { position: fixed; z-index: 80; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); }
+    .toast {
+      border: 1px solid rgba(231,240,248,.16);
+      border-radius: var(--r-md);
+      background: var(--bg-elevated);
+      animation: toast-in 160ms ease-out;
+    }
+    .toast-head { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; }
+    .toast-copy { min-width: 0; flex: 1; }
+    .toast-title { font-weight: 650; }
+    .toast-message { margin-top: 2px; overflow: hidden; color: var(--fg-secondary); font: 10px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .toast-actions { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--border); }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+
+    .modal-backdrop {
+      position: fixed;
+      z-index: 90;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(2,5,8,.78);
+      animation: modal-in 160ms ease-out;
+    }
+    .modal {
+      width: min(520px, 100%);
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+      border: 1px solid rgba(231,240,248,.18);
+      border-radius: var(--r-lg);
+      background: var(--bg-elevated);
+    }
+    .modal.wide { width: min(1040px, 100%); }
+    .modal-head { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    .modal-title { font-size: 13px; font-weight: 650; }
+    .modal-sub { color: var(--fg-muted); font: 9px var(--mono); }
+    .modal-body { padding: 16px; }
+    .modal-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+    .modal-foot.spread { justify-content: space-between; }
+    .save-status { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--fg-muted); font: 10px var(--mono); }
+    .save-status .status-dot { background: var(--keep-green); }
+    .save-status.saving .status-dot { background: var(--expiry-amber); animation: tally .8s step-end infinite; }
+    .save-status.error { color: var(--danger); }
+    .save-status.error .status-dot { background: var(--danger); }
+    .quick-launcher { display: grid; gap: 8px; }
+    .quick-choice {
+      width: 100%;
+      min-height: 76px;
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      background: var(--bg-surface);
+      color: var(--fg);
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--motion), border-color var(--motion), transform var(--motion);
+    }
+    .quick-choice:hover { border-color: var(--border-strong); background: rgba(166,239,112,.04); }
+    .quick-choice:active { transform: translateY(1px); }
+    .quick-choice-icon { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--signal-select); background: var(--bg-sunken); }
+    .quick-choice-copy strong, .quick-choice-copy span { display: block; }
+    .quick-choice-copy span { margin-top: 2px; color: var(--fg-muted); font-size: 10px; }
+    @keyframes modal-in { from { opacity: 0; } }
+
+    .preview-modal-grid { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; }
+    .preview-large .mock-scene { aspect-ratio: 16 / 9; }
+    .preview-info { border-left: 1px solid var(--border); padding-left: 16px; }
+    .info-list { margin: 12px 0; padding: 0; list-style: none; }
+    .info-list li { display: grid; grid-template-columns: 82px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .info-list span { color: var(--fg-muted); }
+    .info-list strong { min-width: 0; color: var(--fg-secondary); font: 10px var(--mono); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+
+    .editor { display: grid; grid-template-columns: 52px minmax(0, 1fr) 220px; min-height: 520px; }
+    .editor-tools { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-right: 1px solid var(--border); background: var(--bg-surface); }
+    .editor-tools .tool-btn { width: 36px; height: 36px; padding: 0; }
+    .editor-stage { display: grid; place-items: center; min-width: 0; padding: 24px; background-color: var(--bg-sunken); background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); background-size: 16px 16px; }
+    .annotation-canvas { position: relative; width: min(100%, 700px); aspect-ratio: 16 / 9; cursor: crosshair; }
+    .annotation-canvas .mock-scene { position: absolute; inset: 0; }
+    .annotation { position: absolute; z-index: 4; transform: translate(-50%, -50%); pointer-events: none; }
+    .annotation.redact { width: 22%; height: 10%; background: #050607; border: 1px solid #242b31; }
+    .annotation.rect { width: 18%; height: 16%; border: 2px solid var(--signal-select); }
+    .annotation.arrow { width: 18%; height: 2px; background: var(--signal-select); transform: translate(-50%, -50%) rotate(-18deg); transform-origin: center; }
+    .annotation.arrow::after { content: ""; position: absolute; right: -1px; top: -4px; width: 8px; height: 8px; border-top: 2px solid var(--signal-select); border-right: 2px solid var(--signal-select); transform: rotate(45deg); }
+    .annotation.text { padding: 3px 6px; border: 1px solid var(--signal-select); border-radius: var(--r-sm); background: rgba(7,10,14,.9); color: var(--signal-select); font: 11px var(--mono); white-space: nowrap; }
+    .annotation.number { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--signal-select); color: var(--signal-select-ink); font: 700 11px var(--mono); }
+    .editor-properties { padding: 12px; border-left: 1px solid var(--border); background: var(--bg-surface); }
+    .property-group { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .property-group:last-child { border-bottom: 0; }
+    .editor-hint { color: var(--fg-muted); font-size: 10px; }
+    .editor-warning { padding: 8px; border-left: 2px solid var(--danger); color: var(--fg-secondary); background: rgba(240,111,120,.05); font-size: 10px; }
+
+    .overlay-page { min-height: 100vh; position: relative; overflow: hidden; background: #05080b; }
+    .desktop-sim { position: absolute; inset: 0; background: radial-gradient(circle at 78% 16%, rgba(105,199,221,.08), transparent 28%), #0b1015; }
+    .desktop-grid { position: absolute; inset: 7% 5%; display: grid; grid-template-columns: 1.25fr .75fr; grid-template-rows: 1fr .42fr; gap: 10px; opacity: .9; }
+    .desktop-window { position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.1); border-radius: var(--r-md); background: #101720; }
+    .desktop-window.browser { grid-row: 1 / 3; }
+    .desktop-window .window-head { height: 28px; display: flex; align-items: center; gap: 5px; padding: 0 10px; border-bottom: 1px solid rgba(255,255,255,.08); background: #151e27; }
+    .desktop-window .window-title { margin-left: 8px; color: #7f8c98; font: 9px var(--mono); }
+    .desktop-code { padding: 18px; }
+    .desktop-code .code-line { height: 5px; margin-bottom: 9px; }
+    .desktop-window.terminal .desktop-code { color: var(--signal-select); font: 10px var(--mono); }
+    .terminal-line { margin-bottom: 6px; opacity: .82; }
+    .terminal-line::before { content: "›"; margin-right: 6px; color: var(--signal-select); }
+    .capture-mask { position: absolute; inset: 0; background: rgba(0,0,0,.54); }
+    .capture-surface { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; }
+    .selection-box {
+      position: absolute;
+      z-index: 4;
+      border: 1px solid var(--signal-select);
+      background: transparent;
+      outline: 9999px solid rgba(2,4,6,.64);
+      transition: left var(--motion), top var(--motion), width var(--motion), height var(--motion);
+    }
+    .selection-box.is-drawing { transition: none; }
+    .selection-box::before { content: attr(data-size); position: absolute; left: 0; top: -25px; padding: 3px 6px; border-radius: var(--r-sm); background: var(--signal-select); color: var(--signal-select-ink); font: 10px var(--mono); }
+    .handle { position: absolute; width: 8px; height: 8px; border: 1px solid var(--signal-select-ink); background: var(--signal-select); }
+    .handle.nw { left: -4px; top: -4px; } .handle.ne { right: -4px; top: -4px; } .handle.sw { left: -4px; bottom: -4px; } .handle.se { right: -4px; bottom: -4px; }
+    .recording-region {
+      position: absolute;
+      z-index: 4;
+      border: 2px solid var(--tally-record);
+      outline: 9999px solid rgba(2,4,6,.34);
+      pointer-events: none;
+    }
+    .recording-region::before {
+      content: attr(data-size);
+      position: absolute;
+      right: -2px;
+      bottom: -25px;
+      padding: 3px 6px;
+      border-radius: var(--r-sm);
+      background: var(--tally-record);
+      color: #19090b;
+      font: 10px var(--mono);
+    }
+    .overlay-instruction {
+      position: absolute;
+      z-index: 8;
+      left: 16px;
+      top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: var(--r-md);
+      background: rgba(9,13,17,.9);
+      color: var(--fg-secondary);
+    }
+    kbd { padding: 2px 5px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--fg-secondary); font: 9px var(--mono); }
+    .overlay-toolbar {
+      position: absolute;
+      z-index: 8;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border: 1px solid rgba(255,255,255,.15);
+      border-radius: var(--r-md);
+      background: rgba(9,13,17,.94);
+    }
+    .recording-hud {
+      position: absolute;
+      z-index: 8;
+      left: 50%;
+      top: 16px;
+      width: min(620px, calc(100vw - 32px));
+      transform: translateX(-50%);
+      border: 1px solid rgba(255,255,255,.15);
+      border-radius: var(--r-md);
+      background: rgba(9,13,17,.95);
+    }
+    .recording-main { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 12px; padding: 8px 10px; }
+    .recording-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tally-record); animation: tally 1s step-end infinite; }
+    @keyframes tally { 50% { opacity: .35; } }
+    .recording-time { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+    .recording-rail { height: 12px; position: relative; }
+    .recording-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 1px; background: var(--border); }
+    .recording-progress { position: absolute; left: 0; top: 4px; height: 3px; background: var(--tally-record); }
+    .recording-meta { color: var(--fg-muted); font: 9px var(--mono); }
+    .recording-actions { display: flex; gap: 5px; }
+    .recording-ticks { display: flex; justify-content: space-between; padding: 0 10px 7px 10px; }
+    .recording-ticks i { width: 1px; height: 4px; background: var(--border); }
+
+    .folder-options { display: grid; gap: 6px; }
+    .folder-option { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); color: var(--fg); text-align: left; cursor: pointer; }
+    .folder-option:hover { border-color: var(--border-strong); background: rgba(166,239,112,.03); }
+    .folder-option span { display: block; color: var(--fg-muted); font: 9px var(--mono); }
+
+    .footer-note { margin-top: 16px; color: var(--fg-muted); font: 9px var(--mono); text-align: right; }
+
+    @media (max-width: 1040px) {
+      .topbar { grid-template-columns: auto 1fr auto; }
+      .local-status { display: none; }
+      .frame-grid { grid-template-columns: repeat(3, minmax(145px, 1fr)); }
+      .review-layout, .settings-layout { grid-template-columns: 1fr; }
+      .review-side, .settings-summary { display: grid; grid-template-columns: repeat(3, 1fr); }
+      .side-section, .summary-head, .summary-row { border-right: 1px solid var(--border); border-bottom: 0; }
+      .side-section:last-child, .summary-row:last-child { border-right: 0; }
+    }
+    @media (max-width: 760px) {
+      .app-shell { width: 100vw; max-width: 100vw; }
+      .topbar { position: static; grid-template-columns: 1fr auto; gap: 8px; padding: 8px 12px; }
+      .nav { grid-column: 1 / -1; width: 100%; order: 3; border-top: 1px solid var(--border); padding-top: 6px; }
+      .top-actions .demo-select, .top-actions .btn { display: none; }
+      .workspace { width: 100%; min-width: 0; max-width: 100%; padding: 16px 12px; overflow: hidden; }
+      .prototype-disclosure { align-items: flex-start; flex-wrap: wrap; }
+      .prototype-disclosure span { width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+      .prototype-disclosure span:last-child { display: none; }
+      .page-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+      .page-heading > div:first-child { width: 100%; min-width: 0; max-width: 100%; }
+      .page-subtitle { display: block; width: 100%; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+      .heading-actions { justify-content: flex-start; }
+      .evidence-rail { grid-template-columns: 1fr auto; }
+      .rail-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .rail-meta { max-width: 140px; white-space: normal; text-align: right; line-height: 1.25; overflow-wrap: anywhere; }
+      .rail-track { grid-column: 1 / -1; grid-row: 2; }
+      .toolbar { align-items: stretch; flex-direction: column; }
+      .toolbar .rail-meta { max-width: 100%; text-align: left; }
+      .search-wrap { min-width: 0; width: 100%; }
+      .history-list, .history-row, .history-main, .history-detail { min-width: 0; max-width: 100%; }
+      .history-main { grid-template-columns: 72px minmax(0,1fr); overflow: hidden; }
+      .history-main .mock-scene.compact { width: 72px; }
+      .history-info, .history-title-line, .history-title { min-width: 0; max-width: 100%; }
+      .history-title-line { display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 8px; align-items: center; }
+      .history-title { width: 100%; }
+      .edited-mark { grid-column: 2; justify-self: start; }
+      .history-meta { flex-wrap: wrap; row-gap: 2px; }
+      .history-actions { grid-column: 1 / -1; justify-content: flex-end; }
+      .history-detail { grid-template-columns: minmax(0,1fr); padding-left: 12px; overflow: hidden; }
+      .detail-path { min-width: 0; max-width: 100%; }
+      .detail-actions { min-width: 0; max-width: 100%; justify-content: flex-start; }
+      .detail-actions .btn { flex: 1 1 calc(50% - 4px); min-width: 0; white-space: nowrap; }
+      .review-layout, .frame-grid, .review-side { width: 100%; min-width: 0; max-width: 100%; }
+      .frame-grid { grid-template-columns: minmax(0, 1fr); }
+      .review-side, .settings-summary { grid-template-columns: minmax(0, 1fr); }
+      .side-section, .summary-head, .summary-row { border-right: 0; border-bottom: 1px solid var(--border); }
+      .settings-section { grid-template-columns: 1fr; gap: 10px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .editor { grid-template-columns: 1fr; }
+      .editor-tools { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
+      .editor-stage { min-height: 340px; padding: 12px; }
+      .editor-properties { border-left: 0; border-top: 1px solid var(--border); }
+      .preview-modal-grid { grid-template-columns: 1fr; }
+      .preview-info { border-left: 0; border-top: 1px solid var(--border); padding: 12px 0 0; }
+      .modal-foot.spread { align-items: stretch; flex-direction: column; }
+      .modal-foot.spread .toolbar-group { justify-content: flex-end; }
+      .quick-choice { grid-template-columns: 36px minmax(0, 1fr); }
+      .quick-choice kbd { display: none; }
+      .desktop-grid { inset: 10% 3%; grid-template-columns: 1fr; }
+      .desktop-window.browser { grid-row: auto; }
+      .desktop-window.editor { display: none; }
+      .overlay-toolbar { width: calc(100vw - 24px); justify-content: center; flex-wrap: wrap; bottom: 12px; }
+      .recording-main { grid-template-columns: auto auto 1fr; }
+      .recording-actions { grid-column: 1 / -1; justify-content: flex-end; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true">
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3l1.4-2h7.2l1.4 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="6" width="12.5" height="12" rx="2"/><path d="m16 10 4.5-2.5v9L16 14z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 5v5h5"/><path d="M5.4 9.5A8 8 0 1 1 5 15"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7-.7-1.7.9-1.9-2.1-2.1-1.9.9-1.7-.7-.7-2h-3l-.7 2-1.7.7-1.9-.9-2.1 2.1.9 1.9-.7 1.7-2 .7v3l2 .7.7 1.7-.9 1.9 2.1 2.1 1.9-.9 1.7.7.7 2h3l.7-2 1.7-.7 1.9.9 2.1-2.1-.9-1.9.7-1.7z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="m9 3 6 2-1 5 3 3-5 1-3 7-1-7-4-3 5-1z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 3h6l1 4H8zM7 7l1 14h8l1-14M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L19 9l-4-4zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="m12 3 10 18H2z"/><path d="M12 9v5M12 18h.01"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.5 3 7.8 7.5 9.5 4.5-1.7 7.5-5 7.5-9.5V6z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M18.5 10A7 7 0 0 0 6 7.5L4 10M5.5 14A7 7 0 0 0 18 16.5l2-2.5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M11 5h8v8"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></symbol>
+    <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M8 19h8"/></symbol>
+    <symbol id="i-number" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9h2v6M10 15h4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M5 12h8a6 6 0 0 1 6 6"/></symbol>
+    <symbol id="i-redact" viewBox="0 0 24 24"><path d="M4 7h16v10H4zM7 10l3 4M11 10l3 4M15 10l2 3"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h14l2 2v14H4z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></symbol>
+  </svg>
+  <div id="app"></div>
+  <div id="announcer" class="sr-only" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var tempRoot = "C:\\Users\\jaime\\AppData\\Local\\AIOSON Capture\\Temp";
+
+      function makeFrames(count) {
+        var result = [];
+        for (var i = 0; i < count; i += 1) {
+          result.push({
+            id: "frame-" + String(i + 1).padStart(2, "0"),
+            index: i + 1,
+            time: i,
+            selected: [1, 3, 4, 7, 9].indexOf(i) >= 0,
+            removed: false,
+            edited: i === 3,
+            scene: i % 3 === 0 ? "terminal" : "browser",
+            path: tempRoot + "\\sequence_2026-08-08_2104\\frame_" + String(i + 1).padStart(3, "0") + ".png",
+            expires: "23 h 42 min"
+          });
+        }
+        return result;
+      }
+
+      var state = {
+        items: [
+          {
+            id: "shot-301",
+            kind: "Screenshot",
+            title: "Falha no checkout — total não atualiza",
+            created: "há 2 min",
+            path: tempRoot + "\\capture_2026-08-08_211533.png",
+            size: "1,8 MB",
+            resolution: "1920 × 1080",
+            kept: false,
+            expires: "23 h 58 min",
+            deleted: false,
+            edited: true,
+            scene: "browser"
+          },
+          {
+            id: "seq-084",
+            kind: "Sequência",
+            title: "Menu fecha após selecionar o terceiro item",
+            created: "há 18 min",
+            path: tempRoot + "\\sequence_2026-08-08_2059",
+            size: "9 frames · 7,4 MB",
+            resolution: "1600 × 900",
+            kept: true,
+            expires: "Sem expiração",
+            deleted: false,
+            edited: false,
+            scene: "terminal"
+          },
+          {
+            id: "shot-299",
+            kind: "Screenshot",
+            title: "Estado vazio do painel de projetos",
+            created: "hoje, 19:42",
+            path: tempRoot + "\\capture_2026-08-08_194219.png",
+            size: "1,2 MB",
+            resolution: "1440 × 900",
+            kept: false,
+            expires: "22 h 09 min",
+            deleted: false,
+            edited: false,
+            scene: "settings"
+          },
+          {
+            id: "shot-287",
+            kind: "Screenshot",
+            title: "Erro de permissão ao iniciar preview",
+            created: "ontem, 23:18",
+            path: tempRoot + "\\capture_2026-08-07_231801.png",
+            size: "980 KB",
+            resolution: "1366 × 768",
+            kept: false,
+            expires: "Exclusão pendente",
+            deleted: true,
+            edited: false,
+            scene: "terminal"
+          }
+        ],
+        frames: makeFrames(12),
+        captureRect: { x: 24, y: 18, w: 54, h: 58, label: "1037 × 626" },
+        recording: { active: false, seconds: 0, frames: 0, partial: false, rect: null },
+        settings: {
+          launcherHotkey: "Ctrl+Shift+Space",
+          screenshotHotkey: "Ctrl+Shift+4",
+          recordingHotkey: "Ctrl+Shift+5",
+          retention: "24 horas",
+          folder: tempRoot,
+          cursor: true,
+          postCapture: true,
+          saveError: ""
+        },
+        ui: {
+          demo: "populated",
+          filter: "all",
+          query: "",
+          expanded: "shot-301",
+          toast: null,
+          modal: null,
+          tray: false,
+          editorTool: "number",
+          editorTarget: null,
+          editorText: "Falha aqui",
+          annotations: {},
+          lastDeleted: null,
+          captureIntent: "screenshot",
+          dragging: false
+        }
+      };
+
+      var recordingTimer = null;
+      var autosaveTimer = null;
+      var dragState = null;
+      var app = document.getElementById("app");
+      var announcer = document.getElementById("announcer");
+
+      function escapeHtml(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+      function icon(name, small) {
+        return "<svg class='icon" + (small ? " icon-sm" : "") + "' aria-hidden='true'><use href='#i-" + name + "'></use></svg>";
+      }
+
+      function routeName() {
+        var hash = window.location.hash || "#/history";
+        return hash.replace(/^#\//, "").split("?")[0] || "history";
+      }
+
+      function navigate(route) {
+        state.ui.tray = false;
+        state.ui.modal = null;
+        window.location.hash = "#/" + route;
+        render();
+      }
+
+      function announce(message) {
+        announcer.textContent = "";
+        window.setTimeout(function () { announcer.textContent = message; }, 10);
+      }
+
+      function showToast(title, message, kind, actionLabel, actionName) {
+        state.ui.toast = {
+          title: title,
+          message: message || "",
+          kind: kind || "info",
+          actionLabel: actionLabel || "",
+          actionName: actionName || ""
+        };
+        announce(title);
+        render();
+      }
+
+      function mockScene(scene, compact) {
+        var lines = "";
+        for (var i = 0; i < 6; i += 1) lines += "<div class='code-line'></div>";
+        return "<div class='mock-scene scene-" + escapeHtml(scene || "browser") + (compact ? " compact" : "") + "' aria-hidden='true'>" +
+          "<div class='mock-chrome'><i class='mock-dot'></i><i class='mock-dot'></i><i class='mock-dot'></i></div>" +
+          "<div class='mock-body'><div class='mock-side'></div><div class='mock-code'>" + lines + "<div class='mock-error'></div></div></div>" +
+          "</div>";
+      }
+
+      function commonDisclosure() {
+        return "<div class='prototype-disclosure' data-aioson-id='prototype-disclosure'>" +
+          "<span>PROTÓTIPO FUNCIONAL · DADOS LOCAIS SIMULADOS · O REFRESH REINICIA O ESTADO</span>" +
+          "<span>Windows 11 first</span>" +
+          "</div>";
+      }
+
+      function topbar(active) {
+        var navItems = [
+          { id: "history", label: "Histórico", icon: "history", key: "Alt+1" },
+          { id: "review", label: "Revisão", icon: "video", key: "Alt+2" },
+          { id: "settings", label: "Configurações", icon: "settings", key: "Alt+3" }
+        ];
+        var nav = navItems.map(function (item) {
+          return "<button class='nav-btn " + (active === item.id ? "active" : "") + "' data-action='navigate' data-route='" + item.id + "' aria-current='" + (active === item.id ? "page" : "false") + "' title='" + item.key + "'>" + icon(item.icon, true) + escapeHtml(item.label) + "</button>";
+        }).join("");
+        var demoOptions = [
+          ["populated", "Preenchido"],
+          ["loading", "Carregando"],
+          ["empty", "Vazio"],
+          ["error", "Erro"],
+          ["permission", "Sem permissão"]
+        ].map(function (option) {
+          return "<option value='" + option[0] + "'" + (state.ui.demo === option[0] ? " selected" : "") + ">" + option[1] + "</option>";
+        }).join("");
+        return "<header class='topbar' data-aioson-id='app-chrome'>" +
+          "<div class='brand'><span class='brand-mark'></span><span class='brand-copy'><span class='brand-name'>AIOSON Capture</span><span class='brand-sub'>local evidence utility</span></span></div>" +
+          "<div class='local-status'><i class='status-dot'></i><span>Local · sem upload</span></div>" +
+          "<nav class='nav' aria-label='Navegação principal'>" + nav + "</nav>" +
+          "<div class='top-actions'>" +
+            "<label class='sr-only' for='demo-state'>Estado demonstrado</label>" +
+            "<select class='demo-select' id='demo-state' data-change='demo-state' title='Alternar estado demonstrado'>" + demoOptions + "</select>" +
+            "<button class='btn btn-primary' data-action='open-quick-launcher'>" + icon("camera", true) + "Nova captura</button>" +
+            "<button class='icon-btn' data-action='toggle-tray' aria-label='Abrir menu da bandeja' aria-expanded='" + (state.ui.tray ? "true" : "false") + "'>" + icon("menu") + "</button>" +
+          "</div>" +
+          "</header>";
+      }
+
+      function trayMenu() {
+        if (!state.ui.tray) return "";
+        return "<aside class='tray-menu' data-aioson-id='tray-menu' aria-label='Menu da bandeja'>" +
+          "<div class='tray-head'><div><div class='tray-title'>AIOSON Capture</div><div class='tray-caption'>ativo em background</div></div><span class='local-status'><i class='status-dot'></i>Local</span></div>" +
+          "<button class='tray-item' data-action='open-quick-launcher'>" + icon("menu") + "Ações rápidas <kbd>Ctrl+Shift+Space</kbd></button>" +
+          "<button class='tray-item' data-action='start-capture-selection'>" + icon("camera") + "Capturar região <kbd>Ctrl+Shift+4</kbd></button>" +
+          "<button class='tray-item' data-action='start-recording-selection'>" + icon("video") + "Gravar sequência <kbd>Ctrl+Shift+5</kbd></button>" +
+          "<button class='tray-item' data-action='copy-last'>" + icon("copy") + "Copiar último path</button>" +
+          "<button class='tray-item' data-action='navigate' data-route='history'>" + icon("history") + "Abrir histórico</button>" +
+          "<button class='tray-item' data-action='navigate' data-route='settings'>" + icon("settings") + "Configurações</button>" +
+          "<button class='tray-item' data-action='close-window'>" + icon("x") + "Fechar janela <kbd>continua ativo</kbd></button>" +
+          "</aside>";
+      }
+
+      function toastView() {
+        var toast = state.ui.toast;
+        if (!toast) return "";
+        if (toast.kind === "capture") {
+          var item = state.items.find(function (entry) { return entry.id === toast.id; });
+          if (!item) return "";
+          return "<div class='toast-stack'><section class='toast' data-aioson-id='post-capture-toast' role='status'>" +
+            "<div class='toast-head'>" + icon("check") + "<div class='toast-copy'><div class='toast-title'>Screenshot pronto</div><div class='toast-message'>" + escapeHtml(item.path) + "</div></div><button class='icon-btn' data-action='dismiss-toast' aria-label='Fechar notificação'>" + icon("x") + "</button></div>" +
+            "<div class='toast-actions'>" +
+              "<button class='btn btn-primary' data-action='copy-path' data-id='" + item.id + "'>" + icon("copy", true) + "Copy Path</button>" +
+              "<button class='btn' data-action='copy-image' data-id='" + item.id + "'>Copy Image</button>" +
+              "<button class='btn' data-action='toggle-keep' data-id='" + item.id + "'>" + icon("pin", true) + (item.kept ? "Mantido" : "Keep") + "</button>" +
+              "<button class='btn' data-action='open-folder' data-id='" + item.id + "'>" + icon("folder", true) + "Open Folder</button>" +
+            "</div></section></div>";
+        }
+        return "<div class='toast-stack'><section class='toast' role='status'>" +
+          "<div class='toast-head'>" + icon(toast.kind === "danger" ? "warning" : "check") + "<div class='toast-copy'><div class='toast-title'>" + escapeHtml(toast.title) + "</div><div class='toast-message'>" + escapeHtml(toast.message) + "</div></div><button class='icon-btn' data-action='dismiss-toast' aria-label='Fechar notificação'>" + icon("x") + "</button></div>" +
+          (toast.actionLabel ? "<div class='toast-actions'><button class='btn' data-action='" + escapeHtml(toast.actionName) + "'>" + escapeHtml(toast.actionLabel) + "</button></div>" : "") +
+          "</section></div>";
+      }
+
+      function shell(active, content) {
+        return "<div class='app-shell'>" + topbar(active) + "<main class='workspace'>" + commonDisclosure() + content + "<div class='footer-note'>Ações rápidas: Ctrl+Shift+Space · Navegação: Alt+1 · Alt+2 · Alt+3 · Esc fecha overlays</div></main>" + trayMenu() + toastView() + modalView() + "</div>";
+      }
+
+      function evidenceRail(label, progress, meta, ticks, selected) {
+        var tickHtml = "";
+        for (var i = 0; i < ticks; i += 1) {
+          tickHtml += "<i class='rail-tick " + (selected && selected.indexOf(i) >= 0 ? "selected" : "") + "'></i>";
+        }
+        return "<div class='evidence-rail' data-aioson-id='evidence-rail'>" +
+          "<div class='rail-label'>" + icon("terminal", true) + "<span>" + escapeHtml(label) + "</span></div>" +
+          "<div class='rail-track'><span class='rail-fill' style='width:" + Math.max(0, Math.min(100, progress)) + "%'></span><span class='rail-ticks'>" + tickHtml + "</span></div>" +
+          "<div class='rail-meta'>" + escapeHtml(meta) + "</div>" +
+          "</div>";
+      }
+
+      function statePanel(type, scope) {
+        var map = {
+          loading: { icon: "refresh", title: "Carregando evidências", text: "Lendo metadados locais e verificando a retenção dos arquivos.", action: "" },
+          empty: { icon: "camera", title: scope === "review" ? "Nenhum frame recuperado" : "Nenhuma captura ainda", text: scope === "review" ? "A sessão terminou antes de gerar um frame válido. Tente novamente e mantenha a gravação ativa por pelo menos um segundo." : "Use o atalho global para capturar uma região sem abandonar o terminal.", action: scope === "review" ? "retry-recording" : "capture" },
+          error: { icon: "warning", title: scope === "review" ? "Não foi possível gerar os previews" : "O histórico não pôde ser lido", text: "Os arquivos permanecem no disco. Repita a leitura ou abra o diretório temporário para recuperar o trabalho.", action: "retry-demo" },
+          permission: { icon: "shield", title: "Permissão de captura necessária", text: "O Windows bloqueou o acesso à tela ou ao diretório temporário. Nenhuma imagem foi criada.", action: "open-permission-settings" }
+        };
+        var item = map[type] || map.empty;
+        var actionLabel = item.action === "retry-recording" ? "Gravar novamente" : item.action === "capture" ? "Capturar região" : item.action === "open-permission-settings" ? "Revisar permissões" : "Tentar novamente";
+        if (type === "loading") {
+          return "<div class='history-list' aria-busy='true'>" +
+            [1,2,3].map(function () { return "<div class='skeleton-row'><div class='skeleton'></div><div class='skeleton-lines'><span class='skeleton'></span><span class='skeleton'></span></div><div class='skeleton'></div></div>"; }).join("") +
+            "</div>";
+        }
+        return "<section class='state-panel' data-aioson-id='" + scope + "-" + type + "-state'>" +
+          "<div class='state-icon'>" + icon(item.icon) + "</div><h2>" + escapeHtml(item.title) + "</h2><p>" + escapeHtml(item.text) + "</p>" +
+          "<div class='state-actions'><button class='btn btn-primary' data-action='" + item.action + "'>" + actionLabel + "</button>" +
+          (type === "error" ? "<button class='btn' data-action='open-folder'>Abrir diretório</button>" : "") + "</div></section>";
+      }
+
+      function pageHeading(eyebrow, title, subtitle, actions) {
+        return "<div class='page-heading'><div><p class='eyebrow'>" + escapeHtml(eyebrow) + "</p><h1>" + escapeHtml(title) + "</h1><p class='page-subtitle'>" + escapeHtml(subtitle) + "</p></div><div class='heading-actions'>" + (actions || "") + "</div></div>";
+      }
+
+      function renderHistory() {
+        var actions = "<button class='btn' data-action='start-recording-selection'>" + icon("video", true) + "Gravar 30 s</button><button class='btn btn-primary btn-large' data-action='start-capture-selection'>" + icon("camera", true) + "Capturar região</button>";
+        var content = pageHeading("Evidência local", "Pronto para o terminal", "Capture, revise e copie paths sem navegar por pastas ou enviar mídia para a nuvem.", actions);
+        content += evidenceRail("Última captura → path", 78, "TTL renovado há 2 min", 12, [0, 7, 11]);
+        var filterItems = [["all","Tudo"],["screenshots","Screenshots"],["sequences","Sequências"],["kept","Keep"],["trash","Lixeira"]];
+        var filters = filterItems.map(function (item) {
+          return "<button class='filter-btn " + (state.ui.filter === item[0] ? "active" : "") + "' data-action='set-filter' data-filter='" + item[0] + "'>" + item[1] + "</button>";
+        }).join("");
+        content += "<div class='toolbar'><div class='toolbar-group' aria-label='Filtros do histórico'>" + filters + "</div><div class='search-wrap'>" + icon("search") + "<label class='sr-only' for='history-search'>Buscar histórico</label><input class='input' id='history-search' data-input='history-search' value='" + escapeHtml(state.ui.query) + "' placeholder='Buscar título ou path'></div></div>";
+        if (state.ui.demo !== "populated") {
+          content += statePanel(state.ui.demo, "history");
+          return shell("history", content);
+        }
+        var query = state.ui.query.trim().toLowerCase();
+        var items = state.items.filter(function (item) {
+          if (state.ui.filter === "trash") return item.deleted;
+          if (item.deleted) return false;
+          if (state.ui.filter === "screenshots" && item.kind !== "Screenshot") return false;
+          if (state.ui.filter === "sequences" && item.kind !== "Sequência") return false;
+          if (state.ui.filter === "kept" && !item.kept) return false;
+          return !query || item.title.toLowerCase().indexOf(query) >= 0 || item.path.toLowerCase().indexOf(query) >= 0;
+        });
+        if (!items.length) {
+          content += "<section class='state-panel'><div class='state-icon'>" + icon("search") + "</div><h2>Nenhum resultado</h2><p>Altere o filtro ou limpe a busca. Os arquivos não foram removidos.</p><button class='btn' data-action='clear-filters'>Limpar filtros</button></section>";
+        } else {
+          content += "<section class='history-list' data-aioson-id='history-list'>" + items.map(historyRow).join("") + "</section>";
+        }
+        return shell("history", content);
+      }
+
+      function historyRow(item) {
+        var expanded = state.ui.expanded === item.id;
+        var stateTags = item.kept ? "<span class='tag keep'>" + icon("pin", true) + "KEEP</span>" : "<span class='tag " + (item.expires.indexOf("pendente") >= 0 ? "warning" : "") + "'>" + icon("clock", true) + escapeHtml(item.expires) + "</span>";
+        var main = "<button class='history-main' data-action='expand-history' data-id='" + item.id + "' aria-expanded='" + (expanded ? "true" : "false") + "'>" +
+          mockScene(item.scene, true) +
+          "<span class='history-info'><span class='history-title-line'><span class='kind-label'>" + escapeHtml(item.kind) + "</span><span class='history-title'>" + escapeHtml(item.title) + "</span>" + (item.edited ? "<span class='edited-mark'>EDITADO</span>" : "") + "</span><span class='history-meta'><span>" + escapeHtml(item.created) + "</span><span>" + escapeHtml(item.size) + "</span><span>" + escapeHtml(item.resolution) + "</span></span><span class='path-line'>" + escapeHtml(item.path) + "</span></span>" +
+          "<span class='history-actions'>" + stateTags + icon("chevron") + "</span></button>";
+        var detail = "";
+        if (expanded) {
+          detail = "<div class='history-detail'><div class='detail-path'>" + icon("terminal", true) + "<code>" + escapeHtml(item.path) + "</code><button class='icon-btn' data-action='copy-path' data-id='" + item.id + "' aria-label='Copiar path'>" + icon("copy") + "</button></div><div class='detail-actions'>" +
+            (item.deleted ? "<button class='btn' data-action='restore-item' data-id='" + item.id + "'>" + icon("undo", true) + "Restaurar</button>" :
+            "<button class='btn' data-action='copy-image' data-id='" + item.id + "'>Copy Image</button><button class='btn' data-action='open-editor' data-id='" + item.id + "'>" + icon("edit", true) + "Editar</button><button class='btn' data-action='toggle-keep' data-id='" + item.id + "'>" + icon("pin", true) + (item.kept ? "Remover Keep" : "Keep") + "</button><button class='btn' data-action='open-folder' data-id='" + item.id + "'>" + icon("folder", true) + "Pasta</button><button class='btn btn-danger' data-action='request-delete' data-id='" + item.id + "'>" + icon("trash", true) + "Excluir</button>") +
+          "</div></div>";
+        }
+        return "<article class='history-row' data-aioson-id='history-item-" + item.id + "'>" + main + detail + "</article>";
+      }
+
+      function selectedFrames() {
+        return state.frames.filter(function (frame) { return frame.selected && !frame.removed; });
+      }
+
+      function renderReview() {
+        var selected = selectedFrames();
+        var actions = "<button class='btn' data-action='start-recording-selection'>" + icon("video", true) + "Nova gravação</button><button class='btn btn-primary btn-large' data-action='copy-selected' " + (selected.length ? "" : "disabled") + ">" + icon("copy", true) + "Copiar " + selected.length + " paths</button>";
+        var content = pageHeading("Sessão temporal · 00:12", "Revisar frames", "Amostragem de 1 fps. Você decide quais momentos representam o comportamento.", actions);
+        var selectedIndexes = state.frames.map(function (f, i) { return f.selected && !f.removed ? i : -1; }).filter(function (i) { return i >= 0; });
+        content += evidenceRail("Captura → seleção → paths", selected.length ? 82 : 34, selected.length + " de " + state.frames.filter(function (f) { return !f.removed; }).length + " selecionados", Math.max(state.frames.length, 1), selectedIndexes);
+        if (state.ui.demo !== "populated") {
+          content += statePanel(state.ui.demo, "review");
+          return shell("review", content);
+        }
+        if (state.recording.partial) {
+          content += "<div class='notice'>" + icon("warning") + "<div><strong>A gravação terminou parcialmente</strong><p>O alvo foi perdido em 00:09. Os frames válidos foram preservados para revisão.</p></div></div>";
+        }
+        var removedCount = state.frames.filter(function (frame) { return frame.removed; }).length;
+        content += "<div class='toolbar'><div class='toolbar-group'><button class='tool-btn' data-action='select-all'>Selecionar todos</button><button class='tool-btn' data-action='deselect-all'>Desmarcar todos</button>" + (removedCount ? "<button class='tool-btn' data-action='undo-remove'>" + icon("undo", true) + "Desfazer remoção (" + removedCount + ")</button>" : "") + "</div><span class='rail-meta'>Ordem cronológica preservada</span></div>";
+        content += "<div class='review-layout'><section class='frame-grid' data-aioson-id='frame-grid'>" +
+          state.frames.filter(function (frame) { return !frame.removed; }).map(frameTile).join("") +
+          "</section>" + reviewSide(selected) + "</div>";
+        return shell("review", content);
+      }
+
+      function frameTile(frame) {
+        return "<article class='frame-tile " + (frame.selected ? "selected" : "") + "' data-aioson-id='" + frame.id + "'>" +
+          "<div class='frame-visual'><button class='frame-select' data-action='toggle-frame' data-id='" + frame.id + "' aria-label='" + (frame.selected ? "Desmarcar" : "Selecionar") + " frame " + frame.index + "'>" + icon("check", true) + "</button><span class='frame-index'>#" + String(frame.index).padStart(2, "0") + "</span>" + mockScene(frame.scene, false) + "</div>" +
+          "<div class='frame-info'><span class='frame-time'>00:" + String(frame.time).padStart(2, "0") + (frame.edited ? " · <span class='edited-mark'>EDITADO</span>" : "") + "</span><span class='frame-actions'><button class='icon-btn' data-action='preview-frame' data-id='" + frame.id + "' aria-label='Ampliar frame'>" + icon("eye", true) + "</button><button class='icon-btn' data-action='open-editor' data-id='" + frame.id + "' aria-label='Editar frame'>" + icon("edit", true) + "</button><button class='icon-btn' data-action='remove-frame' data-id='" + frame.id + "' aria-label='Remover frame'>" + icon("trash", true) + "</button></span></div>" +
+          "</article>";
+      }
+
+      function reviewSide(selected) {
+        var paths = selected.map(function (frame) { return "\"" + frame.path + "\""; }).join(", ");
+        return "<aside class='review-side' data-aioson-id='selection-summary'>" +
+          "<section class='side-section'><div class='side-kicker'>Seleção atual</div><div class='selection-count'>" + selected.length + " <span>frames</span></div><p class='page-subtitle'>Somente estes paths serão copiados.</p></section>" +
+          "<section class='side-section'><div class='side-kicker'>Formato</div><div class='path-preview'>" + (paths ? escapeHtml(paths) : "Selecione ao menos um frame.") + "</div></section>" +
+          "<section class='side-section'><div class='side-kicker'>Retenção</div><p class='page-subtitle'>Ao copiar, o TTL dos selecionados volta para 24 horas.</p><div class='side-actions'><button class='btn btn-primary' data-action='copy-selected' " + (selected.length ? "" : "disabled") + ">" + icon("copy", true) + "Copy Selected Paths</button><button class='btn' data-action='keep-selected' " + (selected.length ? "" : "disabled") + ">" + icon("pin", true) + "Keep selecionados</button></div></section>" +
+          "</aside>";
+      }
+
+      function renderSettings() {
+        var actions = "<button class='btn' data-action='test-hotkeys'>Testar atalhos</button><button class='btn btn-primary btn-large' data-action='save-settings'>" + icon("save", true) + "Salvar alterações</button>";
+        var content = pageHeading("Preferências locais", "Configurações", "Poucas decisões, estados claros e nenhuma conta necessária.", actions);
+        content += evidenceRail("Atalho → captura → retenção", 64, "Tudo salvo localmente", 8, [0, 3, 5]);
+        if (state.ui.demo === "permission") {
+          content += statePanel("permission", "settings");
+          return shell("settings", content);
+        }
+        if (state.ui.demo === "loading") {
+          content += statePanel("loading", "settings");
+          return shell("settings", content);
+        }
+        if (state.ui.demo === "error") {
+          content += "<div class='notice danger'>" + icon("warning") + "<div><strong>O diretório temporário não está acessível</strong><p>Escolha outro local ou restaure a permissão. As configurações atuais não foram sobrescritas.</p></div></div>";
+        }
+        if (state.settings.saveError) {
+          content += "<div class='notice danger'>" + icon("warning") + "<div><strong>Os atalhos entram em conflito</strong><p>" + escapeHtml(state.settings.saveError) + "</p></div></div>";
+        }
+        content += "<div class='settings-layout'><section class='settings-stack' data-aioson-id='capture-settings'>" +
+          settingsHotkeys() + settingsRetention() + settingsCapture() +
+          "</section>" + settingsSummary() + "</div>";
+        return shell("settings", content);
+      }
+
+      function settingsHotkeys() {
+        return "<section class='settings-section'><div class='settings-copy'><h2>Atalhos globais</h2><p>Ative captura sem tirar o foco do terminal. Conflitos bloqueiam o salvamento.</p></div><div class='form-grid'>" +
+          "<div class='field full'><label class='label' for='launcher-hotkey'>Ações rápidas <span>global</span></label><input class='input' id='launcher-hotkey' value='" + escapeHtml(state.settings.launcherHotkey) + "' aria-describedby='launcher-help'><div class='field-help' id='launcher-help'>Abre somente Capturar região ou Gravar 30 s. Padrão: Ctrl+Shift+Space</div></div>" +
+          "<div class='field'><label class='label' for='screenshot-hotkey'>Capturar região <span>global</span></label><input class='input' id='screenshot-hotkey' value='" + escapeHtml(state.settings.screenshotHotkey) + "' aria-describedby='screenshot-help'><div class='field-help' id='screenshot-help'>Padrão: Ctrl+Shift+4</div></div>" +
+          "<div class='field'><label class='label' for='recording-hotkey'>Gravar sequência <span>global</span></label><input class='input' id='recording-hotkey' value='" + escapeHtml(state.settings.recordingHotkey) + "'><div class='field-help'>Padrão: Ctrl+Shift+5</div></div>" +
+          "</div></section>";
+      }
+
+      function settingsRetention() {
+        return "<section class='settings-section'><div class='settings-copy'><h2>Retenção e arquivos</h2><p>Copy Path renova o TTL. Keep preserva o arquivo até exclusão explícita.</p></div><div class='form-grid'>" +
+          "<div class='field'><label class='label' for='retention-select'>Expiração padrão</label><select class='select' id='retention-select'><option" + (state.settings.retention === "24 horas" ? " selected" : "") + ">24 horas</option><option" + (state.settings.retention === "48 horas" ? " selected" : "") + ">48 horas</option><option" + (state.settings.retention === "7 dias" ? " selected" : "") + ">7 dias</option></select></div>" +
+          "<div class='field'><label class='label'>Diretório temporário</label><button class='btn' style='width:100%;justify-content:flex-start' data-action='choose-folder'>" + icon("folder", true) + "Alterar pasta</button></div>" +
+          "<div class='field full'><label class='label' for='folder-path'>Path atual</label><input class='input' id='folder-path' value='" + escapeHtml(state.settings.folder) + "' readonly><div class='field-help'>Arquivos bloqueados entram em exclusão pendente; nunca somem silenciosamente.</div></div>" +
+          "</div></section>";
+      }
+
+      function settingsCapture() {
+        return "<section class='settings-section'><div class='settings-copy'><h2>Comportamento de captura</h2><p>O caminho comum deve terminar no clipboard, não em outra janela.</p></div><div>" +
+          "<label class='toggle-row'><span class='toggle-copy'><strong>Incluir cursor</strong><span>Disponível quando o motor de captura suportar o alvo.</span></span><span class='switch'><input type='checkbox' id='cursor-setting' " + (state.settings.cursor ? "checked" : "") + "><span class='switch-track'></span></span></label>" +
+          "<label class='toggle-row'><span class='toggle-copy'><strong>Mostrar toast após screenshot</strong><span>Copy Image, Copy Path, Keep e Open Folder.</span></span><span class='switch'><input type='checkbox' id='toast-setting' " + (state.settings.postCapture ? "checked" : "") + "><span class='switch-track'></span></span></label>" +
+          "</div></section>";
+      }
+
+      function settingsSummary() {
+        return "<aside class='settings-summary'><div class='summary-head'><p class='eyebrow'>Resumo operacional</p><h2>Configuração ativa</h2></div>" +
+          "<div class='summary-row'><span>Plataforma</span><strong>Windows 11 · local</strong></div>" +
+          "<div class='summary-row'><span>Ativação</span><strong>Launcher imediato · 2 ações</strong></div>" +
+          "<div class='summary-row'><span>Retenção</span><strong>" + escapeHtml(state.settings.retention) + " · renova ao copiar</strong></div>" +
+          "<div class='summary-row'><span>Compatibilidade</span><strong>PowerShell · CMD · Git Bash</strong></div>" +
+          "<div class='summary-row'><span>Privacidade</span><strong>Sem upload · sem mídia na telemetria</strong></div>" +
+          "</aside>";
+      }
+
+      function desktopSimulation() {
+        var codeLines = "";
+        for (var i = 0; i < 10; i += 1) codeLines += "<div class='code-line' style='width:" + (42 + ((i * 13) % 48)) + "%'></div>";
+        return "<div class='desktop-sim'><div class='desktop-grid'>" +
+          "<section class='desktop-window browser'><div class='window-head'><i class='mock-dot'></i><i class='mock-dot'></i><i class='mock-dot'></i><span class='window-title'>localhost:3501 · Checkout</span></div><div class='desktop-code'>" + codeLines + "<div class='mock-error' style='left:35%;right:12%;bottom:22%;height:18%'></div></div></section>" +
+          "<section class='desktop-window editor'><div class='window-head'><i class='mock-dot'></i><i class='mock-dot'></i><i class='mock-dot'></i><span class='window-title'>cart.ts · editor</span></div><div class='desktop-code'>" + codeLines + "</div></section>" +
+          "<section class='desktop-window terminal'><div class='window-head'><span class='window-title'>PowerShell · Codex</span></div><div class='desktop-code'><div class='terminal-line'>npm run dev</div><div class='terminal-line'>erro reproduzido no checkout</div><div class='terminal-line'>aguardando contexto visual_</div></div></section>" +
+          "</div></div>";
+      }
+
+      function renderCapture() {
+        if (state.ui.demo === "permission") {
+          return "<main class='overlay-page'>" + desktopSimulation() + "<div class='capture-mask'></div><div style='position:absolute;inset:0;display:grid;place-items:center;z-index:8;padding:24px'>" + statePanel("permission", "capture") + "</div>" + modalView() + toastView() + "</main>";
+        }
+        var rect = state.captureRect;
+        var isRecording = state.ui.captureIntent === "recording";
+        var modeLabel = isRecording ? "Gravar 30 s" : "Capturar região";
+        var instruction = isRecording ? "Pressione, arraste e solte para iniciar a sequência" : "Pressione, arraste e solte para capturar e editar";
+        return "<main class='overlay-page' data-aioson-id='capture-overlay'>" +
+          desktopSimulation() + "<div class='capture-mask'></div>" +
+          "<div class='capture-surface' data-capture-surface='true' aria-label='Desenhe livremente a área de " + (isRecording ? "gravação" : "captura") + "'>" +
+            "<div class='selection-box" + (state.ui.dragging ? " is-drawing" : "") + "' data-size='" + escapeHtml(rect.label) + "' style='left:" + rect.x + "%;top:" + rect.y + "%;width:" + rect.w + "%;height:" + rect.h + "%'><i class='handle nw'></i><i class='handle ne'></i><i class='handle sw'></i><i class='handle se'></i></div>" +
+          "</div>" +
+          "<div class='overlay-instruction'>" + icon(isRecording ? "video" : "camera") + "<span><strong>" + modeLabel + "</strong> · " + instruction + " · <kbd>Esc</kbd> cancela</span></div>" +
+          "<div class='overlay-toolbar'>" +
+            "<span class='rail-meta' data-selection-size='true'>Área livre · " + escapeHtml(rect.label) + "</span>" +
+            "<button class='btn btn-ghost' data-action='cancel-region-selection'>Cancelar</button><button class='btn btn-primary btn-large' data-action='commit-region-selection'>" + icon(isRecording ? "video" : "camera", true) + (isRecording ? "Iniciar nesta área" : "Capturar esta área") + "</button>" +
+          "</div>" + modalView() + toastView() + "</main>";
+      }
+
+      function beginRecording() {
+        window.clearInterval(recordingTimer);
+        state.recording.active = true;
+        state.recording.seconds = 0;
+        state.recording.frames = 0;
+        state.recording.partial = false;
+        recordingTimer = window.setInterval(function () {
+          if (!state.recording.active) return;
+          state.recording.seconds += 1;
+          state.recording.frames = state.recording.seconds;
+          if (state.recording.seconds >= 30) {
+            finishRecording(false);
+          } else if (routeName() === "recording") {
+            render();
+          }
+        }, 1000);
+      }
+
+      function formatSeconds(value) {
+        return "00:" + String(Math.max(0, value)).padStart(2, "0");
+      }
+
+      function renderRecording() {
+        if (!state.recording.active) beginRecording();
+        var pct = (state.recording.seconds / 30) * 100;
+        var rect = state.recording.rect || state.captureRect;
+        var ticks = "";
+        for (var i = 0; i < 30; i += 1) ticks += "<i></i>";
+        return "<main class='overlay-page' data-aioson-id='recording-overlay'>" + desktopSimulation() +
+          "<div class='recording-region' data-size='REC · " + escapeHtml(rect.label) + "' style='left:" + rect.x + "%;top:" + rect.y + "%;width:" + rect.w + "%;height:" + rect.h + "%'></div>" +
+          "<section class='recording-hud' aria-live='polite'>" +
+            "<div class='recording-main'><i class='recording-dot'></i><span class='recording-time'>" + formatSeconds(state.recording.seconds) + " / 00:30</span><div class='recording-rail'><span class='recording-progress' style='width:" + pct + "%'></span></div><div class='recording-actions'><button class='btn' data-action='simulate-target-loss'>Simular perda do alvo</button><button class='btn btn-danger' data-action='request-cancel-recording'>Cancelar</button><button class='btn btn-primary' data-action='stop-recording'>" + icon("stop", true) + "Parar</button></div></div>" +
+            "<div class='recording-ticks'>" + ticks + "</div>" +
+          "</section>" +
+          "<div class='overlay-instruction' style='top:auto;bottom:16px'>" + icon("video") + "<span>" + state.recording.frames + " frames coletados · ~1 por segundo · <kbd>Esc</kbd> cancelar</span></div>" +
+          modalView() + toastView() + "</main>";
+      }
+
+      function finishRecording(partial) {
+        window.clearInterval(recordingTimer);
+        state.recording.active = false;
+        state.recording.partial = !!partial;
+        var count = Math.max(0, Math.min(30, state.recording.frames));
+        if (count === 0) {
+          state.ui.demo = "empty";
+          state.frames = [];
+        } else {
+          state.ui.demo = "populated";
+          state.frames = makeFrames(count);
+        }
+        navigate("review");
+      }
+
+      function annotationView(annotation, index) {
+        var cls = "annotation " + annotation.tool;
+        var content = annotation.tool === "number" ? String(annotation.number || index + 1) : annotation.tool === "text" ? escapeHtml(annotation.text || "Falha aqui") : "";
+        return "<span class='" + cls + "' style='left:" + annotation.x + "%;top:" + annotation.y + "%'>" + content + "</span>";
+      }
+
+      function editorModal(modal) {
+        var target = findTarget(modal.id);
+        var annotations = state.ui.annotations[modal.id] || [];
+        var saveStatus = target && target.saveStatus ? target.saveStatus : "saved";
+        var saveLabel = saveStatus === "saving" ? "Salvando alterações…" : saveStatus === "error" ? "Falha ao salvar · cópia bloqueada" : "Salvo automaticamente · Ctrl+C copia o path";
+        var tools = [
+          ["redact","redact","Redact"],
+          ["arrow","arrow","Seta"],
+          ["rect","square","Retângulo"],
+          ["text","type","Texto"],
+          ["number","number","Marcador"]
+        ].map(function (tool) {
+          return "<button class='tool-btn " + (state.ui.editorTool === tool[0] ? "active" : "") + "' data-action='set-editor-tool' data-tool='" + tool[0] + "' aria-label='" + tool[2] + "' title='" + tool[2] + "'>" + icon(tool[1]) + "</button>";
+        }).join("");
+        return "<div class='modal-backdrop' data-aioson-id='annotation-editor'><section class='modal wide' role='dialog' aria-modal='true' aria-labelledby='editor-title'>" +
+          "<header class='modal-head'><div><div class='modal-title' id='editor-title'>Anotar evidência</div><div class='modal-sub'>" + escapeHtml(target ? target.path : modal.id) + "</div></div><div class='toolbar-group'><button class='btn' data-action='undo-annotation' " + (annotations.length ? "" : "disabled") + ">" + icon("undo", true) + "Desfazer</button><button class='icon-btn' data-action='close-modal' aria-label='Fechar editor'>" + icon("x") + "</button></div></header>" +
+          "<div class='editor'><aside class='editor-tools' aria-label='Ferramentas de anotação'>" + tools + "</aside>" +
+            "<div class='editor-stage'><div class='annotation-canvas' data-action='place-annotation' title='Clique para aplicar a ferramenta'>" + mockScene(target && target.scene ? target.scene : "browser", false) + annotations.map(annotationView).join("") + "</div></div>" +
+            "<aside class='editor-properties'><div class='property-group'><p class='eyebrow'>Ferramenta</p><h2>" + escapeHtml(editorToolLabel(state.ui.editorTool)) + "</h2><p class='editor-hint'>Clique na imagem para aplicar. A seleção usa o verde-sinal do Capture.</p></div>" +
+              (state.ui.editorTool === "text" ? "<div class='property-group'><label class='label' for='annotation-text'>Texto</label><input class='input' id='annotation-text' data-input='annotation-text' value='" + escapeHtml(state.ui.editorText) + "'></div>" : "") +
+              "<div class='property-group'><div class='editor-warning'><strong>Redact é destrutivo ao salvar.</strong><br>O conteúdo oculto não permanece na cópia compartilhável.</div></div>" +
+              "<div class='property-group'><span class='rail-meta'>" + annotations.length + " alterações nesta sessão</span></div>" +
+              "<div class='property-group'><button class='btn btn-ghost' data-action='toggle-save-error'>" + (saveStatus === "error" ? "Restaurar escrita" : "Simular falha de save") + "</button></div>" +
+            "</aside>" +
+          "</div><footer class='modal-foot spread'><span class='save-status " + escapeHtml(saveStatus) + "' aria-live='polite'><i class='status-dot'></i>" + escapeHtml(saveLabel) + "</span><span class='toolbar-group'><button class='btn' data-action='close-modal'>Fechar</button><button class='btn btn-primary' data-aioson-id='editor-save-copy' data-action='save-copy-editor' " + (saveStatus === "error" ? "disabled" : "") + ">" + icon("copy", true) + "Salvar e copiar path <kbd>Ctrl+C</kbd></button></span></footer>" +
+          "</section></div>";
+      }
+
+      function quickLauncherModal() {
+        return "<div class='modal-backdrop' data-aioson-id='quick-launcher'><section class='modal' role='dialog' aria-modal='true' aria-labelledby='quick-title'>" +
+          "<header class='modal-head'><div><div class='modal-title' id='quick-title'>O que você quer capturar?</div><div class='modal-sub'>Utilitário residente · overlay pré-aquecido · janela principal permanece fechada</div></div><button class='icon-btn' data-action='close-modal' aria-label='Fechar ações rápidas'>" + icon("x") + "</button></header>" +
+          "<div class='modal-body quick-launcher'>" +
+            "<button class='quick-choice' data-action='start-capture-selection'><span class='quick-choice-icon'>" + icon("camera") + "</span><span class='quick-choice-copy'><strong>Capturar região</strong><span>Arraste livremente; ao soltar, o editor abre.</span></span><kbd>Ctrl+Shift+4</kbd></button>" +
+            "<button class='quick-choice' data-action='start-recording-selection'><span class='quick-choice-icon'>" + icon("video") + "</span><span class='quick-choice-copy'><strong>Gravar 30 s</strong><span>Escolha a região e colete até 30 frames.</span></span><kbd>Ctrl+Shift+5</kbd></button>" +
+          "</div><footer class='modal-foot'><span class='save-status'><i class='status-dot'></i>Pronto em background</span></footer></section></div>";
+      }
+
+      function editorToolLabel(tool) {
+        return { redact: "Redact", arrow: "Seta", rect: "Retângulo", text: "Texto", number: "Marcador numerado" }[tool] || "Marcador numerado";
+      }
+
+      function previewModal(modal) {
+        var target = findTarget(modal.id);
+        if (!target) return "";
+        var time = target.time != null ? "00:" + String(target.time).padStart(2, "0") : target.created;
+        return "<div class='modal-backdrop'><section class='modal wide' role='dialog' aria-modal='true' aria-labelledby='preview-title'><header class='modal-head'><div><div class='modal-title' id='preview-title'>Visualizar evidência</div><div class='modal-sub'>" + escapeHtml(target.id) + "</div></div><button class='icon-btn' data-action='close-modal' aria-label='Fechar visualização'>" + icon("x") + "</button></header><div class='modal-body preview-modal-grid'><div class='preview-large'>" + mockScene(target.scene, false) + "</div><aside class='preview-info'><p class='eyebrow'>Frame selecionado</p><h2>" + escapeHtml(target.title || ("Frame #" + target.index)) + "</h2><ul class='info-list'><li><span>Tempo</span><strong>" + escapeHtml(time) + "</strong></li><li><span>Path</span><strong>" + escapeHtml(target.path) + "</strong></li><li><span>Retenção</span><strong>" + escapeHtml(target.expires) + "</strong></li></ul><div class='side-actions'><button class='btn btn-primary' data-action='copy-target-path' data-id='" + target.id + "'>" + icon("copy", true) + "Copy Path</button><button class='btn' data-action='open-editor' data-id='" + target.id + "'>" + icon("edit", true) + "Anotar</button></div></aside></div></section></div>";
+      }
+
+      function modalView() {
+        var modal = state.ui.modal;
+        if (!modal) return "";
+        if (modal.type === "quick-launcher") return quickLauncherModal();
+        if (modal.type === "editor") return editorModal(modal);
+        if (modal.type === "preview") return previewModal(modal);
+        if (modal.type === "delete") {
+          var item = state.items.find(function (entry) { return entry.id === modal.id; });
+          return "<div class='modal-backdrop'><section class='modal' role='dialog' aria-modal='true' aria-labelledby='delete-title'><header class='modal-head'><div><div class='modal-title' id='delete-title'>Mover para a lixeira?</div><div class='modal-sub'>" + escapeHtml(item ? item.title : modal.id) + "</div></div><button class='icon-btn' data-action='close-modal' aria-label='Fechar'>" + icon("x") + "</button></header><div class='modal-body'><div class='notice danger'>" + icon("warning") + "<div><strong>O path deixará de ser recomendado para uso.</strong><p>A exclusão física respeita locks e pode ficar pendente. Você poderá restaurar pelo filtro Lixeira.</p></div></div></div><footer class='modal-foot'><button class='btn' data-action='close-modal'>Cancelar</button><button class='btn btn-danger' data-action='confirm-delete' data-id='" + modal.id + "'>" + icon("trash", true) + "Mover para lixeira</button></footer></section></div>";
+        }
+        if (modal.type === "cancel-recording") {
+          return "<div class='modal-backdrop'><section class='modal' role='dialog' aria-modal='true' aria-labelledby='cancel-record-title'><header class='modal-head'><div class='modal-title' id='cancel-record-title'>Cancelar gravação?</div><button class='icon-btn' data-action='close-modal' aria-label='Fechar'>" + icon("x") + "</button></header><div class='modal-body'><p class='page-subtitle'>Os frames desta tentativa serão descartados e nenhum item fantasma será criado no histórico.</p></div><footer class='modal-foot'><button class='btn' data-action='close-modal'>Continuar gravando</button><button class='btn btn-danger' data-action='confirm-cancel-recording'>Descartar tentativa</button></footer></section></div>";
+        }
+        if (modal.type === "folder") {
+          var options = [
+            ["temp", "Diretório local do Capture", tempRoot],
+            ["pictures", "Pasta Imagens", "C:\\Users\\jaime\\Pictures\\AIOSON Capture"],
+            ["workspace", "Workspace atual", "C:\\dev\\playapps\\aioson-capture\\.captures"]
+          ];
+          return "<div class='modal-backdrop'><section class='modal' role='dialog' aria-modal='true' aria-labelledby='folder-title'><header class='modal-head'><div><div class='modal-title' id='folder-title'>Escolher diretório temporário</div><div class='modal-sub'>Simulação local · nenhuma pasta real será criada</div></div><button class='icon-btn' data-action='close-modal' aria-label='Fechar'>" + icon("x") + "</button></header><div class='modal-body folder-options'>" + options.map(function (option) { return "<button class='folder-option' data-action='select-folder' data-path='" + escapeHtml(option[2]) + "'>" + icon("folder") + "<div><strong>" + escapeHtml(option[1]) + "</strong><span>" + escapeHtml(option[2]) + "</span></div></button>"; }).join("") + "</div></section></div>";
+        }
+        return "";
+      }
+
+      function findTarget(id) {
+        return state.items.find(function (item) { return item.id === id; }) || state.frames.find(function (frame) { return frame.id === id; });
+      }
+
+      function copyText(text, title) {
+        function done() {
+          showToast(title || "Path copiado", text, "info");
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {
+            fallbackCopy(text);
+            done();
+          });
+        } else {
+          fallbackCopy(text);
+          done();
+        }
+      }
+
+      function fallbackCopy(text) {
+        var textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        try { document.execCommand("copy"); } catch (error) { /* mock continues */ }
+        textarea.remove();
+      }
+
+      function openRegionSelection(intent) {
+        window.clearInterval(recordingTimer);
+        state.recording.active = false;
+        state.ui.captureIntent = intent === "recording" ? "recording" : "screenshot";
+        state.ui.modal = null;
+        state.ui.toast = null;
+        state.ui.tray = false;
+        state.ui.dragging = false;
+        window.location.hash = "#/capture";
+        render();
+      }
+
+      function capturePoint(event, surface) {
+        var bounds = surface.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100)),
+          y: Math.max(0, Math.min(100, ((event.clientY - bounds.top) / bounds.height) * 100)),
+          width: bounds.width,
+          height: bounds.height
+        };
+      }
+
+      function rectFromPoints(start, end) {
+        var x = Math.min(start.x, end.x);
+        var y = Math.min(start.y, end.y);
+        var w = Math.max(.1, Math.abs(end.x - start.x));
+        var h = Math.max(.1, Math.abs(end.y - start.y));
+        return {
+          x: x,
+          y: y,
+          w: w,
+          h: h,
+          label: Math.round((w / 100) * end.width) + " × " + Math.round((h / 100) * end.height)
+        };
+      }
+
+      function paintSelection(rect, surface) {
+        state.captureRect = rect;
+        var box = surface.querySelector(".selection-box");
+        if (!box) return;
+        box.classList.add("is-drawing");
+        box.style.left = rect.x + "%";
+        box.style.top = rect.y + "%";
+        box.style.width = rect.w + "%";
+        box.style.height = rect.h + "%";
+        box.setAttribute("data-size", rect.label);
+        var sizeLabel = document.querySelector("[data-selection-size]");
+        if (sizeLabel) sizeLabel.textContent = "Área livre · " + rect.label;
+      }
+
+      function handlePointerDown(event) {
+        var surface = event.target.closest("[data-capture-surface]");
+        if (!surface || event.button !== 0) return;
+        event.preventDefault();
+        var point = capturePoint(event, surface);
+        dragState = {
+          pointerId: event.pointerId,
+          surface: surface,
+          start: point,
+          previous: Object.assign({}, state.captureRect),
+          originX: event.clientX,
+          originY: event.clientY
+        };
+        state.ui.dragging = true;
+        if (surface.setPointerCapture) surface.setPointerCapture(event.pointerId);
+        paintSelection(rectFromPoints(point, point), surface);
+      }
+
+      function handlePointerMove(event) {
+        if (!dragState || dragState.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        paintSelection(rectFromPoints(dragState.start, capturePoint(event, dragState.surface)), dragState.surface);
+      }
+
+      function handlePointerUp(event) {
+        if (!dragState || dragState.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        var activeDrag = dragState;
+        var distance = Math.hypot(event.clientX - activeDrag.originX, event.clientY - activeDrag.originY);
+        if (activeDrag.surface.releasePointerCapture && activeDrag.surface.hasPointerCapture && activeDrag.surface.hasPointerCapture(event.pointerId)) {
+          activeDrag.surface.releasePointerCapture(event.pointerId);
+        }
+        dragState = null;
+        state.ui.dragging = false;
+        if (distance < 8 || state.captureRect.w < .8 || state.captureRect.h < .8) {
+          state.captureRect = activeDrag.previous;
+          showToast("Arraste para selecionar", "A área precisa ter largura e altura visíveis.", "info");
+          return;
+        }
+        commitRegionSelection();
+      }
+
+      function handlePointerCancel(event) {
+        if (!dragState || dragState.pointerId !== event.pointerId) return;
+        state.captureRect = dragState.previous;
+        dragState = null;
+        state.ui.dragging = false;
+        render();
+      }
+
+      function commitRegionSelection() {
+        if (!state.captureRect || state.captureRect.w < .8 || state.captureRect.h < .8) {
+          showToast("Área inválida", "Desenhe uma região antes de continuar.", "info");
+          return;
+        }
+        if (state.ui.captureIntent === "recording") {
+          state.recording.rect = Object.assign({}, state.captureRect);
+          beginRecording();
+          navigate("recording");
+          return;
+        }
+        createScreenshot();
+      }
+
+      function scheduleAutosave(id) {
+        var target = findTarget(id);
+        if (!target) return;
+        window.clearTimeout(autosaveTimer);
+        target.edited = true;
+        target.saveStatus = "saving";
+        render();
+        autosaveTimer = window.setTimeout(function () {
+          if (target.saveStatus === "error") return;
+          target.saveStatus = "saved";
+          announce("Alterações salvas automaticamente");
+          render();
+        }, 240);
+      }
+
+      function saveAndCopyEditor() {
+        var target = findTarget(state.ui.editorTarget);
+        if (!target) return;
+        window.clearTimeout(autosaveTimer);
+        if (target.saveStatus === "error") {
+          showToast("Não foi possível copiar", "A gravação do PNG falhou; o clipboard permaneceu inalterado.", "error");
+          return;
+        }
+        target.edited = true;
+        target.saveStatus = "saved";
+        target.expires = "24 h";
+        copyText("\"" + target.path + "\"", "Edição salva · path copiado · TTL renovado");
+      }
+
+      function createScreenshot() {
+        var id = "shot-" + String(Date.now()).slice(-5);
+        var item = {
+          id: id,
+          kind: "Screenshot",
+          title: "Captura de região — checkout",
+          created: "agora",
+          path: tempRoot + "\\capture_2026-08-08_2127" + String(state.items.length + 1) + ".png",
+          size: "1,6 MB",
+          resolution: state.captureRect.label.replace("×", " × "),
+          kept: false,
+          expires: "24 h",
+          deleted: false,
+          edited: false,
+          saveStatus: "saved",
+          scene: "browser"
+        };
+        state.items.unshift(item);
+        state.ui.demo = "populated";
+        state.ui.expanded = id;
+        state.ui.toast = null;
+        state.ui.editorTarget = id;
+        state.ui.annotations[id] = [];
+        state.ui.modal = { type: "editor", id: id };
+        state.ui.captureIntent = "screenshot";
+        window.location.hash = "#/history";
+        announce("Screenshot pronto para edição");
+        render();
+      }
+
+      function handleAction(action, element, event) {
+        var id = element.getAttribute("data-id");
+        if (action === "navigate") { navigate(element.getAttribute("data-route")); return; }
+        if (action === "open-quick-launcher") { state.ui.tray = false; state.ui.modal = { type: "quick-launcher" }; render(); return; }
+        if (action === "start-capture-selection" || action === "capture") { openRegionSelection("screenshot"); return; }
+        if (action === "start-recording-selection") { openRegionSelection("recording"); return; }
+        if (action === "cancel-region-selection") { state.ui.captureIntent = "screenshot"; navigate("history"); return; }
+        if (action === "commit-region-selection") { commitRegionSelection(); return; }
+        if (action === "toggle-tray") { state.ui.tray = !state.ui.tray; render(); return; }
+        if (action === "dismiss-toast") { state.ui.toast = null; render(); return; }
+        if (action === "set-filter") { state.ui.filter = element.getAttribute("data-filter"); render(); return; }
+        if (action === "clear-filters") { state.ui.filter = "all"; state.ui.query = ""; render(); return; }
+        if (action === "expand-history") { state.ui.expanded = state.ui.expanded === id ? null : id; render(); return; }
+        if (action === "copy-path" || action === "copy-target-path") {
+          var target = findTarget(id);
+          if (target) { target.expires = "24 h"; copyText("\"" + target.path + "\"", "Path copiado · TTL renovado"); }
+          return;
+        }
+        if (action === "copy-image") { showToast("Imagem copiada", "PNG disponível no clipboard do protótipo.", "info"); return; }
+        if (action === "copy-last") {
+          var last = state.items.find(function (item) { return !item.deleted; });
+          state.ui.tray = false;
+          if (last) { last.expires = "24 h"; copyText("\"" + last.path + "\"", "Último path copiado · TTL renovado"); }
+          return;
+        }
+        if (action === "open-folder") { showToast("Diretório aberto", state.settings.folder, "info"); return; }
+        if (action === "toggle-keep") {
+          var keepItem = state.items.find(function (item) { return item.id === id; });
+          if (keepItem) { keepItem.kept = !keepItem.kept; keepItem.expires = keepItem.kept ? "Sem expiração" : "24 h"; showToast(keepItem.kept ? "Captura mantida" : "Keep removido", keepItem.kept ? "O arquivo não expira até exclusão explícita." : "A expiração volta a seguir a política local.", "info"); }
+          return;
+        }
+        if (action === "request-delete") { state.ui.modal = { type: "delete", id: id }; render(); return; }
+        if (action === "confirm-delete") {
+          var deleteItem = state.items.find(function (item) { return item.id === id; });
+          if (deleteItem) { deleteItem.deleted = true; state.ui.lastDeleted = id; state.ui.expanded = null; }
+          state.ui.modal = null;
+          state.ui.toast = { title: "Movido para a lixeira", message: "A exclusão física respeitará arquivos em uso.", kind: "info", actionLabel: "Desfazer", actionName: "undo-delete" };
+          render(); return;
+        }
+        if (action === "undo-delete") {
+          var undoItem = state.items.find(function (item) { return item.id === state.ui.lastDeleted; });
+          if (undoItem) undoItem.deleted = false;
+          state.ui.toast = null; state.ui.lastDeleted = null; render(); return;
+        }
+        if (action === "restore-item") {
+          var restore = state.items.find(function (item) { return item.id === id; });
+          if (restore) { restore.deleted = false; restore.expires = "24 h"; state.ui.filter = "all"; state.ui.expanded = id; }
+          showToast("Captura restaurada", "TTL definido para 24 horas.", "info"); return;
+        }
+        if (action === "toggle-frame") {
+          var frame = state.frames.find(function (entry) { return entry.id === id; });
+          if (frame) frame.selected = !frame.selected;
+          render(); return;
+        }
+        if (action === "select-all") { state.frames.forEach(function (frame) { if (!frame.removed) frame.selected = true; }); render(); return; }
+        if (action === "deselect-all") { state.frames.forEach(function (frame) { frame.selected = false; }); render(); return; }
+        if (action === "remove-frame") {
+          var removed = state.frames.find(function (frame) { return frame.id === id; });
+          if (removed) { removed.removed = true; removed.selected = false; }
+          render(); return;
+        }
+        if (action === "undo-remove") { state.frames.forEach(function (frame) { frame.removed = false; }); render(); return; }
+        if (action === "preview-frame") { state.ui.modal = { type: "preview", id: id }; render(); return; }
+        if (action === "open-editor") {
+          state.ui.modal = { type: "editor", id: id };
+          state.ui.editorTarget = id;
+          if (!state.ui.annotations[id]) state.ui.annotations[id] = [];
+          var editorTarget = findTarget(id);
+          if (editorTarget && !editorTarget.saveStatus) editorTarget.saveStatus = "saved";
+          render(); return;
+        }
+        if (action === "set-editor-tool") { state.ui.editorTool = element.getAttribute("data-tool"); render(); return; }
+        if (action === "place-annotation") {
+          var canvas = element.getBoundingClientRect();
+          var x = ((event.clientX - canvas.left) / canvas.width) * 100;
+          var y = ((event.clientY - canvas.top) / canvas.height) * 100;
+          var list = state.ui.annotations[state.ui.editorTarget] || [];
+          list.push({ tool: state.ui.editorTool, x: Math.max(4, Math.min(96, x)), y: Math.max(5, Math.min(95, y)), text: state.ui.editorText, number: list.filter(function (a) { return a.tool === "number"; }).length + 1 });
+          state.ui.annotations[state.ui.editorTarget] = list;
+          scheduleAutosave(state.ui.editorTarget); return;
+        }
+        if (action === "undo-annotation") {
+          var annotations = state.ui.annotations[state.ui.editorTarget] || [];
+          annotations.pop(); scheduleAutosave(state.ui.editorTarget); return;
+        }
+        if (action === "toggle-save-error") {
+          var saveTarget = findTarget(state.ui.editorTarget);
+          if (saveTarget) {
+            window.clearTimeout(autosaveTimer);
+            saveTarget.saveStatus = saveTarget.saveStatus === "error" ? "saved" : "error";
+          }
+          render(); return;
+        }
+        if (action === "save-copy-editor") {
+          saveAndCopyEditor(); return;
+        }
+        if (action === "save-editor") {
+          var edited = findTarget(state.ui.editorTarget);
+          if (edited) edited.edited = true;
+          state.ui.modal = null;
+          showToast("Edição salva", "A cópia compartilhável foi achatada; Redact não preserva pixels ocultos.", "info");
+          return;
+        }
+        if (action === "close-modal") { state.ui.modal = null; render(); return; }
+        if (action === "copy-selected") {
+          var selected = selectedFrames();
+          selected.forEach(function (frame) { frame.expires = "24 h"; });
+          copyText(selected.map(function (frame) { return "\"" + frame.path + "\""; }).join(", "), selected.length + " paths copiados · TTL renovado");
+          return;
+        }
+        if (action === "keep-selected") {
+          var selectedKeep = selectedFrames();
+          selectedKeep.forEach(function (frame) { frame.expires = "Sem expiração"; });
+          showToast(selectedKeep.length + " frames mantidos", "Keep removeu a expiração até exclusão explícita.", "info"); return;
+        }
+        if (action === "capture-size") {
+          var size = element.getAttribute("data-size");
+          if (size === "small") state.captureRect = { x: 34, y: 28, w: 34, h: 38, label: "653 × 410" };
+          if (size === "medium") state.captureRect = { x: 24, y: 18, w: 54, h: 58, label: "1037 × 626" };
+          if (size === "wide") state.captureRect = { x: 10, y: 20, w: 80, h: 52, label: "1536 × 562" };
+          render(); return;
+        }
+        if (action === "capture-now") { commitRegionSelection(); return; }
+        if (action === "stop-recording") { finishRecording(false); return; }
+        if (action === "simulate-target-loss") {
+          if (state.recording.frames < 5) { state.recording.frames = 8; state.recording.seconds = 9; }
+          finishRecording(true); return;
+        }
+        if (action === "request-cancel-recording") { state.ui.modal = { type: "cancel-recording" }; render(); return; }
+        if (action === "confirm-cancel-recording") {
+          window.clearInterval(recordingTimer);
+          state.recording.active = false;
+          state.ui.modal = null;
+          state.ui.toast = { title: "Gravação cancelada", message: "Nenhum item foi criado no histórico.", kind: "info" };
+          navigate("history"); return;
+        }
+        if (action === "retry-recording") { state.ui.demo = "populated"; openRegionSelection("recording"); return; }
+        if (action === "retry-demo") { state.ui.demo = "populated"; render(); return; }
+        if (action === "open-permission-settings") { state.ui.demo = "populated"; navigate("settings"); showToast("Permissões disponíveis", "Revise o diretório e teste os atalhos.", "info"); return; }
+        if (action === "choose-folder") { state.ui.modal = { type: "folder" }; render(); return; }
+        if (action === "select-folder") {
+          state.settings.folder = element.getAttribute("data-path");
+          state.ui.modal = null;
+          showToast("Diretório atualizado", state.settings.folder, "info"); return;
+        }
+        if (action === "test-hotkeys") {
+          var launcher = document.getElementById("launcher-hotkey");
+          var a = document.getElementById("screenshot-hotkey");
+          var b = document.getElementById("recording-hotkey");
+          var tested = launcher && a && b ? [launcher.value, a.value, b.value].map(function (value) { return value.trim().toLowerCase(); }) : [];
+          if (tested.length !== 3 || tested.some(function (value) { return !value; }) || new Set(tested).size !== tested.length) {
+            state.settings.saveError = "Escolha três combinações preenchidas e diferentes.";
+            render();
+          } else {
+            state.settings.saveError = "";
+            showToast("Atalhos disponíveis", "Nenhum conflito detectado nesta simulação.", "info");
+          }
+          return;
+        }
+        if (action === "save-settings") { saveSettings(); return; }
+        if (action === "close-window") { state.ui.tray = false; showToast("Janela fechada", "O Capture continua disponível na bandeja e pelos atalhos globais.", "info"); return; }
+      }
+
+      function saveSettings() {
+        var launcher = document.getElementById("launcher-hotkey");
+        var screenshot = document.getElementById("screenshot-hotkey");
+        var recording = document.getElementById("recording-hotkey");
+        var retention = document.getElementById("retention-select");
+        if (!launcher || !screenshot || !recording) return;
+        var quick = launcher.value.trim();
+        var a = screenshot.value.trim();
+        var b = recording.value.trim();
+        if (!quick || !a || !b) {
+          state.settings.saveError = "Os três atalhos são obrigatórios.";
+          render(); return;
+        }
+        if (new Set([quick.toLowerCase(), a.toLowerCase(), b.toLowerCase()]).size !== 3) {
+          state.settings.saveError = "O launcher, o screenshot e a gravação precisam de atalhos diferentes.";
+          render(); return;
+        }
+        state.settings.launcherHotkey = quick;
+        state.settings.screenshotHotkey = a;
+        state.settings.recordingHotkey = b;
+        if (retention) state.settings.retention = retention.value;
+        var cursor = document.getElementById("cursor-setting");
+        var toast = document.getElementById("toast-setting");
+        if (cursor) state.settings.cursor = cursor.checked;
+        if (toast) state.settings.postCapture = toast.checked;
+        state.settings.saveError = "";
+        showToast("Configurações salvas", "Atalhos e retenção foram atualizados localmente.", "info");
+      }
+
+      function handleClick(event) {
+        var element = event.target.closest("[data-action]");
+        if (!element) {
+          if (state.ui.tray && !event.target.closest(".tray-menu")) { state.ui.tray = false; render(); }
+          return;
+        }
+        event.preventDefault();
+        handleAction(element.getAttribute("data-action"), element, event);
+      }
+
+      function handleInput(event) {
+        var input = event.target.getAttribute("data-input");
+        if (input === "history-search") {
+          state.ui.query = event.target.value;
+          renderHistoryWithoutFocusLoss(event.target.selectionStart);
+        }
+        if (input === "annotation-text") state.ui.editorText = event.target.value;
+      }
+
+      function renderHistoryWithoutFocusLoss(position) {
+        render();
+        var search = document.getElementById("history-search");
+        if (search) {
+          search.focus();
+          search.setSelectionRange(position, position);
+        }
+      }
+
+      function handleChange(event) {
+        if (event.target.getAttribute("data-change") === "demo-state") {
+          state.ui.demo = event.target.value;
+          render();
+        }
+      }
+
+      function handleKeydown(event) {
+        var inFormControl = event.target && event.target.closest && event.target.closest("input, textarea, select");
+        if (state.ui.modal && state.ui.modal.type === "editor" && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && !inFormControl) {
+          event.preventDefault();
+          saveAndCopyEditor();
+          return;
+        }
+        if (!inFormControl && event.ctrlKey && event.shiftKey && event.code === "Space") {
+          event.preventDefault();
+          state.ui.modal = { type: "quick-launcher" };
+          state.ui.tray = false;
+          render();
+          return;
+        }
+        if (!inFormControl && event.ctrlKey && event.shiftKey && event.code === "Digit4") { event.preventDefault(); openRegionSelection("screenshot"); return; }
+        if (!inFormControl && event.ctrlKey && event.shiftKey && event.code === "Digit5") { event.preventDefault(); openRegionSelection("recording"); return; }
+        if (state.ui.modal && state.ui.modal.type === "quick-launcher" && event.key === "1") { event.preventDefault(); openRegionSelection("screenshot"); return; }
+        if (state.ui.modal && state.ui.modal.type === "quick-launcher" && event.key === "2") { event.preventDefault(); openRegionSelection("recording"); return; }
+        if (event.altKey && event.key === "1") { event.preventDefault(); navigate("history"); return; }
+        if (event.altKey && event.key === "2") { event.preventDefault(); navigate("review"); return; }
+        if (event.altKey && event.key === "3") { event.preventDefault(); navigate("settings"); return; }
+        if (event.key === "Escape") {
+          if (state.ui.modal) { state.ui.modal = null; render(); return; }
+          if (state.ui.tray) { state.ui.tray = false; render(); return; }
+          if (routeName() === "recording") { state.ui.modal = { type: "cancel-recording" }; render(); return; }
+          if (routeName() === "capture") { navigate("history"); return; }
+        }
+        if (routeName() === "capture") {
+          if (event.key === "Enter") { event.preventDefault(); commitRegionSelection(); return; }
+          var step = event.shiftKey ? 2 : .5;
+          if (event.key === "ArrowLeft") state.captureRect.x = Math.max(1, state.captureRect.x - step);
+          else if (event.key === "ArrowRight") state.captureRect.x = Math.min(99 - state.captureRect.w, state.captureRect.x + step);
+          else if (event.key === "ArrowUp") state.captureRect.y = Math.max(5, state.captureRect.y - step);
+          else if (event.key === "ArrowDown") state.captureRect.y = Math.min(99 - state.captureRect.h, state.captureRect.y + step);
+          else return;
+          event.preventDefault();
+          render();
+        }
+      }
+
+      function render() {
+        var route = routeName();
+        if (route === "capture") app.innerHTML = renderCapture();
+        else if (route === "recording") app.innerHTML = renderRecording();
+        else if (route === "review") app.innerHTML = renderReview();
+        else if (route === "settings") app.innerHTML = renderSettings();
+        else app.innerHTML = renderHistory();
+      }
+
+      document.addEventListener("click", handleClick);
+      document.addEventListener("pointerdown", handlePointerDown);
+      document.addEventListener("pointermove", handlePointerMove);
+      document.addEventListener("pointerup", handlePointerUp);
+      document.addEventListener("pointercancel", handlePointerCancel);
+      document.addEventListener("input", handleInput);
+      document.addEventListener("change", handleChange);
+      window.addEventListener("hashchange", render);
+      window.addEventListener("keydown", handleKeydown);
+      if (!window.location.hash) window.location.hash = "#/history";
+      render();
+    }());
+  </script>
+</body>
+</html>
