@@ -10,14 +10,35 @@
 }
 
 .editor-toolstrip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
   min-height: 30px;
-  padding: 0 10px;
+  padding: 0 7px;
   color: var(--color-muted);
   font-size: var(--text-xs);
   background: var(--color-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+/* Ícones da toolbar: traço herda a cor do botão; o nome vive no tooltip. */
+.editor-toolstrip button svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.editor-toolstrip button svg .icon-fill {
+  fill: currentColor;
+  stroke: none;
 }
 
 .editor-toolstrip button[aria-pressed="true"] {

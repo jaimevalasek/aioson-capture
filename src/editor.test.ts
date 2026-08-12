@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
   EDITOR_TOOLS,
   EditRevisionState,
   MAX_TEXT_SCALE,
   MIN_TEXT_SCALE,
+  annotationAtPoint,
+  annotationHitTest,
+  annotationIsMeaningful,
+  appendPenPoint,
   boundsContainPoint,
+  buildDragAnnotation,
   clampTextScale,
+  cropRectFromBox,
   moveKeyboardPoint,
   nextMarkerNumber,
   normalizeBox,
@@ -15,13 +22,26 @@ import {
   shouldHandleCopyShortcut,
   textAnnotationBounds,
   textFontSize,
+  translateAnnotation,
   type Annotation,
   type TextAnnotation,
 } from "./editor";
 
 describe("essential editor contract", () => {
   it("exposes exactly the approved tools", () => {
-    expect(EDITOR_TOOLS).toEqual(["redact", "arrow", "rectangle", "text", "marker"]);
+    expect(EDITOR_TOOLS).toEqual([
+      "move",
+      "redact",
+      "arrow",
+      "line",
+      "rectangle",
+      "ellipse",
+      "pen",
+      "highlight",
+      "text",
+      "marker",
+      "crop",
+    ]);
   });
 
   it("normalizes reverse drags and clamps them to the image", () => {
@@ -144,5 +164,156 @@ describe("texto anotado", () => {
     // Sem fundo a caixa não muda: o contorno do texto ocupa o mesmo espaço.
     expect(textAnnotationBounds(transparent, 700, 700, measure))
       .toEqual(textAnnotationBounds(text(), 700, 700, measure));
+  });
+});
+
+describe("formas com estilo", () => {
+  const style = { color: "#e7b95c", stroke: 1.7 };
+
+  it("constrói a anotação de arraste da ferramenta ativa com o estilo escolhido", () => {
+    expect(buildDragAnnotation("ellipse", { x: 0.1, y: 0.1 }, { x: 0.4, y: 0.3 }, style)).toEqual({
+      kind: "ellipse",
+      box: { x: 0.1, y: 0.1, width: 0.30000000000000004, height: 0.19999999999999998 },
+      style,
+    });
+    expect(buildDragAnnotation("line", { x: 0, y: 0 }, { x: 0.5, y: 0.5 }, style)).toEqual({
+      kind: "line",
+      start: { x: 0, y: 0 },
+      end: { x: 0.5, y: 0.5 },
+      style,
+    });
+  });
+
+  it("redact continua sem estilo: a tarja é sempre preta e opaca", () => {
+    expect(buildDragAnnotation("redact", { x: 0, y: 0 }, { x: 0.2, y: 0.2 }, style)).toEqual({
+      kind: "redact",
+      box: { x: 0, y: 0, width: 0.2, height: 0.2 },
+    });
+  });
+
+  it("clique, caneta e recorte não geram anotação de arraste", () => {
+    expect(buildDragAnnotation("text", { x: 0, y: 0 }, { x: 1, y: 1 }, style)).toBeNull();
+    expect(buildDragAnnotation("marker", { x: 0, y: 0 }, { x: 1, y: 1 }, style)).toBeNull();
+    expect(buildDragAnnotation("pen", { x: 0, y: 0 }, { x: 1, y: 1 }, style)).toBeNull();
+    expect(buildDragAnnotation("crop", { x: 0, y: 0 }, { x: 1, y: 1 }, style)).toBeNull();
+  });
+
+  it("descarta cliques acidentais em todas as formas", () => {
+    const tiny = { x: 0.5, y: 0.5 };
+    const nearby = { x: 0.501, y: 0.5 };
+    for (const tool of ["arrow", "line", "rectangle", "ellipse", "highlight"] as const) {
+      const annotation = buildDragAnnotation(tool, tiny, nearby, style);
+      expect(annotation).not.toBeNull();
+      if (annotation !== null) expect(annotationIsMeaningful(annotation)).toBe(false);
+    }
+    expect(annotationIsMeaningful({ kind: "pen", points: [tiny], style })).toBe(false);
+    expect(annotationIsMeaningful({
+      kind: "pen",
+      points: [{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.3 }],
+      style,
+    })).toBe(true);
+  });
+});
+
+describe("traço da caneta", () => {
+  it("ignora pontos que não andaram o passo mínimo", () => {
+    const points = [{ x: 0.5, y: 0.5 }];
+    expect(appendPenPoint(points, { x: 0.5001, y: 0.5 })).toBe(false);
+    expect(points).toHaveLength(1);
+    expect(appendPenPoint(points, { x: 0.51, y: 0.5 })).toBe(true);
+    expect(points).toHaveLength(2);
+  });
+
+  it("prende os pontos dentro da imagem", () => {
+    const points: Array<{ x: number; y: number }> = [];
+    appendPenPoint(points, { x: -0.2, y: 1.4 });
+    expect(points[0]).toEqual({ x: 0, y: 1 });
+  });
+});
+
+describe("recorte", () => {
+  it("converte o marquee normalizado em pixels inteiros contidos no canvas", () => {
+    expect(cropRectFromBox({ x: 0.25, y: 0.25, width: 0.5, height: 0.5 }, 800, 600)).toEqual({
+      x: 200,
+      y: 150,
+      width: 400,
+      height: 300,
+    });
+  });
+
+  it("recusa uma área menor que o mínimo editável", () => {
+    expect(cropRectFromBox({ x: 0.5, y: 0.5, width: 0.005, height: 0.5 }, 800, 600)).toBeNull();
+    expect(cropRectFromBox({ x: 0, y: 0, width: 0, height: 0 }, 800, 600)).toBeNull();
+  });
+
+  it("nunca deixa o retângulo escapar do canvas", () => {
+    const rect = cropRectFromBox({ x: 0.9, y: 0.9, width: 0.4, height: 0.4 }, 1000, 1000);
+    expect(rect).toEqual({ x: 900, y: 900, width: 100, height: 100 });
+  });
+
+  it("o estilo padrão das formas preserva a cor histórica", () => {
+    expect(DEFAULT_SHAPE_STYLE).toEqual({ color: "#ff655f", stroke: 1 });
+  });
+});
+
+describe("ferramenta mover", () => {
+  const measure = (value: string, fontSize: number): number => value.length * (fontSize / 2);
+
+  it("acerta a seta pela proximidade do traço e erra longe dele", () => {
+    const arrow: Annotation = {
+      kind: "arrow",
+      start: { x: 0.1, y: 0.1 },
+      end: { x: 0.5, y: 0.5 },
+    };
+    // Diagonal de (70,70) a (350,350): o ponto (200,210) fica a ~7 px do traço.
+    expect(annotationHitTest(arrow, 200, 210, 700, 700, measure)).toBe(true);
+    expect(annotationHitTest(arrow, 200, 400, 700, 700, measure)).toBe(false);
+  });
+
+  it("retângulo pega pela borda e deixa o interior livre", () => {
+    const rectangle: Annotation = {
+      kind: "rectangle",
+      box: { x: 0.2, y: 0.2, width: 0.4, height: 0.4 },
+    };
+    // Borda esquerda em x=140; o centro (280, 280) não pertence à moldura.
+    expect(annotationHitTest(rectangle, 141, 280, 700, 700, measure)).toBe(true);
+    expect(annotationHitTest(rectangle, 280, 280, 700, 700, measure)).toBe(false);
+  });
+
+  it("redact e marca-texto pegam pelo interior preenchido", () => {
+    const redact: Annotation = { kind: "redact", box: { x: 0.2, y: 0.2, width: 0.4, height: 0.4 } };
+    expect(annotationHitTest(redact, 280, 280, 700, 700, measure)).toBe(true);
+  });
+
+  it("escolhe o objeto mais recente quando dois se sobrepõem", () => {
+    const annotations: Annotation[] = [
+      { kind: "redact", box: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } },
+      { kind: "marker", at: { x: 0.3, y: 0.3 }, number: 1 },
+    ];
+    expect(annotationAtPoint(annotations, 210, 210, 700, 700, measure)).toBe(1);
+    expect(annotationAtPoint(annotations, 100, 100, 700, 700, measure)).toBe(0);
+    expect(annotationAtPoint(annotations, 690, 690, 700, 700, measure)).toBeNull();
+  });
+
+  it("move o objeto inteiro e prende o delta na borda da imagem", () => {
+    const line: Annotation = {
+      kind: "line",
+      start: { x: 0.8, y: 0.5 },
+      end: { x: 0.95, y: 0.5 },
+    };
+    translateAnnotation(line, 0.2, 0.1);
+    // O delta X é preso em 0.05 para o ponto mais à direita não passar de 1.
+    expect(line.start.x).toBeCloseTo(0.85);
+    expect(line.end.x).toBeCloseTo(1);
+    expect(line.start.y).toBeCloseTo(0.6);
+
+    const pen: Annotation = {
+      kind: "pen",
+      points: [{ x: 0.1, y: 0.2 }, { x: 0.3, y: 0.4 }],
+    };
+    translateAnnotation(pen, -0.5, 0);
+    // Preso em -0.1: o primeiro ponto encosta na borda esquerda.
+    expect(pen.points[0]).toEqual({ x: 0, y: 0.2 });
+    expect(pen.points[1]?.x).toBeCloseTo(0.2);
   });
 });

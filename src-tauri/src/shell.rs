@@ -1,6 +1,6 @@
 use std::sync::{
     Arc, Mutex, MutexGuard,
-    atomic::{AtomicU8, Ordering},
+    atomic::{AtomicU8, AtomicU64, Ordering},
 };
 
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,14 @@ pub enum CaptureMode {
 pub struct CaptureSelectionContext {
     pub mode: CaptureMode,
     pub target: CaptureTarget,
+    /// Displays existentes ao abrir a seleção; o overlay só anuncia a troca por
+    /// Tab quando existe outro display para onde ir.
+    #[serde(default = "single_display")]
+    pub display_count: usize,
+}
+
+fn single_display() -> usize {
+    1
 }
 
 pub const RECORDING_RUNNING: u8 = 0;
@@ -58,7 +66,7 @@ pub enum StartDecision {
     FocusExisting(CoordinatorPhase),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureTarget {
     pub id: String,
@@ -180,6 +188,9 @@ pub struct RuntimeState {
     capture_in_flight: Mutex<bool>,
     hotkey_settings: Mutex<HotkeySettings>,
     shortcut_warnings: Mutex<Vec<String>>,
+    /// Geração da seleção ativa: o thread que segue o cursor entre displays
+    /// termina quando outra seleção assume, evitando dois seguidores vivos.
+    selection_epoch: AtomicU64,
 }
 
 impl RuntimeState {
@@ -197,6 +208,14 @@ impl RuntimeState {
 
     pub fn active_target(&self) -> AppResult<Option<CaptureTarget>> {
         Ok(self.active_selection()?.map(|selection| selection.target))
+    }
+
+    pub fn bump_selection_epoch(&self) -> u64 {
+        self.selection_epoch.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn selection_epoch(&self) -> u64 {
+        self.selection_epoch.load(Ordering::SeqCst)
     }
 
     pub fn current_asset(&self) -> AppResult<Option<CaptureAsset>> {
@@ -444,6 +463,7 @@ pub fn run() {
             commands::active_capture_context,
             commands::complete_region_capture,
             commands::cancel_region_capture,
+            commands::cycle_capture_display,
             commands::start_sequence_recording,
             commands::stop_sequence_recording,
             commands::cancel_sequence_recording,
@@ -761,12 +781,17 @@ pub fn begin_selection<R: Runtime>(
         }
         StartDecision::Started => {}
     }
+    let epoch = state.bump_selection_epoch();
 
     let setup = (|| -> AppResult<CaptureSelectionContext> {
         let target = display_under_cursor(app)?;
+        let display_count = enumerate_display_targets(app)
+            .map(|targets| targets.len().max(1))
+            .unwrap_or(1);
         let selection = CaptureSelectionContext {
             mode,
             target: target.clone(),
+            display_count,
         };
         let editor = required_window(app, "editor")?;
         state.set_restore_editor(editor.is_visible().unwrap_or(false))?;
@@ -786,7 +811,12 @@ pub fn begin_selection<R: Runtime>(
     })();
 
     match setup {
-        Ok(selection) => Ok(selection),
+        Ok(selection) => {
+            if selection.display_count > 1 {
+                spawn_display_follow(app, epoch);
+            }
+            Ok(selection)
+        }
         Err(error) => {
             let _ = required_window(app, "capture").and_then(|window| {
                 window.hide()?;
@@ -913,10 +943,7 @@ fn focus_active<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
 #[cfg(target_os = "windows")]
 fn cursor_monitor_target<R: Runtime>(_app: &AppHandle<R>) -> AppResult<CaptureTarget> {
     use windows::Win32::Foundation::POINT;
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFOEXW, MonitorFromPoint,
-    };
-    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
     use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
     // Tao's cross-platform cursor/monitor lookup misdetects the active display on
@@ -933,6 +960,15 @@ fn cursor_monitor_target<R: Runtime>(_app: &AppHandle<R>) -> AppResult<CaptureTa
             "Nenhum display contém o cursor.",
         ));
     }
+    target_from_monitor(monitor)
+}
+
+#[cfg(target_os = "windows")]
+fn target_from_monitor(
+    monitor: windows::Win32::Graphics::Gdi::HMONITOR,
+) -> AppResult<CaptureTarget> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFOEXW};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 
     let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize =
@@ -1019,6 +1055,199 @@ fn cursor_monitor_target<R: Runtime>(app: &AppHandle<R>) -> AppResult<CaptureTar
 fn display_under_cursor<R: Runtime>(app: &AppHandle<R>) -> AppResult<CaptureTarget> {
     cursor_monitor_target(app)
 }
+
+#[cfg(target_os = "windows")]
+fn enumerate_display_targets<R: Runtime>(_app: &AppHandle<R>) -> AppResult<Vec<CaptureTarget>> {
+    use windows::Win32::Foundation::{LPARAM, RECT, TRUE};
+    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    use windows::core::BOOL;
+
+    unsafe extern "system" fn collect(
+        monitor: HMONITOR,
+        _dc: HDC,
+        _clip: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
+        let monitors = unsafe { &mut *(data.0 as *mut Vec<HMONITOR>) };
+        monitors.push(monitor);
+        TRUE
+    }
+
+    // Mesmo racional Win32 cru de `cursor_monitor_target`: a enumeração precisa
+    // das coordenadas físicas exatas em setups com DPI misto.
+    let mut monitors: Vec<HMONITOR> = Vec::new();
+    let listed = unsafe {
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(std::ptr::addr_of_mut!(monitors) as isize),
+        )
+    };
+    if !listed.as_bool() {
+        return Err(AppError::capture_unavailable(
+            "O Windows não enumerou os displays ativos.",
+        ));
+    }
+    let mut targets = Vec::with_capacity(monitors.len());
+    for monitor in monitors {
+        targets.push(target_from_monitor(monitor)?);
+    }
+    sort_display_targets(&mut targets);
+    Ok(targets)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn enumerate_display_targets<R: Runtime>(app: &AppHandle<R>) -> AppResult<Vec<CaptureTarget>> {
+    let monitors = app.available_monitors().map_err(|_| {
+        AppError::capture_unavailable("Os displays ativos não puderam ser enumerados.")
+    })?;
+    let mut targets = Vec::with_capacity(monitors.len());
+    for monitor in monitors {
+        let position = monitor.position();
+        let size = monitor.size();
+        let name = monitor
+            .name()
+            .cloned()
+            .unwrap_or_else(|| "Display".to_string());
+        let scale_factor = monitor.scale_factor();
+        if !scale_factor.is_finite() || scale_factor <= 0.0 {
+            continue;
+        }
+        targets.push(CaptureTarget {
+            id: format!(
+                "{}:{}:{}:{}x{}",
+                name, position.x, position.y, size.width, size.height
+            ),
+            name,
+            origin_x: position.x,
+            origin_y: position.y,
+            width: size.width,
+            height: size.height,
+            scale_factor,
+        });
+    }
+    sort_display_targets(&mut targets);
+    Ok(targets)
+}
+
+/// Ordena esquerda→direita e depois cima→baixo, para que o Tab percorra os
+/// displays na ordem física em que o usuário os enxerga.
+fn sort_display_targets(targets: &mut [CaptureTarget]) {
+    targets.sort_by_key(|target| (target.origin_x, target.origin_y));
+}
+
+/// Puro para teste: o display seguinte na ordem visual, `None` quando não há
+/// outro para onde ir. Um alvo desconhecido recomeça no primeiro display.
+pub fn next_display_target(targets: &[CaptureTarget], current_id: &str) -> Option<CaptureTarget> {
+    if targets.len() < 2 {
+        return None;
+    }
+    match targets.iter().position(|target| target.id == current_id) {
+        Some(index) => targets.get((index + 1) % targets.len()).cloned(),
+        None => targets.first().cloned(),
+    }
+}
+
+/// Move a seleção ativa para outro display: reposiciona o overlay, atualiza o
+/// contexto compartilhado, reemite `capture-context` e reaquece o output DXGI.
+pub fn retarget_selection<R: Runtime>(
+    app: &AppHandle<R>,
+    target: CaptureTarget,
+) -> AppResult<CaptureSelectionContext> {
+    let state = app.state::<RuntimeState>();
+    if state.coordinator.phase()? != CoordinatorPhase::Selecting {
+        return Err(AppError::new(
+            "capture_state_changed",
+            "A seleção deixou de ser a operação ativa.",
+            true,
+        ));
+    }
+    if state.capture_in_flight()? {
+        return Err(AppError::new(
+            "capture_busy",
+            "A captura atual ainda está sendo materializada.",
+            true,
+        ));
+    }
+    let mut selection = state
+        .active_selection()?
+        .ok_or_else(|| AppError::internal("A seleção ativa perdeu a referência do display."))?;
+    if selection.target.id == target.id {
+        return Ok(selection);
+    }
+    selection.target = target.clone();
+
+    let capture = required_window(app, "capture")?;
+    capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
+    capture.set_size(PhysicalSize::new(target.width, target.height))?;
+    capture.set_focus()?;
+    state.set_active_selection(Some(selection.clone()))?;
+    capture.emit("capture-context", &selection)?;
+    prewarm_capture_target(target.bounds());
+    Ok(selection)
+}
+
+pub fn cycle_selection_display<R: Runtime>(
+    app: &AppHandle<R>,
+) -> AppResult<CaptureSelectionContext> {
+    let state = app.state::<RuntimeState>();
+    let selection = state
+        .active_selection()?
+        .ok_or_else(|| AppError::internal("A seleção ativa perdeu a referência do display."))?;
+    let targets = enumerate_display_targets(app)?;
+    match next_display_target(&targets, &selection.target.id) {
+        Some(next) => retarget_selection(app, next),
+        None => Ok(selection),
+    }
+}
+
+/// Segue o cursor entre displays durante a fase de seleção: quando ele cruza
+/// para outro monitor sem arraste em andamento, o overlay muda junto. O disparo
+/// é por borda — só a *mudança* de display do cursor reposiciona — para que uma
+/// troca explícita via Tab não seja desfeita pela sondagem.
+#[cfg(target_os = "windows")]
+fn spawn_display_follow<R: Runtime>(app: &AppHandle<R>, epoch: u64) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut cursor_display: Option<String> = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            let state = app.state::<RuntimeState>();
+            if state.selection_epoch() != epoch {
+                break;
+            }
+            if state.coordinator.phase().ok() != Some(CoordinatorPhase::Selecting) {
+                break;
+            }
+            let Ok(in_flight) = state.capture_in_flight() else {
+                break;
+            };
+            if in_flight {
+                continue;
+            }
+            // Botão físico pressionado (esquerdo ou trocado): arraste em
+            // andamento, o overlay não muda de display embaixo do usuário.
+            let left = (unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } as u16) & 0x8000 != 0;
+            let right = (unsafe { GetAsyncKeyState(i32::from(VK_RBUTTON.0)) } as u16) & 0x8000 != 0;
+            if left || right {
+                continue;
+            }
+            let Ok(under_cursor) = cursor_monitor_target(&app) else {
+                continue;
+            };
+            let previous = cursor_display.replace(under_cursor.id.clone());
+            if previous.is_some_and(|id| id != under_cursor.id) {
+                let _ = retarget_selection(&app, under_cursor);
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn spawn_display_follow<R: Runtime>(_app: &AppHandle<R>, _epoch: u64) {}
 
 fn position_launcher_under_cursor<R: Runtime>(launcher: &WebviewWindow<R>) -> AppResult<()> {
     let target = cursor_monitor_target(launcher.app_handle())?;
@@ -1128,5 +1357,61 @@ mod tests {
             tray_presentation(SessionState::default()),
             tray_presentation(SessionState::SignedOut)
         );
+    }
+
+    fn display(id: &str, origin_x: i32, origin_y: i32) -> CaptureTarget {
+        CaptureTarget {
+            id: id.to_string(),
+            name: id.to_string(),
+            origin_x,
+            origin_y,
+            width: 1920,
+            height: 1080,
+            scale_factor: 1.0,
+        }
+    }
+
+    #[test]
+    fn tab_cycles_displays_in_visual_order_and_wraps() {
+        let targets = vec![display("a", -1920, 0), display("b", 0, 0), display("c", 1920, 0)];
+
+        assert_eq!(next_display_target(&targets, "a").map(|t| t.id), Some("b".into()));
+        assert_eq!(next_display_target(&targets, "b").map(|t| t.id), Some("c".into()));
+        assert_eq!(next_display_target(&targets, "c").map(|t| t.id), Some("a".into()));
+    }
+
+    #[test]
+    fn a_single_display_has_nowhere_to_go() {
+        assert_eq!(
+            next_display_target(&[display("only", 0, 0)], "only"),
+            None
+        );
+        assert_eq!(next_display_target(&[], "missing"), None);
+    }
+
+    /// O display ativo pode ter sido desconectado entre a seleção e o Tab; a
+    /// troca recomeça no primeiro display em vez de falhar.
+    #[test]
+    fn an_unknown_target_falls_back_to_the_first_display() {
+        let targets = vec![display("a", 0, 0), display("b", 1920, 0)];
+
+        assert_eq!(
+            next_display_target(&targets, "unplugged").map(|t| t.id),
+            Some("a".into())
+        );
+    }
+
+    #[test]
+    fn targets_sort_left_to_right_then_top_to_bottom() {
+        let mut targets = vec![
+            display("right", 1920, 0),
+            display("upper-left", -1920, -1080),
+            display("lower-left", -1920, 0),
+            display("primary", 0, 0),
+        ];
+
+        sort_display_targets(&mut targets);
+        let order: Vec<&str> = targets.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(order, ["upper-left", "lower-left", "primary", "right"]);
     }
 }

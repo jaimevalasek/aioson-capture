@@ -48,6 +48,17 @@ function clampPoint(event: PointerEvent): Point {
   };
 }
 
+export function overlayShortcutHint(displayCount: number): string {
+  const base = "Esc cancela · setas posicionam · Enter confirma";
+  return displayCount > 1 ? `${base} · Tab troca de display` : base;
+}
+
+export function overlayContextStatus(context: CaptureSelectionContext): string {
+  return context.displayCount > 1
+    ? `Display ${context.target.name} · leve o cursor a outro monitor ou use Tab.`
+    : `Display ${context.target.name} · arraste sem cruzar a borda.`;
+}
+
 export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): void {
   root.className = "surface surface--capture";
   root.innerHTML = `
@@ -72,6 +83,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   const sizeNode = root.querySelector<HTMLElement>('[data-role="size"]');
   const statusNode = root.querySelector<HTMLElement>('[data-role="status"]');
   const instructionNode = root.querySelector<HTMLElement>('[data-role="instruction"]');
+  const shortcutNode = root.querySelector<HTMLElement>('[data-role="shortcut"]');
   let context: CaptureSelectionContext | null = null;
   let start: Point | null = null;
   let selection: PhysicalRect | null = null;
@@ -175,6 +187,23 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
       return;
     }
 
+    if (event.key === "Tab") {
+      // O foco não deve circular dentro do overlay; a tecla pertence à troca
+      // de display e vira no-op com um monitor só ou durante um arraste.
+      event.preventDefault();
+      if (busy || start !== null || context === null || context.displayCount < 2) {
+        return;
+      }
+      void bridge.cycleCaptureDisplay().catch((error: unknown) => {
+        const message =
+          error instanceof NativeBridgeError
+            ? error.message
+            : "A troca de display não pôde ser concluída.";
+        setStatus(message, true);
+      });
+      return;
+    }
+
     if (event.key === "Enter") {
       event.preventDefault();
       void finishSelection();
@@ -209,7 +238,10 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
       instructionNode.textContent =
         nextContext.mode === "recording" ? "Arraste a região para gravar" : "Arraste para capturar";
     }
-    setStatus(`Display ${nextContext.target.name} · arraste sem cruzar a borda.`);
+    if (shortcutNode !== null) {
+      shortcutNode.textContent = overlayShortcutHint(nextContext.displayCount);
+    }
+    setStatus(overlayContextStatus(nextContext));
   };
 
   void bridge.onCaptureContext(acceptContext);

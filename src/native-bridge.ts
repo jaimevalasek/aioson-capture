@@ -179,6 +179,11 @@ export const nativeBridge = {
     return callNative<void>("cancel_region_capture");
   },
 
+  /** Tab no overlay: move a seleção para o próximo display na ordem visual. */
+  cycleCaptureDisplay(): Promise<CaptureSelectionContext> {
+    return callNative<CaptureSelectionContext>("cycle_capture_display");
+  },
+
   startSequenceRecording(selection: RegionSelection): Promise<SequenceSession> {
     return callNative<SequenceSession>("start_sequence_recording", { selection });
   },
@@ -223,9 +228,17 @@ export const nativeBridge = {
     return callNative<ArrayBuffer>("read_asset_preview", { path });
   },
 
-  saveEditedAsset(assetId: string, png: ArrayBuffer): Promise<CaptureAsset> {
+  /** As dimensões acompanham o PNG porque o recorte pode tê-las mudado. */
+  saveEditedAsset(
+    assetId: string,
+    png: ArrayBuffer,
+    width: number,
+    height: number,
+  ): Promise<CaptureAsset> {
     return callNativeBinary<CaptureAsset>("save_edited_asset", png, {
       "x-aioson-asset-id": assetId,
+      "x-aioson-edit-width": String(width),
+      "x-aioson-edit-height": String(height),
     });
   },
 

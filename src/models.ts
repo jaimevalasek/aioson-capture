@@ -27,6 +27,8 @@ export interface RegionSelection {
 export interface CaptureSelectionContext {
   mode: CaptureMode;
   target: CaptureTarget;
+  /** Displays existentes ao abrir a seleção; > 1 habilita a troca por Tab. */
+  displayCount: number;
 }
 
 export interface CaptureAsset {

@@ -249,6 +249,13 @@ pub fn cancel_region_capture(app: AppHandle) -> AppResult<()> {
     shell::cancel_selection(&app)
 }
 
+/// Tab no overlay: leva a seleção ativa para o próximo display na ordem visual.
+/// Com um único display a chamada é um no-op que devolve o contexto atual.
+#[tauri::command]
+pub fn cycle_capture_display(app: AppHandle) -> AppResult<CaptureSelectionContext> {
+    shell::cycle_selection_display(&app)
+}
+
 #[tauri::command]
 pub fn start_sequence_recording(
     app: AppHandle,
@@ -767,13 +774,44 @@ pub fn save_edited_asset(
             ));
         }
     };
-    let asset = editor::require_asset_by_id(state.current_asset()?, asset_id)?;
+    let mut asset = editor::require_asset_by_id(state.current_asset()?, asset_id)?;
+    // O recorte muda as dimensões da captura: o editor declara as novas nos
+    // headers e o PNG precisa bater exatamente com elas (verificado no persist).
+    let width = parse_dimension_header(header_value(&request, "x-aioson-edit-width"))?
+        .unwrap_or(asset.width);
+    let height = parse_dimension_header(header_value(&request, "x-aioson-edit-height"))?
+        .unwrap_or(asset.height);
     let expected = PathBuf::from(&asset.path);
     let managed = assets::validate_exact_png(&expected, &asset.path)?;
-    editor::persist_flattened_png(&managed, bytes, asset.width, asset.height)?;
+    editor::persist_flattened_png(&managed, bytes, width, height)?;
+    asset.width = width;
+    asset.height = height;
     state.update_current_asset(asset.clone(), true)?;
     update_catalog_asset(&app, &asset, true)?;
     Ok(asset)
+}
+
+fn header_value<'request>(request: &'request Request<'_>, name: &str) -> Option<&'request str> {
+    request.headers().get(name).and_then(|value| value.to_str().ok())
+}
+
+/// Dimensão declarada pelo editor: ausente é válido (dims atuais do asset);
+/// presente precisa ser um inteiro positivo.
+fn parse_dimension_header(value: Option<&str>) -> AppResult<Option<u32>> {
+    let Some(raw) = value else {
+        return Ok(None);
+    };
+    raw.parse::<u32>()
+        .ok()
+        .filter(|parsed| *parsed > 0)
+        .map(Some)
+        .ok_or_else(|| {
+            AppError::new(
+                "invalid_edit",
+                "As dimensões declaradas pelo editor são inválidas.",
+                true,
+            )
+        })
 }
 
 fn app_local_data<R: Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
@@ -1269,6 +1307,21 @@ pub fn read_history_frame_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sem header o editor antigo continua válido: valem as dims do asset.
+    #[test]
+    fn an_absent_edit_dimension_falls_back_to_the_asset() {
+        assert_eq!(parse_dimension_header(None).unwrap(), None);
+    }
+
+    #[test]
+    fn a_declared_edit_dimension_must_be_a_positive_integer() {
+        assert_eq!(parse_dimension_header(Some("1280")).unwrap(), Some(1280));
+        assert!(parse_dimension_header(Some("0")).is_err());
+        assert!(parse_dimension_header(Some("-4")).is_err());
+        assert!(parse_dimension_header(Some("abc")).is_err());
+        assert!(parse_dimension_header(Some("12.5")).is_err());
+    }
 
     #[test]
     fn never_asks_the_resizer_to_enlarge_a_small_capture() {

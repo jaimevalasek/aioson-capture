@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  overlayContextStatus,
+  overlayShortcutHint,
   physicalRectFromCss,
   rectFromPoints,
   selectionIsLargeEnough,
@@ -48,5 +50,22 @@ describe("free drag selection", () => {
       width: 60,
       height: 190,
     });
+  });
+});
+
+describe("multi-display hints", () => {
+  it("announces Tab only when there is another display to go to", () => {
+    expect(overlayShortcutHint(1)).toBe("Esc cancela · setas posicionam · Enter confirma");
+    expect(overlayShortcutHint(2)).toBe(
+      "Esc cancela · setas posicionam · Enter confirma · Tab troca de display",
+    );
+  });
+
+  it("teaches how to reach the other monitor in the status line", () => {
+    const multi = overlayContextStatus({ mode: "screenshot", target, displayCount: 3 });
+    const single = overlayContextStatus({ mode: "screenshot", target, displayCount: 1 });
+
+    expect(multi).toBe("Display Display 2 · leve o cursor a outro monitor ou use Tab.");
+    expect(single).toBe("Display Display 2 · arraste sem cruzar a borda.");
   });
 });

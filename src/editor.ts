@@ -2,6 +2,80 @@ import type { CaptureAsset, HotkeySettings } from "./models";
 import type { NativeBridge } from "./native-bridge";
 import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { appChromeMarkup, wireAppChrome } from "./chrome";
+import {
+  DEFAULT_SHAPE_STYLE,
+  DEFAULT_TEXT_STYLE,
+  EDITOR_TOOLS,
+  SHAPE_COLORS,
+  STROKE_OPTIONS,
+  TEXT_BACKGROUNDS,
+  TEXT_COLORS,
+  annotationAtPoint,
+  annotationIsMeaningful,
+  appendPenPoint,
+  boundsContainPoint,
+  buildDragAnnotation,
+  clampPoint,
+  clampTextScale,
+  cropRectFromBox,
+  drawAnnotation,
+  isShapeTool,
+  moveKeyboardPoint,
+  nextMarkerNumber,
+  normalizeBox,
+  textAnnotationBounds,
+  textFont,
+  translateAnnotation,
+  TEXT_SCALE_STEP,
+  type Annotation,
+  type EditorTool,
+  type NormalizedBox,
+  type NormalizedPoint,
+  type ShapeStyle,
+  type TextAnnotation,
+  type TextStyle,
+} from "./editor-tools";
+
+// O modelo das anotações mora em editor-tools.ts; os re-exports preservam o
+// contrato público deste módulo (testes e superfícies importam daqui).
+export {
+  DEFAULT_SHAPE_STYLE,
+  DEFAULT_TEXT_STYLE,
+  EDITOR_TOOLS,
+  MAX_TEXT_SCALE,
+  MIN_TEXT_SCALE,
+  SHAPE_COLORS,
+  STROKE_OPTIONS,
+  TEXT_BACKGROUNDS,
+  TEXT_COLORS,
+  TEXT_SCALE_STEP,
+  annotationAtPoint,
+  annotationHitTest,
+  annotationIsMeaningful,
+  appendPenPoint,
+  boundsContainPoint,
+  buildDragAnnotation,
+  clampPoint,
+  clampTextScale,
+  cropRectFromBox,
+  moveKeyboardPoint,
+  nextMarkerNumber,
+  normalizeBox,
+  penPathLength,
+  textAnnotationBounds,
+  textFont,
+  textFontSize,
+  textPadding,
+  translateAnnotation,
+  type Annotation,
+  type EditorTool,
+  type NormalizedBox,
+  type NormalizedPoint,
+  type ShapeStyle,
+  type TextAnnotation,
+  type TextBounds,
+  type TextStyle,
+} from "./editor-tools";
 
 export interface CaptureEditorOptions {
   listenForCaptureEvents?: boolean;
@@ -12,134 +86,38 @@ export interface CaptureEditorOptions {
   openHotkeysOnMount?: boolean;
 }
 
-export const EDITOR_TOOLS = ["redact", "arrow", "rectangle", "text", "marker"] as const;
-export type EditorTool = (typeof EDITOR_TOOLS)[number];
-
-export interface NormalizedPoint {
-  x: number;
-  y: number;
-}
-
-export interface NormalizedBox extends NormalizedPoint {
-  width: number;
-  height: number;
-}
-
-export interface TextStyle {
-  color: string;
-  /** `null` desenha o texto direto sobre a captura, sem tarja atrás. */
-  background: string | null;
-  /** Multiplicador sobre o tamanho base, que já acompanha a resolução da captura. */
-  scale: number;
-}
-
-export type Annotation =
-  | { kind: "redact"; box: NormalizedBox }
-  | { kind: "rectangle"; box: NormalizedBox }
-  | { kind: "arrow"; start: NormalizedPoint; end: NormalizedPoint }
-  | { kind: "text"; at: NormalizedPoint; value: string; style: TextStyle }
-  | { kind: "marker"; at: NormalizedPoint; number: number };
-
-export type TextAnnotation = Extract<Annotation, { kind: "text" }>;
-
-export const TEXT_COLORS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "#ffffff", label: "Branco" },
-  { value: "#ff655f", label: "Vermelho" },
-  { value: "#a6ef70", label: "Verde" },
-  { value: "#e7b95c", label: "Âmbar" },
-  { value: "#050708", label: "Preto" },
-];
-
-export const TEXT_BACKGROUNDS: ReadonlyArray<{ value: string | null; label: string }> = [
-  { value: "rgba(5, 7, 8, 0.88)", label: "Escuro" },
-  { value: "rgba(255, 255, 255, 0.92)", label: "Claro" },
-  { value: null, label: "Sem fundo" },
-];
-
-export const DEFAULT_TEXT_STYLE: TextStyle = {
-  color: "#ffffff",
-  background: "rgba(5, 7, 8, 0.88)",
-  scale: 1,
-};
-
-export const MIN_TEXT_SCALE = 0.5;
-export const MAX_TEXT_SCALE = 4;
-export const TEXT_SCALE_STEP = 0.25;
-
-export function clampTextScale(scale: number): number {
-  if (!Number.isFinite(scale)) return DEFAULT_TEXT_STYLE.scale;
-  const stepped = Math.round(scale / TEXT_SCALE_STEP) * TEXT_SCALE_STEP;
-  return Math.min(MAX_TEXT_SCALE, Math.max(MIN_TEXT_SCALE, Number(stepped.toFixed(2))));
-}
-
-/** Fonte única para medir e para desenhar; se divergirem, a caixa não bate no texto. */
-export function textFont(fontSize: number): string {
-  return `600 ${fontSize}px system-ui, sans-serif`;
-}
-
-/**
- * Tamanho em pixels do canvas. Acompanha a resolução da captura — um recorte de
- * 4K não pode receber a mesma fonte de um de 400 px — e só então aplica o
- * multiplicador escolhido pelo usuário.
- */
-export function textFontSize(style: TextStyle, canvasWidth: number, canvasHeight: number): number {
-  const resolution = Math.max(1, Math.min(canvasWidth, canvasHeight) / 700);
-  return Math.max(10, Math.round(20 * resolution * clampTextScale(style.scale)));
-}
-
-export function textPadding(fontSize: number): number {
-  return Math.max(5, Math.round(fontSize * 0.3));
-}
-
-export interface TextBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/**
- * Caixa desenhada do texto, em pixels do canvas. `measureWidth` é injetado porque
- * a largura real vem do contexto 2D: assim a geometria — que decide o acerto do
- * clique e o arrasto — fica verificável sem um canvas de verdade.
- *
- * A âncora `at` é a linha de base do texto, como no desenho: a caixa sobe a
- * altura da fonte a partir dela.
- */
-export function textAnnotationBounds(
-  annotation: TextAnnotation,
-  canvasWidth: number,
-  canvasHeight: number,
-  measureWidth: (value: string, fontSize: number) => number,
-): TextBounds {
-  const fontSize = textFontSize(annotation.style, canvasWidth, canvasHeight);
-  const padding = textPadding(fontSize);
-  return {
-    x: annotation.at.x * canvasWidth - padding,
-    y: annotation.at.y * canvasHeight - fontSize - padding,
-    width: measureWidth(annotation.value, fontSize) + padding * 2,
-    height: fontSize + padding * 2,
-  };
-}
-
-export function boundsContainPoint(bounds: TextBounds, x: number, y: number): boolean {
-  return x >= bounds.x
-    && x <= bounds.x + bounds.width
-    && y >= bounds.y
-    && y <= bounds.y + bounds.height;
-}
-
 const TOOL_LABELS: Record<EditorTool, string> = {
+  move: "Mover",
   redact: "Redact",
   arrow: "Seta",
+  line: "Linha",
   rectangle: "Retângulo",
+  ellipse: "Elipse",
+  pen: "Caneta",
+  highlight: "Marca-texto",
   text: "Texto",
   marker: "Marcador",
+  crop: "Recortar",
+};
+
+/** Ícones da toolbar (stroke herda currentColor); o nome vive no tooltip. */
+const TOOL_ICONS: Record<EditorTool | "undo" | "redo", string> = {
+  move: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l7 17 2.2-7.2L22 10.5z"/></svg>',
+  redact: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="1" class="icon-fill"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M19 5h-7M19 5v7"/></svg>',
+  line: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg>',
+  rectangle: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>',
+  ellipse: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="5.5"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5l4 4L8 20l-5 1 1-5z"/></svg>',
+  highlight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l-5 5M14 4l6 6-8.5 8.5L5 12z"/></svg>',
+  text: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13"/></svg>',
+  marker: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M11 9.5l2-1.5V16"/></svg>',
+  crop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14M3 7h14v14"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12h-2"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l5 5-5 5M21 10H10a6 6 0 0 0 0 12h-2"/></svg>',
 };
 
 const AUTOSAVE_DELAY_MS = 280;
-const ANNOTATION_COLOR = "#ff655f";
-const REDACT_COLOR = "#050708";
 
 export const SETTINGS_GEAR_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.2 13.6a1.8 1.8 0 0 0 .36 1.98l.05.05a2.1 2.1 0 1 1-2.97 2.97l-.05-.05a1.8 1.8 0 0 0-1.98-.36 1.8 1.8 0 0 0-1.09 1.65V20a2.1 2.1 0 1 1-4.2 0v-.09a1.8 1.8 0 0 0-1.18-1.65 1.8 1.8 0 0 0-1.98.36l-.05.05a2.1 2.1 0 1 1-2.97-2.97l.05-.05a1.8 1.8 0 0 0 .36-1.98 1.8 1.8 0 0 0-1.65-1.09H4a2.1 2.1 0 1 1 0-4.2h.09a1.8 1.8 0 0 0 1.65-1.18 1.8 1.8 0 0 0-.36-1.98l-.05-.05A2.1 2.1 0 1 1 8.3 4.84l.05.05a1.8 1.8 0 0 0 1.98.36H10.4A1.8 1.8 0 0 0 11.49 3.6V3.5a2.1 2.1 0 1 1 4.2 0v.1a1.8 1.8 0 0 0 1.09 1.64 1.8 1.8 0 0 0 1.98-.36l.05-.05a2.1 2.1 0 1 1 2.97 2.97l-.05.05a1.8 1.8 0 0 0-.36 1.98v.09a1.8 1.8 0 0 0 1.65 1.09H23a2.1 2.1 0 1 1 0 4.2h-.1a1.8 1.8 0 0 0-1.65 1.09Z"/></svg>';
@@ -183,50 +161,23 @@ export function retentionLabel(asset: CaptureAsset, nowMs = Date.now()): string 
   return `Expira em ${remainingHours} h`;
 }
 
-export function clampPoint(point: NormalizedPoint): NormalizedPoint {
-  return {
-    x: Math.min(1, Math.max(0, point.x)),
-    y: Math.min(1, Math.max(0, point.y)),
-  };
-}
+/**
+ * Uma entrada da pilha de undo/redo. `add`/`delete` carregam a anotação
+ * envolvida; `crop` guarda o estado inteiro do outro lado da operação — quem
+ * desfaz um recorte guarda o estado recortado para o refazer, e vice-versa.
+ */
+type CropOp = {
+  type: "crop";
+  base: HTMLImageElement | HTMLCanvasElement;
+  annotations: Annotation[];
+  width: number;
+  height: number;
+};
 
-export function moveKeyboardPoint(
-  point: NormalizedPoint,
-  key: string,
-  coarse = false,
-): NormalizedPoint {
-  const step = coarse ? 0.1 : 0.02;
-  const delta: Record<string, NormalizedPoint> = {
-    ArrowLeft: { x: -step, y: 0 },
-    ArrowRight: { x: step, y: 0 },
-    ArrowUp: { x: 0, y: -step },
-    ArrowDown: { x: 0, y: step },
-  };
-  const movement = delta[key];
-  return movement === undefined
-    ? clampPoint(point)
-    : clampPoint({ x: point.x + movement.x, y: point.y + movement.y });
-}
-
-export function normalizeBox(start: NormalizedPoint, end: NormalizedPoint): NormalizedBox {
-  const first = clampPoint(start);
-  const last = clampPoint(end);
-  return {
-    x: Math.min(first.x, last.x),
-    y: Math.min(first.y, last.y),
-    width: Math.abs(last.x - first.x),
-    height: Math.abs(last.y - first.y),
-  };
-}
-
-export function nextMarkerNumber(annotations: readonly Annotation[]): number {
-  return annotations.reduce(
-    (highest, annotation) => annotation.kind === "marker"
-      ? Math.max(highest, annotation.number)
-      : highest,
-    0,
-  ) + 1;
-}
+type EditOp =
+  | { type: "add"; annotation: Annotation }
+  | { type: "delete"; annotation: Annotation; index: number }
+  | CropOp;
 
 export class EditRevisionState {
   #revision = 0;
@@ -257,11 +208,25 @@ export class CaptureEditor {
   readonly #revisions = new EditRevisionState();
   #asset: CaptureAsset | null = null;
   #previewUrl: string | null = null;
-  #baseImage: HTMLImageElement | null = null;
+  /** Imagem original ou, depois de um recorte, o canvas achatado que virou base. */
+  #baseImage: HTMLImageElement | HTMLCanvasElement | null = null;
   #canvas: HTMLCanvasElement | null = null;
   #annotations: Annotation[] = [];
   #draft: Annotation | null = null;
+  /** Operações aplicadas, para Undo; desfazer move a entrada para o redo. */
+  #history: EditOp[] = [];
+  #redoStack: EditOp[] = [];
   #tool: EditorTool = "redact";
+  /** Cor e espessura das próximas formas; espelhado no painel da ferramenta. */
+  #shapeStyle: ShapeStyle = { ...DEFAULT_SHAPE_STYLE };
+  /** Pontos acumulados do traço da caneta durante o arraste. */
+  #penPoints: NormalizedPoint[] | null = null;
+  /** Marquee do recorte em andamento; não é anotação e nunca entra no PNG. */
+  #cropDraft: NormalizedBox | null = null;
+  /** Objeto agarrado pela ferramenta Mover e o último ponto do arrasto. */
+  #moveGrab: { index: number; last: NormalizedPoint } | null = null;
+  /** Objeto pego pelo fluxo de teclado da ferramenta Mover. */
+  #keyboardMoveIndex: number | null = null;
   #dragStart: NormalizedPoint | null = null;
   #pointerId: number | null = null;
   /** Índice em `#annotations` do texto selecionado; `null` sem seleção. */
@@ -326,9 +291,10 @@ export class CaptureEditor {
             </div>
             <figure class="editor-canvas" data-role="canvas-shell" hidden>
               <div class="editor-toolstrip" role="toolbar" aria-label="Ferramentas de anotação">
-                ${EDITOR_TOOLS.map((tool) => `<button type="button" data-tool="${tool}" aria-pressed="${tool === this.#tool}">${TOOL_LABELS[tool]}</button>`).join("")}
+                ${EDITOR_TOOLS.map((tool) => `<button type="button" data-tool="${tool}" aria-pressed="${tool === this.#tool}" title="${TOOL_LABELS[tool]}" aria-label="${TOOL_LABELS[tool]}">${TOOL_ICONS[tool]}</button>`).join("")}
                 <span class="editor-toolstrip__divider" aria-hidden="true"></span>
-                <button type="button" data-action="undo" disabled>Undo</button>
+                <button type="button" data-action="undo" disabled title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${TOOL_ICONS.undo}</button>
+                <button type="button" data-action="redo" disabled title="Refazer (Ctrl+Y)" aria-label="Refazer">${TOOL_ICONS.redo}</button>
               </div>
               <div class="editor-canvas__viewport">
                 <canvas data-role="edit-canvas" tabindex="0" aria-label="Captura editável. Arraste com o mouse ou use as setas e Enter para aplicar a ferramenta selecionada."></canvas>
@@ -370,6 +336,20 @@ export class CaptureEditor {
                 </div>
                 <p class="text-options__hint" data-role="text-hint"></p>
               </div>
+              <div class="text-options" data-role="shape-option" hidden>
+                <div class="text-options__row">
+                  <span class="eyebrow">COR</span>
+                  <div class="swatches" role="group" aria-label="Cor da forma">
+                    ${SHAPE_COLORS.map((color) => `<button class="swatch" data-action="shape-color" data-value="${color.value}" type="button" style="--swatch: ${color.value}" title="${color.label}" aria-label="${color.label}"></button>`).join("")}
+                  </div>
+                </div>
+                <div class="text-options__row">
+                  <span class="eyebrow">TRAÇO</span>
+                  <div class="stepper" role="group" aria-label="Espessura do traço">
+                    ${STROKE_OPTIONS.map((option) => `<button data-action="shape-stroke" data-value="${option.value}" type="button" aria-pressed="false" title="${option.label}" aria-label="Traço ${option.label.toLowerCase()}">${option.label.charAt(0)}</button>`).join("")}
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="inspector-actions">
               <button class="button button--secondary" data-action="copy-image" type="button" disabled aria-describedby="copy-image-hint" title="Coloca esta imagem na área de transferência para colar em outro programa. Para copiar o caminho do arquivo, use Ctrl+C.">Copiar imagem</button>
@@ -395,7 +375,7 @@ export class CaptureEditor {
 
         <footer class="editor-statusbar">
           <span data-role="status" aria-live="polite">Aplicativo residente.</span>
-          <span><kbd>Setas</kbd> + <kbd>Enter</kbd> anotam · <kbd>Ctrl C</kbd> salva e copia · <kbd>Ctrl Z</kbd> desfaz · <kbd>Esc</kbd> fecha</span>
+          <span><kbd>Setas</kbd> + <kbd>Enter</kbd> anotam · <kbd>Ctrl C</kbd> salva e copia · <kbd>Ctrl Z</kbd> desfaz · <kbd>Ctrl Y</kbd> refaz · <kbd>Esc</kbd> fecha</span>
         </footer>
       </section>
     `;
@@ -442,6 +422,12 @@ export class CaptureEditor {
     this.#asset = asset;
     this.#annotations = [];
     this.#draft = null;
+    this.#history = [];
+    this.#redoStack = [];
+    this.#penPoints = null;
+    this.#cropDraft = null;
+    this.#moveGrab = null;
+    this.#keyboardMoveIndex = null;
     // A captura anterior foi achatada no PNG: um índice guardado apontaria para
     // uma anotação que não existe mais.
     this.#selectedText = null;
@@ -470,6 +456,7 @@ export class CaptureEditor {
       this.#baseImage = image;
       this.#canvas.width = asset.width;
       this.#canvas.height = asset.height;
+      this.#canvas.style.cursor = this.#tool === "move" ? "move" : "crosshair";
       this.#renderCanvas();
       shell?.removeAttribute("hidden");
       empty?.setAttribute("hidden", "");
@@ -549,7 +536,9 @@ export class CaptureEditor {
       this.#options.onAccountRequested?.();
     });
     this.#root.querySelector('[data-action="undo"]')?.addEventListener("click", () => this.#undo());
+    this.#root.querySelector('[data-action="redo"]')?.addEventListener("click", () => this.#redo());
     this.#bindTextOptions();
+    this.#bindShapeOptions();
     for (const button of this.#root.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
       button.addEventListener("click", () => {
         const tool = button.dataset.tool as EditorTool | undefined;
@@ -600,7 +589,13 @@ export class CaptureEditor {
       }
       if (!textual && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault();
-        this.#undo();
+        if (event.shiftKey) this.#redo();
+        else this.#undo();
+        return;
+      }
+      if (!textual && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        this.#redo();
         return;
       }
       if (shouldHandleCopyShortcut(event.key, event.ctrlKey || event.metaKey, tagName, target?.isContentEditable ?? false)) {
@@ -620,9 +615,20 @@ export class CaptureEditor {
   #handleCanvasKeydown(event: KeyboardEvent): boolean {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
       event.preventDefault();
+      const previousPoint = this.#keyboardPoint;
       this.#keyboardPoint = moveKeyboardPoint(this.#keyboardPoint, event.key, event.shiftKey);
+      if (this.#tool === "move" && this.#keyboardMoveIndex !== null) {
+        const grabbed = this.#annotations[this.#keyboardMoveIndex];
+        if (grabbed !== undefined) {
+          translateAnnotation(
+            grabbed,
+            this.#keyboardPoint.x - previousPoint.x,
+            this.#keyboardPoint.y - previousPoint.y,
+          );
+        }
+      }
       if (this.#keyboardStart !== null && this.#tool !== "text" && this.#tool !== "marker") {
-        this.#draft = this.#dragAnnotation(this.#keyboardStart, this.#keyboardPoint);
+        this.#applyKeyboardDraft(this.#keyboardStart, this.#keyboardPoint);
       }
       this.#setStatus(
         `Cursor em ${Math.round(this.#keyboardPoint.x * 100)}%, ${Math.round(this.#keyboardPoint.y * 100)}%. ${this.#keyboardStart === null ? "Pressione Enter para aplicar." : "Pressione Enter para concluir."}`,
@@ -630,10 +636,16 @@ export class CaptureEditor {
       this.#renderCanvas();
       return true;
     }
-    if (event.key === "Escape" && this.#keyboardStart !== null) {
+    if (event.key === "Escape" && (this.#keyboardStart !== null || this.#keyboardMoveIndex !== null)) {
       event.preventDefault();
       this.#keyboardStart = null;
       this.#draft = null;
+      this.#cropDraft = null;
+      if (this.#keyboardMoveIndex !== null) {
+        // Os deslocamentos já aplicados ficam; soltar apenas encerra o gesto.
+        this.#keyboardMoveIndex = null;
+        this.#touchAnnotations("Salvando posição…");
+      }
       this.#setStatus("Aplicação por teclado cancelada; a captura continua aberta.");
       this.#renderCanvas();
       return true;
@@ -641,6 +653,22 @@ export class CaptureEditor {
     if (event.key !== "Enter" && event.key !== " ") return false;
 
     event.preventDefault();
+    if (this.#tool === "move") {
+      if (this.#keyboardMoveIndex === null) {
+        const hit = this.#annotationAt(this.#keyboardPoint);
+        if (hit === null) {
+          this.#setStatus("Nenhum objeto sob o cursor. Aproxime com as setas e pressione Enter.", true);
+        } else {
+          this.#keyboardMoveIndex = hit;
+          this.#setStatus("Objeto pego. Mova com as setas e pressione Enter para soltar.");
+        }
+      } else {
+        this.#keyboardMoveIndex = null;
+        this.#touchAnnotations("Salvando posição…");
+        this.#setStatus("Objeto reposicionado.");
+      }
+      return true;
+    }
     if (this.#tool === "text") {
       const input = this.#root.querySelector<HTMLInputElement>('[data-role="annotation-text"]');
       const value = input?.value.trim() ?? "";
@@ -663,16 +691,26 @@ export class CaptureEditor {
     }
     if (this.#keyboardStart === null) {
       this.#keyboardStart = { ...this.#keyboardPoint };
-      this.#draft = this.#dragAnnotation(this.#keyboardStart, this.#keyboardPoint);
+      this.#applyKeyboardDraft(this.#keyboardStart, this.#keyboardPoint);
       this.#setStatus("Ponto inicial definido. Mova com as setas e pressione Enter para concluir.");
       this.#renderCanvas();
       return true;
     }
 
-    const annotation = this.#dragAnnotation(this.#keyboardStart, this.#keyboardPoint);
+    const start = this.#keyboardStart;
     this.#keyboardStart = null;
     this.#draft = null;
-    if (this.#isMeaningful(annotation)) {
+    if (this.#tool === "crop") {
+      const box = normalizeBox(start, this.#keyboardPoint);
+      this.#cropDraft = null;
+      if (!this.#applyCrop(box)) {
+        this.#setStatus("Amplie a área antes de recortar.", true);
+        this.#renderCanvas();
+      }
+      return true;
+    }
+    const annotation = this.#keyboardAnnotation(start, this.#keyboardPoint);
+    if (annotation !== null && annotationIsMeaningful(annotation)) {
       this.#commit(annotation);
     } else {
       this.#setStatus("Mova o cursor antes de concluir a anotação.", true);
@@ -681,25 +719,62 @@ export class CaptureEditor {
     return true;
   }
 
+  /** Prévia por teclado: o recorte desenha marquee, o resto desenha anotação. */
+  #applyKeyboardDraft(start: NormalizedPoint, end: NormalizedPoint): void {
+    if (this.#tool === "crop") {
+      this.#cropDraft = normalizeBox(start, end);
+      return;
+    }
+    this.#draft = this.#keyboardAnnotation(start, end);
+  }
+
+  /** Pelo teclado a caneta vira um traço reto entre os dois pontos. */
+  #keyboardAnnotation(start: NormalizedPoint, end: NormalizedPoint): Annotation | null {
+    if (this.#tool === "pen") {
+      return {
+        kind: "pen",
+        points: [clampPoint(start), clampPoint(end)],
+        style: { ...this.#shapeStyle },
+      };
+    }
+    return buildDragAnnotation(this.#tool, start, end, this.#shapeStyle);
+  }
+
   #selectTool(tool: EditorTool): void {
     this.#tool = tool;
     this.#keyboardStart = null;
     this.#draft = null;
+    this.#penPoints = null;
+    this.#cropDraft = null;
+    this.#moveGrab = null;
+    this.#keyboardMoveIndex = null;
     for (const button of this.#root.querySelectorAll<HTMLButtonElement>("[data-tool]")) {
       button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
     }
+    if (this.#canvas !== null) {
+      this.#canvas.style.cursor = tool === "move" ? "move" : "crosshair";
+    }
     this.#setText("tool-label", TOOL_LABELS[tool]);
     const help: Record<EditorTool, string> = {
+      move: "Clique num objeto — seta, texto, traço — e arraste para reposicioná-lo.",
       redact: "Arraste sobre dados sensíveis. O PNG salvo não mantém os pixels ocultos.",
       arrow: "Arraste da origem até o ponto que precisa de atenção.",
+      line: "Arraste para traçar uma linha reta, sem ponta.",
       rectangle: "Arraste para destacar uma área sem cobrir seu conteúdo.",
+      ellipse: "Arraste para circular uma área sem cobrir seu conteúdo.",
+      pen: "Arraste com o mouse para desenhar à mão livre.",
+      highlight: "Arraste sobre o trecho: ele escurece como marca-texto e segue legível.",
       text: "Defina o texto e clique na posição onde ele deve aparecer.",
       marker: "Clique para inserir marcadores numerados em sequência.",
+      crop: "Arraste a área que deve permanecer; o resto é descartado. Ctrl+Z desfaz.",
     };
     this.#setText("tool-help", help[tool]);
     this.#renderCanvas();
     const textOption = this.#root.querySelector<HTMLElement>('[data-role="text-option"]');
     if (textOption !== null) textOption.hidden = tool !== "text";
+    const shapeOption = this.#root.querySelector<HTMLElement>('[data-role="shape-option"]');
+    if (shapeOption !== null) shapeOption.hidden = !isShapeTool(tool);
+    this.#renderShapeOptions();
     if (tool !== "text") {
       // Sair da ferramenta solta a seleção: o contorno pontilhado prometeria uma
       // edição que os outros gestos não fazem.
@@ -721,6 +796,17 @@ export class CaptureEditor {
     this.#keyboardStart = null;
     this.#draft = null;
     this.#canvas.focus({ preventScroll: true });
+    if (this.#tool === "move") {
+      const hit = this.#annotationAt(point);
+      if (hit === null) {
+        this.#setStatus("Clique sobre um objeto para movê-lo.");
+        return;
+      }
+      this.#moveGrab = { index: hit, last: point };
+      this.#pointerId = event.pointerId;
+      this.#canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     if (this.#tool === "text") {
       // Clicar sobre um texto existente pega ele; o resto do canvas cria um novo.
       const hit = this.#textAt(point);
@@ -753,6 +839,9 @@ export class CaptureEditor {
       this.#commit({ kind: "marker", at: point, number: nextMarkerNumber(this.#annotations) });
       return;
     }
+    if (this.#tool === "pen") {
+      this.#penPoints = [point];
+    }
     this.#dragStart = point;
     this.#pointerId = event.pointerId;
     this.#canvas.setPointerCapture(event.pointerId);
@@ -760,17 +849,47 @@ export class CaptureEditor {
 
   #pointerMove(event: PointerEvent): void {
     if (event.pointerId !== this.#pointerId) return;
+    if (this.#moveGrab !== null) {
+      const point = this.#eventPoint(event);
+      const annotation = this.#annotations[this.#moveGrab.index];
+      if (annotation !== undefined) {
+        translateAnnotation(
+          annotation,
+          point.x - this.#moveGrab.last.x,
+          point.y - this.#moveGrab.last.y,
+        );
+        this.#moveGrab.last = point;
+        this.#renderCanvas();
+      }
+      return;
+    }
     if (this.#textGrab !== null) {
       this.#moveSelectedText(this.#eventPoint(event));
       return;
     }
     if (this.#dragStart === null) return;
-    this.#draft = this.#dragAnnotation(this.#dragStart, this.#eventPoint(event));
+    const point = this.#eventPoint(event);
+    if (this.#tool === "pen" && this.#penPoints !== null) {
+      if (!appendPenPoint(this.#penPoints, point)) return;
+      this.#draft = { kind: "pen", points: this.#penPoints, style: { ...this.#shapeStyle } };
+    } else if (this.#tool === "crop") {
+      this.#cropDraft = normalizeBox(this.#dragStart, point);
+    } else {
+      this.#draft = buildDragAnnotation(this.#tool, this.#dragStart, point, this.#shapeStyle);
+    }
     this.#renderCanvas();
   }
 
   #pointerUp(event: PointerEvent): void {
     if (event.pointerId !== this.#pointerId || this.#canvas === null) return;
+    if (this.#moveGrab !== null) {
+      this.#canvas.releasePointerCapture(event.pointerId);
+      this.#moveGrab = null;
+      this.#pointerId = null;
+      // Como no arrasto de texto: o movimento inteiro é uma edição só.
+      this.#touchAnnotations("Salvando posição…");
+      return;
+    }
     if (this.#textGrab !== null) {
       this.#moveSelectedText(this.#eventPoint(event));
       this.#canvas.releasePointerCapture(event.pointerId);
@@ -782,13 +901,52 @@ export class CaptureEditor {
       return;
     }
     if (this.#dragStart === null) return;
-    const annotation = this.#dragAnnotation(this.#dragStart, this.#eventPoint(event));
+    const start = this.#dragStart;
+    const point = this.#eventPoint(event);
     this.#canvas.releasePointerCapture(event.pointerId);
     this.#dragStart = null;
     this.#pointerId = null;
     this.#draft = null;
-    if (this.#isMeaningful(annotation)) this.#commit(annotation);
+    if (this.#tool === "crop") {
+      const box = normalizeBox(start, point);
+      this.#cropDraft = null;
+      if (!this.#applyCrop(box)) {
+        this.#setStatus("Amplie a área antes de recortar.", true);
+        this.#renderCanvas();
+      }
+      return;
+    }
+    let annotation: Annotation | null;
+    if (this.#tool === "pen" && this.#penPoints !== null) {
+      appendPenPoint(this.#penPoints, point);
+      annotation = { kind: "pen", points: this.#penPoints, style: { ...this.#shapeStyle } };
+      this.#penPoints = null;
+    } else {
+      annotation = buildDragAnnotation(this.#tool, start, point, this.#shapeStyle);
+    }
+    if (annotation !== null && annotationIsMeaningful(annotation)) this.#commit(annotation);
     else this.#renderCanvas();
+  }
+
+  /** Índice do objeto sob o ponto — qualquer tipo — do mais recente ao mais antigo. */
+  #annotationAt(point: NormalizedPoint): number | null {
+    const canvas = this.#canvas;
+    const context = canvas?.getContext("2d");
+    if (canvas === null || context == null) return null;
+    return annotationAtPoint(
+      this.#annotations,
+      point.x * canvas.width,
+      point.y * canvas.height,
+      canvas.width,
+      canvas.height,
+      (value, fontSize) => {
+        context.save();
+        context.font = textFont(fontSize);
+        const width = context.measureText(value).width;
+        context.restore();
+        return width;
+      },
+    );
   }
 
   /** Índice do texto sob o ponto, do mais recente para o mais antigo. */
@@ -867,29 +1025,16 @@ export class CaptureEditor {
 
   #deleteSelectedText(): void {
     const index = this.#selectedText;
-    if (index === null || this.#annotations[index]?.kind !== "text") return;
+    const annotation = index === null ? undefined : this.#annotations[index];
+    if (index === null || annotation?.kind !== "text") return;
     this.#annotations.splice(index, 1);
+    this.#history.push({ type: "delete", annotation, index });
+    this.#redoStack = [];
     this.#selectedText = null;
     this.#renderUndo();
     this.#renderTextOptions();
     this.#touchAnnotations("Salvando remoção…");
     this.#setStatus("Texto removido.");
-  }
-
-  #dragAnnotation(start: NormalizedPoint, end: NormalizedPoint): Annotation {
-    return this.#tool === "arrow"
-      ? { kind: "arrow", start, end }
-      : { kind: this.#tool === "redact" ? "redact" : "rectangle", box: normalizeBox(start, end) };
-  }
-
-  #isMeaningful(annotation: Annotation): boolean {
-    if (annotation.kind === "arrow") {
-      return Math.hypot(annotation.end.x - annotation.start.x, annotation.end.y - annotation.start.y) >= 0.006;
-    }
-    if (annotation.kind === "redact" || annotation.kind === "rectangle") {
-      return annotation.box.width >= 0.004 && annotation.box.height >= 0.004;
-    }
-    return true;
   }
 
   #cancelDraft(): void {
@@ -898,6 +1043,10 @@ export class CaptureEditor {
     this.#textGrab = null;
     this.#keyboardStart = null;
     this.#draft = null;
+    this.#penPoints = null;
+    this.#cropDraft = null;
+    this.#moveGrab = null;
+    this.#keyboardMoveIndex = null;
     this.#renderCanvas();
   }
 
@@ -912,6 +1061,9 @@ export class CaptureEditor {
 
   #commit(annotation: Annotation): void {
     this.#annotations.push(annotation);
+    this.#history.push({ type: "add", annotation });
+    // Uma edição nova abre outra linha do tempo: o que foi desfeito não volta.
+    this.#redoStack = [];
     this.#revisions.markDirty();
     this.#renderCanvas();
     this.#renderUndo();
@@ -919,8 +1071,47 @@ export class CaptureEditor {
     this.#scheduleAutosave();
   }
 
+  /** Estado corrente do canvas, empilhado no lado oposto de um crop desfeito/refeito. */
+  #cropSnapshot(): CropOp | null {
+    const canvas = this.#canvas;
+    const base = this.#baseImage;
+    if (canvas === null || base === null) return null;
+    return {
+      type: "crop",
+      base,
+      annotations: [...this.#annotations],
+      width: canvas.width,
+      height: canvas.height,
+    };
+  }
+
+  /** Troca o canvas inteiro pelo estado guardado num op de crop. */
+  #restoreCropState(op: CropOp): void {
+    const canvas = this.#canvas;
+    if (canvas === null) return;
+    this.#baseImage = op.base;
+    this.#annotations = [...op.annotations];
+    canvas.width = op.width;
+    canvas.height = op.height;
+    this.#selectedText = null;
+    this.#renderTextOptions();
+    this.#renderDimensions();
+  }
+
   #undo(): void {
-    if (this.#annotations.pop() === undefined) return;
+    const op = this.#history.pop();
+    if (op === undefined) return;
+    if (op.type === "add") {
+      this.#annotations.pop();
+      this.#redoStack.push(op);
+    } else if (op.type === "delete") {
+      this.#annotations.splice(op.index, 0, op.annotation);
+      this.#redoStack.push(op);
+    } else {
+      const current = this.#cropSnapshot();
+      if (current !== null) this.#redoStack.push(current);
+      this.#restoreCropState(op);
+    }
     // O índice selecionado pode ter sido justamente o removido, ou passar a
     // apontar para fora da lista.
     if (this.#selectedText !== null && this.#selectedText >= this.#annotations.length) {
@@ -934,9 +1125,86 @@ export class CaptureEditor {
     this.#scheduleAutosave();
   }
 
+  #redo(): void {
+    const op = this.#redoStack.pop();
+    if (op === undefined) return;
+    if (op.type === "add") {
+      this.#annotations.push(op.annotation);
+      this.#history.push(op);
+    } else if (op.type === "delete") {
+      this.#annotations.splice(op.index, 1);
+      this.#history.push(op);
+    } else {
+      const current = this.#cropSnapshot();
+      if (current !== null) this.#history.push(current);
+      this.#restoreCropState(op);
+    }
+    this.#revisions.markDirty();
+    this.#renderCanvas();
+    this.#renderUndo();
+    this.#setSaveState("saving", "Salvando Redo…");
+    this.#scheduleAutosave();
+  }
+
   #renderUndo(): void {
     const undo = this.#root.querySelector<HTMLButtonElement>('[data-action="undo"]');
-    if (undo !== null) undo.disabled = this.#annotations.length === 0;
+    if (undo !== null) undo.disabled = this.#history.length === 0;
+    const redo = this.#root.querySelector<HTMLButtonElement>('[data-action="redo"]');
+    if (redo !== null) redo.disabled = this.#redoStack.length === 0;
+  }
+
+  #renderDimensions(): void {
+    const canvas = this.#canvas;
+    if (canvas === null) return;
+    this.#setText("dimensions", `${canvas.width} × ${canvas.height} px`);
+    this.#setText("rail-label", `Screenshot ${canvas.width} × ${canvas.height}`);
+  }
+
+  /**
+   * O recorte comita: o estado visível vira a nova base e as anotações são
+   * absorvidas por ela. O op de crop guarda o estado anterior inteiro, então
+   * Ctrl+Z devolve a captura original com as anotações ainda editáveis.
+   */
+  #applyCrop(box: NormalizedBox): boolean {
+    const canvas = this.#canvas;
+    const base = this.#baseImage;
+    if (canvas === null || base === null) return false;
+    const rect = cropRectFromBox(box, canvas.width, canvas.height);
+    if (rect === null) return false;
+
+    const flattened = document.createElement("canvas");
+    flattened.width = rect.width;
+    flattened.height = rect.height;
+    const context = flattened.getContext("2d", { alpha: false });
+    if (context == null) return false;
+    // Redesenha base + anotações no destino recortado, sem andaimes de edição.
+    const staging = document.createElement("canvas");
+    staging.width = canvas.width;
+    staging.height = canvas.height;
+    const stagingContext = staging.getContext("2d", { alpha: false });
+    if (stagingContext == null) return false;
+    stagingContext.drawImage(base, 0, 0, staging.width, staging.height);
+    for (const annotation of this.#annotations) drawAnnotation(stagingContext, annotation);
+    context.drawImage(staging, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+
+    const previous = this.#cropSnapshot();
+    if (previous === null) return false;
+    this.#history.push(previous);
+    this.#redoStack = [];
+    this.#baseImage = flattened;
+    this.#annotations = [];
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    this.#selectedText = null;
+    this.#renderTextOptions();
+    this.#renderDimensions();
+    this.#revisions.markDirty();
+    this.#renderCanvas();
+    this.#renderUndo();
+    this.#setSaveState("saving", "Salvando recorte…");
+    this.#setStatus(`Recorte aplicado: ${rect.width} × ${rect.height} px. Ctrl+Z desfaz.`);
+    this.#scheduleAutosave();
+    return true;
   }
 
   #renderCanvas(includeTransient = true): void {
@@ -946,11 +1214,12 @@ export class CaptureEditor {
     if (canvas === null || base === null || context == null) return;
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(base, 0, 0, canvas.width, canvas.height);
-    for (const annotation of this.#annotations) this.#drawAnnotation(context, annotation);
-    if (includeTransient && this.#draft !== null) this.#drawAnnotation(context, this.#draft);
+    for (const annotation of this.#annotations) drawAnnotation(context, annotation);
+    if (includeTransient && this.#draft !== null) drawAnnotation(context, this.#draft);
     // O contorno da seleção é andaime de edição: `includeTransient` fica falso na
     // exportação, então ele nunca entra no PNG salvo.
     if (includeTransient) this.#drawSelection(context);
+    if (includeTransient && this.#cropDraft !== null) this.#drawCropMarquee(context, this.#cropDraft);
     if (includeTransient && (document.activeElement === canvas || this.#keyboardStart !== null)) {
       const x = this.#keyboardPoint.x * canvas.width;
       const y = this.#keyboardPoint.y * canvas.height;
@@ -1014,6 +1283,27 @@ export class CaptureEditor {
     });
   }
 
+  /** Marquee do recorte: escurece o descarte e contorna o que permanece. */
+  #drawCropMarquee(context: CanvasRenderingContext2D, box: NormalizedBox): void {
+    const width = context.canvas.width;
+    const height = context.canvas.height;
+    const x = box.x * width;
+    const y = box.y * height;
+    const boxWidth = box.width * width;
+    const boxHeight = box.height * height;
+    context.save();
+    context.fillStyle = "rgba(5, 7, 8, 0.55)";
+    context.beginPath();
+    context.rect(0, 0, width, height);
+    context.rect(x, y, boxWidth, boxHeight);
+    context.fill("evenodd");
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = Math.max(2, Math.min(width, height) / 400);
+    context.setLineDash([10, 7]);
+    context.strokeRect(x, y, boxWidth, boxHeight);
+    context.restore();
+  }
+
   #drawSelection(context: CanvasRenderingContext2D): void {
     const annotation = this.#selectedTextAnnotation();
     if (annotation === null) return;
@@ -1054,78 +1344,41 @@ export class CaptureEditor {
     }
   }
 
-  #drawAnnotation(context: CanvasRenderingContext2D, annotation: Annotation): void {
-    const width = context.canvas.width;
-    const height = context.canvas.height;
-    const scale = Math.max(1, Math.min(width, height) / 700);
-    context.save();
-    context.lineJoin = "round";
-    context.lineCap = "round";
-    context.strokeStyle = ANNOTATION_COLOR;
-    context.fillStyle = ANNOTATION_COLOR;
-    context.lineWidth = Math.max(3, 4 * scale);
-    if (annotation.kind === "redact" || annotation.kind === "rectangle") {
-      const box = annotation.box;
-      const x = box.x * width;
-      const y = box.y * height;
-      const boxWidth = box.width * width;
-      const boxHeight = box.height * height;
-      if (annotation.kind === "redact") {
-        context.fillStyle = REDACT_COLOR;
-        context.fillRect(x, y, boxWidth, boxHeight);
+  /** As formas novas herdam o estilo escolhido; o painel espelha a escolha. */
+  #bindShapeOptions(): void {
+    const panel = this.#root.querySelector<HTMLElement>('[data-role="shape-option"]');
+    if (panel === null) return;
+    panel.addEventListener("click", (event) => {
+      const button = event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-action]")
+        : null;
+      const action = button?.dataset.action;
+      if (action === "shape-color") {
+        this.#shapeStyle.color = button?.dataset.value ?? DEFAULT_SHAPE_STYLE.color;
+      } else if (action === "shape-stroke") {
+        const stroke = Number(button?.dataset.value);
+        this.#shapeStyle.stroke = Number.isFinite(stroke) && stroke > 0
+          ? stroke
+          : DEFAULT_SHAPE_STYLE.stroke;
       } else {
-        context.strokeRect(x, y, boxWidth, boxHeight);
+        return;
       }
-    } else if (annotation.kind === "arrow") {
-      const startX = annotation.start.x * width;
-      const startY = annotation.start.y * height;
-      const endX = annotation.end.x * width;
-      const endY = annotation.end.y * height;
-      const angle = Math.atan2(endY - startY, endX - startX);
-      const head = Math.max(14, 18 * scale);
-      context.beginPath();
-      context.moveTo(startX, startY);
-      context.lineTo(endX, endY);
-      context.stroke();
-      context.beginPath();
-      context.moveTo(endX, endY);
-      context.lineTo(endX - head * Math.cos(angle - Math.PI / 6), endY - head * Math.sin(angle - Math.PI / 6));
-      context.lineTo(endX - head * Math.cos(angle + Math.PI / 6), endY - head * Math.sin(angle + Math.PI / 6));
-      context.closePath();
-      context.fill();
-    } else if (annotation.kind === "text") {
-      const x = annotation.at.x * width;
-      const y = annotation.at.y * height;
-      const fontSize = textFontSize(annotation.style, width, height);
-      const padding = textPadding(fontSize);
-      context.font = textFont(fontSize);
-      const metrics = context.measureText(annotation.value);
-      if (annotation.style.background !== null) {
-        context.fillStyle = annotation.style.background;
-        context.fillRect(x - padding, y - fontSize - padding, metrics.width + padding * 2, fontSize + padding * 2);
-      } else {
-        // Sem tarja o texto pode cair sobre um fundo da mesma cor; um contorno
-        // fino mantém a leitura sem cobrir a captura.
-        context.strokeStyle = annotation.style.color === "#050708" ? "#ffffff" : "rgba(5, 7, 8, 0.85)";
-        context.lineWidth = Math.max(2, fontSize / 8);
-        context.strokeText(annotation.value, x, y);
-      }
-      context.fillStyle = annotation.style.color;
-      context.fillText(annotation.value, x, y);
-    } else {
-      const x = annotation.at.x * width;
-      const y = annotation.at.y * height;
-      const radius = Math.max(13, 16 * scale);
-      context.beginPath();
-      context.arc(x, y, radius, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "#ffffff";
-      context.font = `700 ${Math.round(radius * 1.05)}px system-ui, sans-serif`;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillText(String(annotation.number), x, y + 0.5);
+      this.#renderShapeOptions();
+    });
+  }
+
+  #renderShapeOptions(): void {
+    const panel = this.#root.querySelector<HTMLElement>('[data-role="shape-option"]');
+    if (panel === null) return;
+    for (const swatch of panel.querySelectorAll<HTMLElement>('[data-action="shape-color"]')) {
+      swatch.setAttribute("aria-pressed", String(swatch.dataset.value === this.#shapeStyle.color));
     }
-    context.restore();
+    for (const option of panel.querySelectorAll<HTMLElement>('[data-action="shape-stroke"]')) {
+      option.setAttribute(
+        "aria-pressed",
+        String(Number(option.dataset.value) === this.#shapeStyle.stroke),
+      );
+    }
   }
 
   #scheduleAutosave(): void {
@@ -1164,6 +1417,10 @@ export class CaptureEditor {
     if (asset === null || canvas === null) return;
     this.#setSaveState("saving", "Salvando…");
     this.#renderCanvas(false);
+    // As dimensões viajam com o PNG e precisam ser as do instante do toBlob:
+    // um recorte durante a espera mudaria o canvas e invalidaria a revisão.
+    const width = canvas.width;
+    const height = canvas.height;
     let blob: Blob;
     try {
       blob = await new Promise<Blob>((resolve, reject) => {
@@ -1175,7 +1432,12 @@ export class CaptureEditor {
     } finally {
       this.#renderCanvas();
     }
-    const updated = await this.#bridge.saveEditedAsset(asset.id, await blob.arrayBuffer());
+    const updated = await this.#bridge.saveEditedAsset(
+      asset.id,
+      await blob.arrayBuffer(),
+      width,
+      height,
+    );
     if (this.#asset?.id !== asset.id) return;
     this.#asset = updated;
     this.#revisions.markSaved(revision);
