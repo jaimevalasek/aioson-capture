@@ -1,10 +1,12 @@
 import type { CaptureMode, HotkeySettings } from "./models";
 import type { NativeBridge } from "./native-bridge";
 import { NativeBridgeError } from "./native-bridge";
+import { formatHotkey } from "./hotkeys";
 
 export interface LauncherOption {
   mode: CaptureMode;
   label: string;
+  /** Acelerador padrão de fábrica; a tela substitui pelo configurado ao montar. */
   shortcut: string;
   description: string;
 }
@@ -13,13 +15,13 @@ export const LAUNCHER_OPTIONS: readonly LauncherOption[] = [
   {
     mode: "screenshot",
     label: "Capturar região",
-    shortcut: "Ctrl Shift 4",
+    shortcut: "Ctrl+Shift+4",
     description: "Arraste e siga direto para o editor.",
   },
   {
     mode: "recording",
     label: "Gravar 30 s",
-    shortcut: "Ctrl Shift 5",
+    shortcut: "Ctrl+Shift+5",
     description: "Selecione livremente a área da sequência.",
   },
 ] as const;
@@ -58,7 +60,7 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
                 <strong>${option.label}</strong>
                 <span>${option.description}</span>
               </span>
-              <kbd>${option.shortcut}</kbd>
+              <kbd>${formatHotkey(option.shortcut)}</kbd>
             </button>
           `,
         ).join("")}
@@ -84,7 +86,9 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
     for (const button of buttons) {
       const hint = button.querySelector<HTMLElement>("kbd");
       if (hint !== null) {
-        hint.textContent = button.dataset.mode === "recording" ? settings.recording : settings.screenshot;
+        hint.textContent = formatHotkey(
+          button.dataset.mode === "recording" ? settings.recording : settings.screenshot,
+        );
       }
     }
   };
@@ -140,6 +144,9 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
   void bridge.onLauncherOpened(({ preferredMode }) => {
     setPreferredMode(preferredMode);
     setStatus("Escolha um modo.");
+    // Reler a cada abertura blinda contra um evento de atualização perdido: a
+    // dica exibida é sempre o atalho realmente registrado agora.
+    void bridge.getHotkeySettings().then(renderHotkeys).catch(() => undefined);
   });
   void bridge.onHotkeysUpdated(renderHotkeys);
   void bridge.getHotkeySettings().then(renderHotkeys);

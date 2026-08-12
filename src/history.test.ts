@@ -54,6 +54,12 @@ describe("local history", () => {
     expect(historyEmptyMessage(0, "", "all")).toContain("primeira captura");
     expect(historyEmptyMessage(3, "missing", "all")).toContain("filtros");
   });
+
+  it("shows the configured screenshot hotkey in the first-use hint", () => {
+    expect(historyEmptyMessage(0, "", "all", "Ctrl Shift 7")).toContain("Ctrl Shift 7");
+    // Sem configuração carregada a dica fica genérica, nunca uma tecla fixa errada.
+    expect(historyEmptyMessage(0, "", "all")).toContain("o atalho de captura");
+  });
 });
 
 describe("abrir no visualizador", () => {

@@ -8,6 +8,7 @@ import type {
 import type { NativeBridge } from "./native-bridge";
 import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { closeSettingsMenu, settingsMenuMarkup } from "./editor";
+import { formatHotkey } from "./hotkeys";
 import { appChromeMarkup, wireAppChrome } from "./chrome";
 import { buildViewerDeck, stepViewer, viewerCaption, type ViewerSlide } from "./viewer";
 import { futureSettingsNotice, validateStorageSettings } from "./settings";
@@ -108,9 +109,10 @@ export function historyEmptyMessage(
   allItemCount: number,
   query: string,
   filter: HistoryFilter,
+  screenshotHotkey = "o atalho de captura",
 ): string {
   if (allItemCount === 0) {
-    return "Sua primeira captura aparecerá aqui. Use Ctrl + Shift + 4; os PNGs permanecem no diretório local configurado.";
+    return `Sua primeira captura aparecerá aqui. Use ${screenshotHotkey}; os PNGs permanecem no diretório local configurado.`;
   }
   if (query.trim().length > 0 || filter !== "all") {
     return "Nenhum item corresponde à busca e aos filtros atuais.";
@@ -244,6 +246,8 @@ export class HistoryView {
   #errorTone: "error" | "permission" = "error";
   #status = "Carregando histórico local…";
   #statusError = false;
+  /** Atalho de captura formatado para a dica do estado vazio. */
+  #screenshotHotkey = "o atalho de captura";
   #mounted = false;
   #abortController: AbortController | null = null;
   #hoveredId: string | null = null;
@@ -340,17 +344,20 @@ export class HistoryView {
     this.#error = null;
     this.#render();
     try {
-      const [items, settings, autostart] = await Promise.all([
+      const [items, settings, autostart, hotkeys] = await Promise.all([
         this.#bridge.listHistory(),
         this.#bridge.getStorageSettings(),
         // A inicialização é lida do registro; uma falha aqui não impede o
         // histórico de carregar.
         this.#bridge.getAutostartState().catch(() => null),
+        // A dica do estado vazio usa o atalho realmente configurado.
+        this.#bridge.getHotkeySettings().catch(() => null),
       ]);
       if (!this.#mounted) return;
       this.#items = items;
       this.#settings = settings;
       this.#autostart = autostart;
+      if (hotkeys !== null) this.#screenshotHotkey = formatHotkey(hotkeys.screenshot);
       // O catálogo recarregado pode ter paths novos ou removidos: previews antigos saem.
       this.#dropPreviewCache();
       this.#selectedId = items.find((item) => item.trashedAtMs === null)?.id ?? items[0]?.id ?? null;
@@ -432,7 +439,7 @@ export class HistoryView {
         </div>
       </aside>
       <main class="library-list" aria-label="Itens recentes">
-        ${filtered.length === 0 ? `<div class="history-empty"><h2>${this.#items.length === 0 ? "Primeiro uso" : "Sem resultados"}</h2><p>${escapeHtml(historyEmptyMessage(this.#items.length, this.#query, this.#filter))}</p>${this.#items.length > 0 ? '<button class="button button--secondary" data-action="clear-history-filters" type="button">Limpar filtros</button>' : ""}</div>` : filtered.map((item) => this.#itemRow(item)).join("")}
+        ${filtered.length === 0 ? `<div class="history-empty"><h2>${this.#items.length === 0 ? "Primeiro uso" : "Sem resultados"}</h2><p>${escapeHtml(historyEmptyMessage(this.#items.length, this.#query, this.#filter, this.#screenshotHotkey))}</p>${this.#items.length > 0 ? '<button class="button button--secondary" data-action="clear-history-filters" type="button">Limpar filtros</button>' : ""}</div>` : filtered.map((item) => this.#itemRow(item)).join("")}
       </main>
       <aside class="library-detail" aria-label="Detalhes do item">${selected === null ? "<p>Selecione um item para ver seus paths.</p>" : this.#detail(selected)}</aside>
       <div class="history-preview" data-role="history-preview" aria-hidden="true" hidden></div>

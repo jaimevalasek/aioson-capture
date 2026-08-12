@@ -2,6 +2,7 @@ import type { CaptureAsset, HotkeySettings } from "./models";
 import type { NativeBridge } from "./native-bridge";
 import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { appChromeMarkup, wireAppChrome } from "./chrome";
+import { formatHotkey } from "./hotkeys";
 import {
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
@@ -286,7 +287,7 @@ export class CaptureEditor {
             <div class="editor-stage__empty" data-role="empty">
               <span class="empty-reticle" aria-hidden="true"></span>
               <h2 data-role="empty-title">Pronto no tray</h2>
-              <p data-role="empty-copy">Use Ctrl + Shift + 4 ou abra o launcher para selecionar uma região.</p>
+              <p data-role="empty-copy">Use o atalho de captura ou abra o launcher para selecionar uma região.</p>
               <button class="button button--primary" data-action="empty-capture" type="button">Capturar região</button>
             </div>
             <figure class="editor-canvas" data-role="canvas-shell" hidden>
@@ -1532,6 +1533,15 @@ export class CaptureEditor {
     for (const key of ["launcher", "screenshot", "recording"] as const) {
       const input = this.#root.querySelector<HTMLInputElement>(`[data-hotkey="${key}"]`);
       if (input !== null && document.activeElement !== input) input.value = settings[key];
+    }
+    // A dica do estado vazio mostra o atalho realmente configurado; o texto só
+    // é reescrito no estado ocioso para não cobrir mensagens de erro/carga.
+    const emptyTitle = this.#root.querySelector<HTMLElement>('[data-role="empty-title"]');
+    if (emptyTitle?.textContent === "Pronto no tray") {
+      this.#setText(
+        "empty-copy",
+        `Use ${formatHotkey(settings.screenshot)} ou abra o launcher para selecionar uma região.`,
+      );
     }
   }
 
