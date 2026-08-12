@@ -1,0 +1,14 @@
+{
+  "timestamp": "2026-08-09T11:06:42.4732010Z",
+  "command": "node --max-old-space-size=1024 ./node_modules/@tauri-apps/cli/tauri.js build --bundles nsis",
+  "exitCode": 0,
+  "aborted": false,
+  "cargoBuildJobs": 1,
+  "maxCargoProcesses": 1,
+  "maxRustcProcesses": 1,
+  "maxSystemMemoryPercent": 57.36,
+  "memoryAbortThresholdPercent": 85,
+  "installer": "C:\\dev\\playapps\\aioson-capture\\src-tauri\\target\\release\\bundle\\nsis\\Aioson Capture_0.1.0_x64-setup.exe",
+  "installerBytes": 2462050,
+  "installerSha256": "CC4573653A35361DF47BC60C4DDA55A4ACB6B8547F2F39099C4C2F666E3AE1E9"
+}

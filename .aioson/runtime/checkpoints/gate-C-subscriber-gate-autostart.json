@@ -1,0 +1,70 @@
+{
+  "gate": "C",
+  "slug": "subscriber-gate-autostart",
+  "agent": "unknown",
+  "timestamp": "2026-08-10T14:51:56.567Z",
+  "prerequisites_snapshot": [
+    {
+      "file": "implementation-plan-subscriber-gate-autostart.md",
+      "mtime": "2026-08-10T14:51:56.566Z",
+      "sha256": "b5b53eacff7850f18d4e577fd3691e29942e0ea0408b854125450bf158a8e7d4"
+    }
+  ],
+  "gate_check_result": {
+    "ok": true,
+    "gate": "C",
+    "gate_name": "plan",
+    "feature": "subscriber-gate-autostart",
+    "status": "approved",
+    "result": "PASS",
+    "evidence": [
+      {
+        "type": "feature_completeness",
+        "ok": true,
+        "stage": "plan",
+        "summary": {
+          "promised_capabilities": 9,
+          "source_promises": 0,
+          "source_promises_covered": 0,
+          "required_capabilities": 9,
+          "current_system_fit_rows": 9,
+          "prototype_binding": "none",
+          "acceptance_criteria": 33,
+          "lens_decisions": 0,
+          "engineering_controls": 10,
+          "leverage_rows": 48,
+          "delivery_rows": 9,
+          "executed_capabilities": 0,
+          "errors": 0
+        },
+        "findings": []
+      },
+      {
+        "type": "gate_c_baseline",
+        "ok": true,
+        "mode": "pre_implementation",
+        "cause": null,
+        "owner": "planner",
+        "recovery": null,
+        "plan_sha256": "b5b53eacff7850f18d4e577fd3691e29942e0ea0408b854125450bf158a8e7d4",
+        "plan_mtime": "2026-08-10T14:51:00.077Z"
+      },
+      {
+        "type": "sheldon_review",
+        "ok": true,
+        "report_path": ".aioson/context/features/subscriber-gate-autostart/reviews/reports/sheldon-c565be3a551d64c3d56bc6432516cd7e1ca0b809b809a9fb38a08fdccc2239e4-f5861636b39566af97d4d7ae1dc9e5d109e307e0fa679891f28544f3a516edc0.json",
+        "reason": null
+      },
+      {
+        "type": "artifact",
+        "file": "implementation-plan-subscriber-gate-autostart.md",
+        "exists": true,
+        "detail": "status: approved",
+        "ok": true
+      }
+    ],
+    "missing": [],
+    "recommendation": "@dev can proceed"
+  },
+  "decision_log": []
+}

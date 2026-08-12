@@ -1,0 +1,63 @@
+{
+  "session_key": "hooks-dev-1786331815325",
+  "run_key": "dev-1786331815394",
+  "task_key": "task-hooks-dev-via-claude-1786331815394",
+  "agent_name": "dev",
+  "tool_session": "claude",
+  "status": "running",
+  "started_at": "2026-08-10T03:16:55.325Z",
+  "updated_at": "2026-08-12T23:01:27.954Z",
+  "auto_started": true,
+  "last_events": [
+    {
+      "ts": "2026-08-10T15:15:37.284Z",
+      "type": "artifact",
+      "summary": "Edit: Cargo.toml"
+    },
+    {
+      "ts": "2026-08-10T15:15:44.591Z",
+      "type": "step_done",
+      "summary": "$ cargo fetch 2>&1 | tail -8; echo \"=== lock check ===\"; grep -n '^name = \"aws-lc-"
+    },
+    {
+      "ts": "2026-08-12T21:38:01.902Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo test 2>&1 | tail -30"
+    },
+    {
+      "ts": "2026-08-12T21:38:14.975Z",
+      "type": "artifact",
+      "summary": "Edit: shell.rs"
+    },
+    {
+      "ts": "2026-08-12T21:39:29.239Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo test 2>&1 | tail -30"
+    },
+    {
+      "ts": "2026-08-12T21:39:37.470Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo test 2>&1 | grep -E \"test"
+    },
+    {
+      "ts": "2026-08-12T21:40:16.311Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo clippy --all-targets -- -"
+    },
+    {
+      "ts": "2026-08-12T21:54:11.308Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo test 2>&1 | grep -E \"test"
+    },
+    {
+      "ts": "2026-08-12T21:54:22.980Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo clippy --all-targets -- -"
+    },
+    {
+      "ts": "2026-08-12T23:01:27.954Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\\src-tauri\" && cargo update --workspace --offl"
+    }
+  ]
+}

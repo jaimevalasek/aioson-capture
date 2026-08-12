@@ -1,0 +1,77 @@
+{
+  "session_key": "hooks-dev-1786370190245",
+  "run_key": "dev-1786370190257",
+  "task_key": "task-hooks-dev-via-claude-1786370190257",
+  "agent_name": "dev",
+  "tool_session": "claude",
+  "status": "running",
+  "started_at": "2026-08-10T13:56:30.245Z",
+  "updated_at": "2026-08-10T20:09:49.281Z",
+  "auto_started": true,
+  "last_events": [
+    {
+      "ts": "2026-08-10T18:17:57.749Z",
+      "type": "artifact",
+      "summary": "Edit: base.css"
+    },
+    {
+      "ts": "2026-08-10T18:18:06.005Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && corepack pnpm test 2>&1 | tail -8 && core"
+    },
+    {
+      "ts": "2026-08-10T18:18:22.346Z",
+      "type": "artifact",
+      "summary": "Edit: dev-state.md"
+    },
+    {
+      "ts": "2026-08-10T19:20:43.273Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && git rev-parse --is-inside-work-tree 2>&1 "
+    },
+    {
+      "ts": "2026-08-10T19:20:51.529Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && git status --short && echo \"=== branch =="
+    },
+    {
+      "ts": "2026-08-10T19:21:34.576Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && cat .gitignore 2>/dev/null | head -20; ec"
+    },
+    {
+      "ts": "2026-08-10T19:21:42.718Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && git checkout -b subscriber-gate-autostart"
+    },
+    {
+      "ts": "2026-08-10T19:22:09.169Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && cat > \"$TEMP/aioson-commit-msg.txt\" <<'MS"
+    },
+    {
+      "ts": "2026-08-10T19:22:18.337Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:/dev/playapps/aioson-capture\" && git show --stat --oneline HEAD | tail -8 "
+    },
+    {
+      "ts": "2026-08-10T20:09:49.281Z",
+      "type": "session_closed",
+      "summary": "Live session closed for dev"
+    }
+  ],
+  "stats": {
+    "tasks_completed": 0,
+    "events_total": 1,
+    "plan_steps_done": 0,
+    "plan_steps_total": 0,
+    "events_by_type": {
+      "session_closed": 1
+    }
+  },
+  "current_task": null,
+  "phase": "closed",
+  "closed_at": "2026-08-10T20:09:49.281Z",
+  "active_agent": "dev",
+  "current_run_key": "dev-1786370190257"
+}

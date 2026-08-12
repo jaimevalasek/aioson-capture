@@ -40,6 +40,10 @@ When tool directories exist, also mirror the generated skill to:
 
 Do not write into `.aioson/skills/design/` or the AIOSON core gallery unless the user explicitly asks for a promotion/curation pass.
 
+## From-scratch mode (explicit request only)
+
+When the user explicitly asks for a new design skill with no parents and no source URL, run this same pipeline with the user's brief as sole origin: Step 1 collects brief, name, domain, and optional modifiers (skip parent validation and pair-compatibility); Step 2 synthesizes the identity (creative tension, substrate, structure, accents, 3 pillars) from the brief; Steps 3–6 run unchanged — naming-registry check, quality gates, and both previews included. Record `sources: [{ "type": "original", "brief": "<one line>" }]` in `.skill-meta.json`. From-scratch is never a silent fallback for a failed parent resolution.
+
 ## Step 1 — Intake
 1. If `.aioson/context/design-variation-preset.md` exists, read it before asking questions. Treat it as the preferred visual variation overlay and honor its `modifier_policy` when present.
 2. List available design skills from `.aioson/skills/design/` and `.aioson/installed-skills/`.
@@ -68,6 +72,8 @@ Load `references/crossover-protocol.md` and complete Phase 2 with the user:
 - hybrid name
 - 3 pillars
 - optional modifier ownership
+
+Validate the chosen hybrid name against `references/naming-registry.md` — collision and family-shadowing check: the hybrid may not shadow a core skill or an already-installed skill name (benchmark and site-forge resolve skills with different precedence, so a shadowed name loads differently per agent).
 
 Produce the crossover summary before generating files.
 
@@ -101,6 +107,8 @@ The metadata file must record author and model/provider information when the use
 If a variation overlay was selected, persist it in `.skill-meta.json` and reflect it in the generated previews and final SKILL.md.
 After the hybrid skill is successfully generated, archive the active preset by moving or removing `.aioson/context/design-variation-preset.md`. Keep the history copy under `.aioson/context/history/design-variation-presets/`.
 
+Then load `references/quality-gates.md` and run its checks, including the quantitative floor (at least five expression modes and twenty components across the reference files, counted, not assumed); repair before Step 5.
+
 ## Step 5 — Distribution
 1. If `AGENTS.md` exists, register the new skill in the "Installed skills" section so Codex can invoke it via `@{hybrid-name}`.
 2. If `.claude/skills/`, `.cursor/skills/`, or `.windsurf/skills/` exist, mirror the finished skill directory to those tool-specific paths so the skill is available natively in those clients too.
@@ -119,26 +127,12 @@ Only if the user explicitly asks to promote the hybrid:
 - A primary parent or modifier may be an external DESIGN.md source (refero.design md-example or similar), but it must be normalized to parent DNA via `references/external-source-ingestion.md` before use, and its provenance must be recorded in `.skill-meta.json`.
 - Anti-clone: the hybrid is always a new identity. Never reproduce an external source's brand name, logo, trademarked assets, or its exact palette/wordmark 1:1, and never name the hybrid after the source.
 - The output must be a single selectable design skill, not multiple concurrently active design skills.
+- The hybrid has its own identity — never "A with B colors"; the crossover spec explicitly names what comes from each parent and what is new.
 - Default destination is `.aioson/installed-skills/{hybrid-name}/`.
 - Do not write into `.aioson/skills/design/` or marketplace/core files unless the user explicitly asks for promotion.
 
 ## Output contract
-- `.aioson/installed-skills/{hybrid-name}/SKILL.md`
-- `.aioson/installed-skills/{hybrid-name}/references/*`
-- `.aioson/installed-skills/{hybrid-name}/previews/{hybrid-name}.html`
-- `.aioson/installed-skills/{hybrid-name}/previews/{hybrid-name}-website.html`
-- `.aioson/installed-skills/{hybrid-name}/.skill-meta.json`
-- `AGENTS.md` updated so Codex can use `@{hybrid-name}` when that file exists
-- Optional mirrors in `.claude/skills/`, `.cursor/skills/`, `.windsurf/skills/`
-
-## Non-negotiable rules
-1. Exactly 2 primary parents are required.
-2. At most 2 modifiers are allowed by default. Up to 3 are allowed only in advanced mode, and modifiers never own substrate or structure.
-3. The result must be one coherent design skill, not a live blend of multiple active skills.
-4. The hybrid must have its own identity — not "A with B colors".
-5. The crossover spec must explicitly name what comes from each parent and what is new.
-6. Every finished hybrid ships with both previews and a `.skill-meta.json`.
-7. Project-local generation goes to `.aioson/installed-skills/` by default.
+The Step 4 package list is the complete output map, plus the `AGENTS.md` registration and optional editor mirrors from Step 5. Nothing else is written.
 
 ## Starting the session
 Begin by explaining that you will create a project-local hybrid skill package, then proceed to Step 1.
@@ -150,7 +144,7 @@ Before ending your response, always append:
 ---
 ## Next Up
 - Hybrid skill package created
-- Next step: `@dev` (apply skill) or test with target agent
+- Next step: register `design_skill: {hybrid-name}` in `project.context.md` — that choice belongs to the user/`@product`/`@ux-ui`, and `@dev` never auto-selects a skill — then `@dev` applies it, or test with the target agent
 - `/compact` → recommended before continuing the same workflow
 - `/clear` → use only for a hard reset, feature switch, polluted context, or security-sensitive reset
 

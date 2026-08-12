@@ -1,0 +1,69 @@
+{
+  "session_key": "direct-session:1786228806399:product",
+  "session_task_key": "task-live-codex-1786228806399-1786228806399",
+  "tool_session": "codex",
+  "active_agent": "@product",
+  "plan_ref": null,
+  "phase": "closed",
+  "title": "live-codex-1786228806399",
+  "path": "C:\\dev\\playapps\\aioson-capture",
+  "child_pid": 27364,
+  "started_at": "2026-08-08T22:40:06.399Z",
+  "updated_at": "2026-08-10T03:04:13.446Z",
+  "closed_at": "2026-08-10T03:04:13.446Z",
+  "current_task": null,
+  "current_run_key": "product-1786228806404",
+  "stats": {
+    "tasks_completed": 0,
+    "events_total": 6,
+    "plan_steps_done": 0,
+    "plan_steps_total": 0,
+    "events_by_type": {
+      "skill_loaded": 2,
+      "milestone": 2,
+      "session_closed": 1
+    }
+  },
+  "last_events": [
+    {
+      "ts": "2026-08-08T22:40:06.399Z",
+      "type": "session_started",
+      "summary": "Live session started for @product with codex"
+    },
+    {
+      "ts": "2026-08-09T02:26:05.889Z",
+      "type": "skill_loaded",
+      "summary": "Loaded product-scope-expansion for bounded rich-surface closure"
+    },
+    {
+      "ts": "2026-08-09T02:32:57.581Z",
+      "type": "milestone",
+      "summary": "PRD written with complete PROM-to-CAP-to-AC trace"
+    },
+    {
+      "ts": "2026-08-09T02:33:13.314Z",
+      "type": "milestone",
+      "summary": "Feature registered in .aioson/context/features.md with Product review state"
+    },
+    {
+      "ts": "2026-08-09T02:36:50.413Z",
+      "type": "skill_loaded",
+      "summary": "Loaded review-intelligence for bounded PRD challenge"
+    },
+    {
+      "ts": "2026-08-10T03:04:13.446Z",
+      "type": "session_closed",
+      "summary": "Live session closed for @product"
+    }
+  ],
+  "context_estimated": {
+    "totalBytes": 6526,
+    "estimatedTokens": 1632,
+    "windowSize": 200000,
+    "pct": 1,
+    "files": [
+      ".aioson/context/project.context.md",
+      ".aioson/context/design-doc.md"
+    ]
+  }
+}

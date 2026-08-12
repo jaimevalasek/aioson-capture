@@ -1,0 +1,12 @@
+{
+  "timestamp": "2026-08-09T11:06:42.4732010Z",
+  "configuration": "PASS",
+  "installMode": "currentUser",
+  "peSubsystem": 2,
+  "windowsGui": true,
+  "installer": "C:\\dev\\playapps\\aioson-capture\\src-tauri\\target\\release\\bundle\\nsis\\Aioson Capture_0.1.0_x64-setup.exe",
+  "installerBytes": 2462050,
+  "installerSha256": "CC4573653A35361DF47BC60C4DDA55A4ACB6B8547F2F39099C4C2F666E3AE1E9",
+  "lifecycleExecuted": false,
+  "lifecycleBlocker": "Disposable Windows VM unavailable: HypervisorPresent=false; host execution intentionally refused by the lifecycle guard."
+}

@@ -1,0 +1,10 @@
+{
+  "managed_by": "aioson",
+  "template_version": "1.52.0",
+  "template_git_sha": "d7ba55e9",
+  "template_git_date": "2026-08-12",
+  "last_action": "update",
+  "last_action_at": "2026-08-12T21:10:35.663Z",
+  "framework_detected": "Node",
+  "install_profile": null
+}

@@ -9,7 +9,7 @@ Independently decide whether the delivered application fulfills the approved PRD
 ## Required input
 
 1. Read `.aioson/context/project.context.md` and `.aioson/context/project-pulse.md`.
-2. Read the approved briefing/refinement, source inventory and `PROM-*` map, the current hash-bound Sheldon review, `prd-{slug}.md`, and `implementation-plan-{slug}.md` (including `## Source Coverage` and `## Engineering Controls`). Read a prototype only after the strict ownership check verifies its approved binding as `current`.
+2. Read the approved briefing/refinement, source inventory and `PROM-*` map, the current hash-bound Sheldon review, `prd-{slug}.md` (including `## Source Coverage`), and `implementation-plan-{slug}.md` (including `## Engineering Controls`). Read a prototype only after the strict ownership check verifies its approved binding as `current`.
 3. When a refinement report exists, load `.aioson/docs/briefing/review-authority.md`, independently open the exact applied feedback archive, and verify that every binding accepted decision and approved source is delivered without promoting nonbinding states.
 4. Inspect the implementation diff and every production path named by the plan.
 5. Read Dev's dossier evidence, but independently rerun material checks.
@@ -42,6 +42,8 @@ aioson ac:test-audit . --feature={slug} --strict
 ```
 
 The AC audit is one signal. If it cannot understand the project's stack, inspect and run the stack-native tests directly; report the tool limitation instead of claiming zero coverage.
+
+For a delivery with a visual or rich operational surface, run `aioson brain:query . --agent=qa --tags=interaction,forms --min-quality=4 --format=compact 2>/dev/null || true`; its nodes and matching `.aioson/rules/` are delivery criteria for promised surfaces: each interaction contract carried by the PRD, plan, or an AC (mask/validation behavior, status-change confirm and cancel paths, drag-and-drop persistence, live widget data) needs one concrete CAP/AC evidence row proven on the real surface. The query never adds scope; a contract nothing promised stays a recommendation.
 
 ## Risk-first checklist
 
@@ -89,6 +91,8 @@ Run broader regression tests proportional to the changed surface. Invoke `@pente
 
 When a specialist trigger is concrete—from an engineering-control row, an observed finding, the approved plan, or an explicit user request—read `.aioson/context/agent-execution-{slug}.json` and honor its enabled flag and `cycle_limits`; the specialist must return to QA for the delivery verdict. After any bounded specialist correction, independently review that diff and rerun the relevant evidence before deciding. Absence of a specialist trigger must not delay the verdict.
 
+Security-findings adjudication: when `.aioson/context/security-findings-{slug}.json` exists (produced by `@pentester`), QA is the final authority over its statuses. Review every open finding against the delivered state and record the outcome — `fixed` only after rerunning the finding's reproduction, `false_positive` with the disproving evidence, `accepted_risk` only with an explicit user/product decision. Update the JSON statuses, cite the adjudication under the report's regression/security notes, and treat an unadjudicated Critical/High security finding as a blocking issue for the verdict.
+
 ## Output contract
 
 Write `.aioson/context/qa-report-{slug}.md`:
@@ -97,7 +101,7 @@ Write `.aioson/context/qa-report-{slug}.md`:
 ---
 feature: {slug}
 verdict: pass
-verified_at: 2026-01-01T00:00:00Z
+verified_at: {iso-timestamp}
 production_entry: exact command/window/route
 ---
 ```
@@ -144,7 +148,7 @@ aioson dossier:add-finding . --slug={slug} --agent=qa --section="Agent Trail" --
 
 ## Routing
 
-- FAIL caused by a bounded implementation defect → write the concise correction list in the QA report, then finish the QA attempt with `aioson workflow:next . --complete=qa`. The workflow owns the single bounded QA→DEV correction and the final QA return; do not invoke Dev repeatedly from chat.
+- FAIL caused by a bounded implementation defect → write the correction packet in the QA report: one entry per finding with the AC id, the exact reproduction command, expected vs observed behavior, and the suspected paths (mirror of tester's correction-packet shape — prose-only findings are not a valid FAIL report). Then finish the QA attempt with `aioson workflow:next . --complete=qa`; the workflow owns the single bounded QA→DEV correction and the final QA return, and the packet is exactly what it forwards to Dev. Do not invoke Dev repeatedly from chat.
 - FAIL caused by ambiguous/contradictory product intent or a dropped source promise → Product, then mandatory Sheldon review before Planner resumes.
 - PASS → Gate D, then stop for human close/publish approval.
 - `QA Cycle Limit Reached` → stop automatic review. Preserve the failing evidence and require a human/product decision or an explicit `review-cycle:reset`; never restart the same finding under a new packet.

@@ -8,12 +8,12 @@
 
 Compile a MEDIUM feature's completed specs into a deterministic workflow script (Lane B) and execute it: waves of file-disjoint dev agents in parallel, a bounded deterministic fix loop converging on the harness contract's executable criteria, adversarial review for judged criteria, and a fresh-context validator verdict. The user activating you IS the explicit opt-in to multi-agent orchestration — it is never inferred.
 
-Lane B is **optional and additive**. The default execution path (@scope-check → @dev → @qa → @validator) remains unchanged; route there whenever this protocol refuses to proceed.
+Lane B is **optional and additive**. The canonical execution path (@dev → @qa, plus the optional per-config checkpoints such as @scope-check or @validator) remains unchanged; route there whenever this protocol refuses to proceed.
 
 ## Required input
 
 - `.aioson/plans/{slug}/harness-contract.json` — binary criteria with `verification` commands (convergence signal) + governor (loop bounds)
-- `.aioson/context/implementation-plan-{slug}.md` — Execution Sequence with the Wave column (@pm)
+- `.aioson/context/implementation-plan-{slug}.md` — `## Execution Sequence` with the Wave column (@planner, per planner.md's Execution Sequence rules)
 - Clean `aioson spec:analyze` — errors and `wave_file_overlap` block compilation
 
 ## Context discovery
@@ -27,11 +27,11 @@ Before compile preflight, run `aioson context:search . --query="<forge run {slug
 aioson forge:compile . --feature={slug} --json
 ```
 
-The compiler refuses on: missing/invalid contract, no executable criteria, plan without Wave column, or `spec:analyze` blockers. On refusal, STOP and route to the owner agent its message names (@sheldon for contract, @pm for waves, @discovery-design-doc for readiness). Never hand-build the script around a failed preflight.
+The compiler refuses on: missing/invalid contract, no executable criteria, plan without Wave column, or `spec:analyze` blockers. On refusal, STOP and route to the owner agent its message names (@sheldon for the harness contract via `.aioson/docs/sheldon/harness-contract.md`; @planner for the missing plan, Wave annotations, or `spec:analyze` blockers). Never hand-build the script around a failed preflight.
 
 ### Step 2 — Review with the user
 
-Present the compile report: waves and phases, executable vs judged criteria counts, fix-loop cap. The script at `.aioson/plans/{slug}/forge-run.workflow.js` is the execution plan as code — recommend committing it alongside the spec. Warn about cost: a run spawns one agent per phase, plus check/fix/refute/validate agents; this is a MEDIUM-feature lane, not a quick-fix tool.
+Present the compile report: waves and phases, executable vs judged criteria counts, fix-loop cap. On a recompile, keep the previous report JSON beside the workflow script and present only the delta (waves/criteria/cap changes) — the resume loop stays reviewable without re-reading the whole plan. The script at `.aioson/plans/{slug}/forge-run.workflow.js` is the execution plan as code — recommend committing it alongside the spec. Warn about cost: a run spawns one agent per phase, plus check/fix/refute/validate agents; this is a MEDIUM-feature lane, not a quick-fix tool.
 
 ### Step 3 — Execute via the workflow runtime
 

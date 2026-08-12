@@ -1,0 +1,41 @@
+{
+  "session_key": "direct-session:1786569047587:product",
+  "session_task_key": "task-live-claude-1786569047587-1786569047587",
+  "tool_session": "claude",
+  "active_agent": "@product",
+  "plan_ref": null,
+  "phase": "active",
+  "title": "live-claude-1786569047587",
+  "path": "C:\\dev\\playapps\\aioson-capture",
+  "child_pid": 35120,
+  "started_at": "2026-08-12T21:10:47.586Z",
+  "updated_at": "2026-08-12T21:10:47.586Z",
+  "closed_at": null,
+  "current_task": null,
+  "current_run_key": "product-1786569047592",
+  "stats": {
+    "tasks_completed": 0,
+    "events_total": 1,
+    "plan_steps_done": 0,
+    "plan_steps_total": 0,
+    "events_by_type": {}
+  },
+  "last_events": [
+    {
+      "ts": "2026-08-12T21:10:47.586Z",
+      "type": "session_started",
+      "summary": "Live session started for @product with claude"
+    }
+  ],
+  "context_estimated": {
+    "totalBytes": 8354,
+    "estimatedTokens": 2089,
+    "windowSize": 200000,
+    "pct": 1,
+    "files": [
+      ".aioson/context/project.context.md",
+      ".aioson/context/features.md",
+      ".aioson/context/design-doc.md"
+    ]
+  }
+}

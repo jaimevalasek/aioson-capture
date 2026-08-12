@@ -1,0 +1,28 @@
+﻿{
+    "Scenario":  "benchmark",
+    "ProcessId":  17788,
+    "BinaryPath":  "C:\\dev\\playapps\\aioson-capture\\src-tauri\\target\\release\\aioson-capture.exe",
+    "SingleInstance":  true,
+    "Timestamp":  "2026-08-09T11:14:32.0869140Z",
+    "Samples":  1,
+    "OverlayWarmMs":  [
+                          28.6046
+                      ],
+    "OverlayWarmP95Ms":  28.6,
+    "PreviewMs":  [
+                      103.7393
+                  ],
+    "PreviewP95Ms":  103.74,
+    "WorkingSetMB":  65.97,
+    "PeakWorkingSetMB":  79.35,
+    "TotalCpuSeconds":  1.8,
+    "FinalCopiedPath":  "C:\\Users\\jaime\\AppData\\Local\\com.aioson.capture\\captures\\capture-20260809-111432-a7821451-5da4-4dd7-9841-06eabb0d886a.png",
+    "OverlayBudgetPassed":  true,
+    "PreviewBudgetPassed":  true,
+    "ColdSamples":  1,
+    "OverlayColdMs":  [
+                          894.06360000000006
+                      ],
+    "OverlayColdP95Ms":  894.06,
+    "ColdFinalWorkingSetMB":  45.64
+}

@@ -1,0 +1,63 @@
+{
+  "session_key": "hooks-dev-1786569204113",
+  "run_key": "dev-1786569204122",
+  "task_key": "task-hooks-dev-via-claude-1786569204122",
+  "agent_name": "dev",
+  "tool_session": "claude",
+  "status": "running",
+  "started_at": "2026-08-12T21:13:24.113Z",
+  "updated_at": "2026-08-12T23:03:02.491Z",
+  "auto_started": true,
+  "last_events": [
+    {
+      "ts": "2026-08-12T23:00:54.838Z",
+      "type": "step_done",
+      "summary": "$ powershell -NoProfile -Command \"if (Get-Process aioson-capture -ErrorAction Sile"
+    },
+    {
+      "ts": "2026-08-12T23:01:01.945Z",
+      "type": "artifact",
+      "summary": "Edit: Cargo.toml"
+    },
+    {
+      "ts": "2026-08-12T23:01:14.868Z",
+      "type": "artifact",
+      "summary": "Edit: package.json"
+    },
+    {
+      "ts": "2026-08-12T23:01:17.000Z",
+      "type": "artifact",
+      "summary": "Edit: manifest.json"
+    },
+    {
+      "ts": "2026-08-12T23:01:19.088Z",
+      "type": "artifact",
+      "summary": "Edit: tauri.conf.json"
+    },
+    {
+      "ts": "2026-08-12T23:01:42.698Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\" && git diff .gitignore | head -20; git statu"
+    },
+    {
+      "ts": "2026-08-12T23:02:18.744Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\" && git add src/ src-tauri/ package.json mani"
+    },
+    {
+      "ts": "2026-08-12T23:02:37.423Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\" && git restore --staged src-tauri/.aioson/ 2"
+    },
+    {
+      "ts": "2026-08-12T23:02:55.966Z",
+      "type": "artifact",
+      "summary": "Write: commit-msg-release.txt"
+    },
+    {
+      "ts": "2026-08-12T23:03:02.491Z",
+      "type": "step_done",
+      "summary": "$ cd \"C:\\dev\\playapps\\aioson-capture\" && git commit -F \"C:\\Users\\jaime\\AppData\\Loc"
+    }
+  ]
+}

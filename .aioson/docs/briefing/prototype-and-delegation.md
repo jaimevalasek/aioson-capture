@@ -46,7 +46,7 @@ aioson verify:artifact . --kind=identity --file=.aioson/briefings/{slug}/identit
 `identity.md` parameterizes the one chosen design engine; its `## Component structure notes` inform the operational surface. Without images, let `interface-design` operate intent-first.
 
 - If `design_skill` names an installed preset, use only that preset.
-- If it is blank for a site/web app and the user declines references, ask which installed skill to use; do not auto-pick.
+- If it is blank, default to `interface-design` in intent-first origination mode without asking. Commit to one aesthetic register and one product-specific signature move, then originate a new layout with premium tokenized craft — palette, typography, depth, and purposeful motion honoring `prefers-reduced-motion` — at the same ambition regardless of which model executes the run. This default is declared, never silent: record `design_skill: interface-design (default)` in `prototype-manifest.md` and add one non-blocking structured finding recommending the project register a definitive `design_skill`. Reference images stay optional; when the user provides them, the identity route above still applies.
 
 If the user named another model for reference research or critique, finish explicit delegation first. Otherwise do not delegate merely because it might help.
 
@@ -65,10 +65,12 @@ The manifest declares `feature: {slug}`, `status: draft`, and the `identity:` re
 4. Verify owner/path directly because no PRD exists. Product later runs `aioson prototype:check . --feature={slug} --strict`. Measure the built prototype here — the earliest point where craft is provable, before any PRD binds it:
 
 ```bash
-aioson verify:artifact . --kind=visual --slug={slug} --advisory 2>/dev/null || true
+aioson verify:artifact . --kind=visual --slug={slug} --advisory --runtime 2>/dev/null || true
 ```
 
 Repair the blocking findings (decorative blob, animation with no `prefers-reduced-motion`, cards three deep) in the prototype itself. Threshold warnings — token adherence, off-grid spacing, depth strategies, font count, missing states — become structured findings only when this surface cannot justify them.
+
+`--runtime` is always attempted, never assumed: with Playwright present it measures what only a browser sees (horizontal overflow at 360px, clipped text, off-screen elements, tap targets, computed contrast); absent, the report says so and the gate stays static-only. Either way, record the outcome in the manifest's Quality evidence — "runtime measured, N findings repaired" or the report's own not-available reason. A silent skip is the one forbidden state.
 5. Give the exact paths and state that the prototype models the final visual/interaction contract but does not prove backend integration: mock-only behavior is design evidence, never implementation proof, and refresh may reset mock state. Status remains draft until the user approves the briefing, then Product must preserve or explicitly document deviations from the approved binding.
 
 Prototype work never edits `briefings.md`, never becomes canonical feedback, and never trades away a Core screen/action/state for visual polish.

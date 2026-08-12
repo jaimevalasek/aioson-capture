@@ -1,0 +1,77 @@
+{
+  "session_key": "hooks-dev-1786392722218",
+  "run_key": "dev-1786392722235",
+  "task_key": "task-hooks-dev-via-claude-1786392722234",
+  "agent_name": "dev",
+  "tool_session": "claude",
+  "status": "running",
+  "started_at": "2026-08-10T20:12:02.218Z",
+  "updated_at": "2026-08-11T01:39:09.362Z",
+  "auto_started": true,
+  "last_events": [
+    {
+      "ts": "2026-08-10T20:41:09.949Z",
+      "type": "artifact",
+      "summary": "Edit: main.ts"
+    },
+    {
+      "ts": "2026-08-10T20:41:14.459Z",
+      "type": "step_done",
+      "summary": "$ rm -f src/demo-bridge.ts"
+    },
+    {
+      "ts": "2026-08-10T20:41:27.231Z",
+      "type": "step_done",
+      "summary": "$ ls -la public/ public/demo/ 2>&1"
+    },
+    {
+      "ts": "2026-08-10T20:42:00.245Z",
+      "type": "step_done",
+      "summary": "$ rm public/demo/sample-browser.png public/demo/sample-code.png public/demo/sample"
+    },
+    {
+      "ts": "2026-08-10T20:42:06.311Z",
+      "type": "step_done",
+      "summary": "$ rmdir public/demo && rmdir public"
+    },
+    {
+      "ts": "2026-08-10T20:42:11.571Z",
+      "type": "step_done",
+      "summary": "$ git status --porcelain; echo \"---diff---\"; git diff --stat"
+    },
+    {
+      "ts": "2026-08-10T20:42:18.255Z",
+      "type": "step_done",
+      "summary": "$ ls -la \"C:\\Users\\jaime\\AppData\\Local\\Temp\\claude\\C--dev-playapps-aioson-capture\\"
+    },
+    {
+      "ts": "2026-08-10T20:46:45.704Z",
+      "type": "artifact",
+      "summary": "Write: prompt-audiotext.md"
+    },
+    {
+      "ts": "2026-08-10T20:47:13.369Z",
+      "type": "step_done",
+      "summary": "$ rm \"C:\\Users\\jaime\\AppData\\Local\\Temp\\claude\\C--dev-playapps-aioson-capture\\0550"
+    },
+    {
+      "ts": "2026-08-11T01:39:09.362Z",
+      "type": "session_closed",
+      "summary": "Live session closed for dev"
+    }
+  ],
+  "stats": {
+    "tasks_completed": 0,
+    "events_total": 1,
+    "plan_steps_done": 0,
+    "plan_steps_total": 0,
+    "events_by_type": {
+      "session_closed": 1
+    }
+  },
+  "current_task": null,
+  "phase": "closed",
+  "closed_at": "2026-08-11T01:39:09.362Z",
+  "active_agent": "dev",
+  "current_run_key": "dev-1786392722235"
+}

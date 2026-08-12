@@ -1,0 +1,14 @@
+﻿{
+    "Scenario":  "sequence-30s",
+    "ProcessId":  17788,
+    "BinaryPath":  "C:\\dev\\playapps\\aioson-capture\\src-tauri\\target\\release\\aioson-capture.exe",
+    "SingleInstance":  true,
+    "Timestamp":  "2026-08-09T11:15:30.1485270Z",
+    "DurationMs":  29160.9,
+    "FrameCount":  30,
+    "MaximumOffsetMs":  29000,
+    "PersistedDurationMs":  29098,
+    "NoVideoOrAudio":  true,
+    "VisualFramesVerified":  30,
+    "CatalogItemId":  "5d4f991c-5f60-4518-a3f3-236e5cb99398"
+}

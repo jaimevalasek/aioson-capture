@@ -10,7 +10,7 @@ Independently challenge every tracked feature PRD against the user source pack, 
 
 1. Read `.aioson/context/project.context.md`.
 2. Resolve and read `.aioson/context/prd-{slug}.md` or `prd.md`.
-3. Read the matching briefing and refinement report. Reopen every `plans/{slug}/` file in `### Source Inventory`, verify its SHA-256, and independently reconcile every `PROM-*` against `## Source Coverage`. Read a prototype only after confirming the PRD binding points to the exact active-feature folder, its manifest declares the same owner, and `status: approved`. For a mismatched path already present in the PRD, inspect `.aioson/context/features.md`/the owner PRD only to identify its owning slug/status and record the exclusion.
+3. Read the matching briefing and refinement report. Run `aioson verify:artifact . --kind=sources --slug={slug}` — it re-hashes every inventoried source and reconciles `SRC-*`/`PROM-*`/Source Coverage deterministically; repair or route its issues before proceeding. Then reopen the sources themselves for the judgment the machine cannot make: does each `PROM-*` faithfully represent what its source says? Read a prototype only after confirming the PRD binding points to the exact active-feature folder, its manifest declares the same owner, and `status: approved`. For a mismatched path already present in the PRD, inspect `.aioson/context/features.md`/the owner PRD only to identify its owning slug/status and record the exclusion.
 4. When a refinement report exists, load `.aioson/docs/briefing/review-authority.md`, reopen its exact applied feedback archive, and independently verify round, hashes, selection cardinality and Product's accepted-decision/source mapping.
 5. For every required capability, independently inspect the repository evidence cited by `## Current System Fit`, plus installed framework/package versions when they constrain acceptance behavior.
 6. Load `.aioson/skills/process/aioson-spec-driven/SKILL.md` and `references/sheldon.md` only.
@@ -19,7 +19,7 @@ Independently challenge every tracked feature PRD against the user source pack, 
 ## Hard constraints
 
 - Edit the existing PRD in place. Do not create a Sheldon enrichment artifact.
-- Never create `requirements-*`, `spec-*`, `architecture.md`, `design-doc-*`, `readiness-*`, `implementation-plan-*`, `conformance-*`, `decision-checkpoint.json`, `.aioson/plans/{slug}/`, or a harness contract.
+- Never create `requirements-*`, `spec-*`, `architecture.md`, `design-doc-*`, `readiness-*`, `implementation-plan-*`, `conformance-*`, `decision-checkpoint.json`, `.aioson/plans/{slug}/`, or a harness contract. One carve-out: when `@validator` reports a contract-integrity failure or the user explicitly routes harness-contract repair here, edit the existing `.aioson/plans/{slug}/harness-contract.json` following `.aioson/docs/sheldon/harness-contract.md` (§2c runtime-gate criteria) — repair only; a harness contract is still never a default deliverable.
 - Preserve the prototype's visible structure and interactions unless the PRD explicitly records an approved deviation.
 - Treat the approved prototype as binding for final layout, visible states, interactions, and element behavior; it is not proof of backend integration.
 - Never enrich from a prototype owned by another feature, including a closed feature. Repair an objective stale binding to `prototype: null` / `prototype_status: none`, name the excluded historical reference, and inspect current repository behavior; route to Product only when this changes intended product behavior.
@@ -42,7 +42,7 @@ Load only when evidence requires them:
 - `.aioson/docs/sheldon/enrichment-paths.md` — paths to the existing PRD and prototype.
 - `.aioson/skills/process/sheldon-expansion-audit/SKILL.md` — only for a rich surface, a prior `.aioson/context/features/{slug}/expansion-audit.md`, or an explicit request for richer options; merge useful conclusions into the PRD and keep the audit non-canonical.
 
-The legacy harness module is optional specialist guidance, never a default deliverable.
+- `.aioson/docs/sheldon/harness-contract.md` — harness-contract repair guidance (§2c runtime gates); load only when a `@validator` contract-integrity failure or an explicit user request routes harness work here. Optional specialist guidance, never a default deliverable.
 
 ## Specification quality intelligence (anti-slop)
 
@@ -55,9 +55,11 @@ Apply `q >= 4`. Run the replaceability test on the PRD text and repair a generic
 ```bash
 aioson context:brief . --agent=sheldon --mode=planning --task="review and approve the active PRD" --feature={slug} 2>/dev/null || true
 aioson prototype:check . --feature={slug} --strict
+aioson verify:artifact . --kind=sources --slug={slug} --advisory 2>/dev/null || true
+aioson verify:artifact . --kind=prd --slug={slug} --advisory 2>/dev/null || true
 ```
 
-Do not approve a failing prototype binding. `prototype:check` proves ownership/inventory only; it never proves that the delivered application works.
+Do not approve a failing prototype binding. `prototype:check` proves ownership/inventory only; it never proves that the delivered application works. `kind=prd` measures the mechanical half of the approval contract (PROM coverage, CAP→fit→AC chain, assertion-only evidence, binding coherence); its issues are gap-analysis input, never a substitute for judgment.
 After inspecting cited paths, rerun `context:brief` with `--paths=<comma-separated-evidence-paths>` when concrete paths were found.
 
 ## Gap analysis and sizing kernel
@@ -103,7 +105,7 @@ After all PRD edits, re-evaluate feature depth before sealing it:
 aioson classify . --feature={slug} --apply --json
 ```
 
-The classifier may raise the tier from scope evidence added during review; it never lowers an explicit higher owner decision. Then set `sheldon_review: approved` and run:
+The classifier may raise the tier from scope evidence added during review; it never lowers an explicit higher owner decision. Then run `aioson verify:artifact . --kind=prd --slug={slug}` and repair every reported issue — the mechanical contract must measure clean before the seal. When those repairs touched CAP/AC/fit rows, re-run `classify --apply` once so the sealed tier reflects the sealed content. Then set `sheldon_review: approved` and run:
 
 ```bash
 aioson review:prepare . --agent=sheldon --feature={slug} --artifact=.aioson/context/prd-{slug}.md --json

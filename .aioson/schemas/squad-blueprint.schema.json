@@ -1,0 +1,254 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aiosforge.dev/schemas/squad-blueprint.schema.json",
+  "title": "AIOSON Squad Blueprint",
+  "description": "Schema for intermediate squad design blueprints",
+  "type": "object",
+  "required": ["id", "slug", "name", "problem", "goal", "mode"],
+  "properties": {
+    "id": { "type": "string", "description": "Blueprint UUID" },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+      "minLength": 2,
+      "maxLength": 50
+    },
+    "name": { "type": "string", "maxLength": 100 },
+    "problem": { "type": "string", "description": "Primary problem" },
+    "goal": { "type": "string", "description": "Practical goal" },
+    "scope": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "What is in scope"
+    },
+    "outOfScope": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "What is explicitly out of scope"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["content", "software", "research", "mixed"]
+    },
+    "deliveryLane": {
+      "type": "string",
+      "enum": ["quick", "standard", "premium", "regulated"],
+      "description": "Proportional creation and assurance depth. Regulated is mandatory for tier-1 domains; quick requires explicit ephemeral/speed intent."
+    },
+    "domain": { "type": "string" },
+    "locale_scope": {
+      "type": "string",
+      "description": "Universal or locale-specific scope for generated agent files",
+      "pattern": "^(universal|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$"
+    },
+    "locale_rationale": { "type": "string" },
+    "domainClassification": {
+      "type": "object",
+      "properties": {
+        "tier": {
+          "type": "string",
+          "enum": ["tier-1-regulated", "tier-2-specialized", "tier-3-common"]
+        },
+        "rationale": { "type": "string" },
+        "regulations": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "investigationPolicy": {
+          "type": "string",
+          "enum": ["required", "recommended", "optional"]
+        }
+      }
+    },
+    "executors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "role"],
+        "properties": {
+          "slug": { "type": "string" },
+          "title": { "type": "string" },
+          "role": { "type": "string" },
+          "focus": { "type": "array", "items": { "type": "string" } },
+          "traces": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Workflows/entities (from analysis) this executor owns — derived in design Step 2.5"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How well the sources justify this executor's role (design decomposition)"
+          },
+          "modelTier": {
+            "type": "string",
+            "enum": ["powerful", "balanced", "fast", "none"]
+          },
+          "autonomyLevel": {
+            "type": "string",
+            "enum": ["autonomous", "semi", "approve-each"],
+            "default": "semi",
+            "description": "Controls how much human approval this agent requires: autonomous (runs freely), semi (pauses on key decisions), approve-each (requires approval for every action)"
+          },
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "genomes": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["slug"],
+                  "properties": {
+                    "slug": { "type": "string" },
+                    "type": { "type": "string" },
+                    "mode": { "type": "string" },
+                    "source": { "type": "string" },
+                    "priority": { "type": "integer" },
+                    "version": { "type": "string" },
+                    "evidenceMode": { "type": "string" },
+                    "notes": { "type": "string" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slug": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "source": { "type": "string", "enum": ["local", "inherited", "catalog"] }
+        }
+      }
+    },
+    "mcps": { "type": "array", "items": { "type": "object" } },
+    "genomes": { "type": "array", "items": { "type": "object" } },
+    "genomeBindings": {
+      "type": "object",
+      "properties": {
+        "squad": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["slug"],
+                "properties": {
+                  "slug": { "type": "string" },
+                  "type": { "type": "string" },
+                  "mode": { "type": "string" },
+                  "source": { "type": "string" },
+                  "priority": { "type": "integer" },
+                  "version": { "type": "string" },
+                  "evidenceMode": { "type": "string" },
+                  "notes": { "type": "string" }
+                }
+              }
+            ]
+          }
+        },
+        "executors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["slug"],
+                  "properties": {
+                    "slug": { "type": "string" },
+                    "type": { "type": "string" },
+                    "mode": { "type": "string" },
+                    "source": { "type": "string" },
+                    "priority": { "type": "integer" },
+                    "version": { "type": "string" },
+                    "evidenceMode": { "type": "string" },
+                    "notes": { "type": "string" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "contentBlueprints": { "type": "array", "items": { "type": "object" } },
+    "assumptions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Assumptions made during design"
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": { "type": "string" },
+          "probability": { "type": "string", "enum": ["low", "medium", "high"] },
+          "impact": { "type": "string", "enum": ["low", "medium", "high"] },
+          "mitigation": { "type": "string" }
+        }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "description": "Readiness state (detailed in Phase 2)"
+    },
+    "analysis": {
+      "type": "object",
+      "description": "Domain decomposition from sourceDocs (design Step 2.5) — the roster is derived from this",
+      "properties": {
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "workflows": { "type": "array", "items": { "type": "string" }, "description": "Units of work as verb+object" },
+        "integrations": { "type": "array", "items": { "type": "string" } },
+        "stakeholders": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "sourceDocs": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "investigation": {
+      "type": "object",
+      "description": "Reference to the @orache domain investigation",
+      "properties": {
+        "slug": { "type": "string" },
+        "path": { "type": "string" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "dimensionsCovered": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "date": { "type": "string", "format": "date" }
+      }
+    },
+    "profiling": {
+      "type": "object",
+      "description": "Reference to persona profiling through the profiler pipeline",
+      "properties": {
+        "person": { "type": "string" },
+        "genomePath": { "type": "string" },
+        "genomeSlug": { "type": "string" },
+        "evidenceMode": { "type": "string", "enum": ["verified", "inferred", "mixed"] },
+        "profiledAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Overall confidence score"
+    },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "userAdjustments": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": true
+}
