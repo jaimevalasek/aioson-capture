@@ -1,0 +1,37 @@
+{
+  "packet_id": "sha256:c84f48d5d4177033a44dc77815903feadb2424bbae14975b88a220e9c7ab521e",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "video-recording",
+  "agent": "qa",
+  "profile": "delivery-assurance",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/qa-report-video-recording.md",
+    "sha256": "97af3e3fee9da65e020cf93d57715af26d4cc57e377ed15d1e3cc9c3fe643c3d",
+    "bytes": 23251
+  },
+  "authorities": [
+    {
+      "kind": "prd",
+      "path": ".aioson/context/prd-video-recording.md",
+      "sha256": "21f0adc79ae3d2ebab095a66b87926bf48607bc23919fd4fc28e8a99813b9fb3",
+      "bytes": 27356
+    },
+    {
+      "kind": "implementation-plan",
+      "path": ".aioson/context/implementation-plan-video-recording.md",
+      "sha256": "2c5f555215b303b491c0763be62002d6e1a0e14fc7c22a522dba16ac54dc534e",
+      "bytes": 28410
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/delivery-assurance.md",
+  "challenge_lenses": [
+    "specification-fidelity",
+    "acceptance-coverage",
+    "code-health",
+    "runtime-truth",
+    "residual-risk"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-09-03T04:15:47.452Z"
+}

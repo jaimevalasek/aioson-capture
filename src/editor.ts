@@ -367,6 +367,7 @@ export class CaptureEditor {
                 <label><span>Launcher</span><input data-hotkey="launcher" autocomplete="off" spellcheck="false" /></label>
                 <label><span>Screenshot</span><input data-hotkey="screenshot" autocomplete="off" spellcheck="false" /></label>
                 <label><span>Gravação</span><input data-hotkey="recording" autocomplete="off" spellcheck="false" /></label>
+                <label><span>Vídeo</span><input data-hotkey="video" autocomplete="off" spellcheck="false" /></label>
                 <button class="button button--secondary" data-action="save-hotkeys" type="button">Salvar atalhos</button>
                 <p data-role="hotkey-status">A configuração anterior é preservada se houver conflito.</p>
               </div>
@@ -1503,8 +1504,14 @@ export class CaptureEditor {
     const launcher = this.#root.querySelector<HTMLInputElement>('[data-hotkey="launcher"]');
     const screenshot = this.#root.querySelector<HTMLInputElement>('[data-hotkey="screenshot"]');
     const recording = this.#root.querySelector<HTMLInputElement>('[data-hotkey="recording"]');
-    if (launcher === null || screenshot === null || recording === null) return;
-    const settings: HotkeySettings = { launcher: launcher.value, screenshot: screenshot.value, recording: recording.value };
+    const video = this.#root.querySelector<HTMLInputElement>('[data-hotkey="video"]');
+    if (launcher === null || screenshot === null || recording === null || video === null) return;
+    const settings: HotkeySettings = {
+      launcher: launcher.value,
+      screenshot: screenshot.value,
+      recording: recording.value,
+      video: video.value,
+    };
     this.#setHotkeyStatus("Validando e registrando…");
     try {
       const saved = await this.#bridge.saveHotkeySettings(settings);
@@ -1530,7 +1537,7 @@ export class CaptureEditor {
   }
 
   #renderHotkeys(settings: HotkeySettings): void {
-    for (const key of ["launcher", "screenshot", "recording"] as const) {
+    for (const key of ["launcher", "screenshot", "recording", "video"] as const) {
       const input = this.#root.querySelector<HTMLInputElement>(`[data-hotkey="${key}"]`);
       if (input !== null && document.activeElement !== input) input.value = settings[key];
     }

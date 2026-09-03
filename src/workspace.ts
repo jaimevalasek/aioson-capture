@@ -1,9 +1,10 @@
-import type { AccountState, CaptureAsset, SequenceReview } from "./models";
+import type { AccountState, CaptureAsset, SequenceReview, VideoResult } from "./models";
 import type { NativeBridge } from "./native-bridge";
 import { AccountView, SIGNED_OUT, isConnected } from "./account";
 import { CaptureEditor } from "./editor";
 import { HistoryView, type HistoryMode } from "./history";
 import { SequenceReviewView } from "./review";
+import { VideoReadyView } from "./video-ready";
 
 export class EditorWorkspace {
   readonly #root: HTMLElement;
@@ -12,6 +13,7 @@ export class EditorWorkspace {
   #reviewView: SequenceReviewView | null = null;
   #historyView: HistoryView | null = null;
   #accountView: AccountView | null = null;
+  #videoView: VideoReadyView | null = null;
   #review: SequenceReview | null = null;
   #account: AccountState = SIGNED_OUT;
   #unlisteners: Array<() => void> = [];
@@ -38,6 +40,11 @@ export class EditorWorkspace {
       }),
     );
     this.#trackUnlisten(
+      this.#bridge.onVideoReady((result) => {
+        this.#showVideo(result);
+      }),
+    );
+    this.#trackUnlisten(
       this.#bridge.onAccountChanged((account) => {
         this.#applyAccount(account);
       }),
@@ -56,6 +63,8 @@ export class EditorWorkspace {
     this.#historyView = null;
     this.#accountView?.unmount();
     this.#accountView = null;
+    this.#videoView?.unmount();
+    this.#videoView = null;
     for (const unlisten of this.#unlisteners.splice(0)) {
       unlisten();
     }
@@ -64,11 +73,12 @@ export class EditorWorkspace {
   async #restoreCurrentView(): Promise<void> {
     const revision = ++this.#viewRevision;
     try {
-      const [account, snapshot, review, asset] = await Promise.all([
+      const [account, snapshot, review, asset, video] = await Promise.all([
         this.#bridge.accountState(),
         this.#bridge.runtimeSnapshot(),
         this.#bridge.currentSequenceReview(),
         this.#bridge.currentAsset(),
+        this.#bridge.currentVideoResult(),
       ]);
       if (!this.#mounted || revision !== this.#viewRevision) {
         return;
@@ -80,7 +90,9 @@ export class EditorWorkspace {
         this.#showAccount();
         return;
       }
-      if (snapshot.hasCurrentSequenceReview && review !== null) {
+      if (snapshot.hasCurrentVideoResult && video !== null) {
+        this.#showVideo(video);
+      } else if (snapshot.hasCurrentSequenceReview && review !== null) {
         this.#showReview(review);
       } else {
         this.#showEditor(asset);
@@ -120,6 +132,8 @@ export class EditorWorkspace {
     this.#reviewView = null;
     this.#historyView?.unmount();
     this.#historyView = null;
+    this.#videoView?.unmount();
+    this.#videoView = null;
     this.#accountView?.unmount();
     const view = new AccountView(this.#root, this.#bridge, {
       onBack: () => this.#leaveAccount(),
@@ -147,6 +161,8 @@ export class EditorWorkspace {
     this.#historyView = null;
     this.#accountView?.unmount();
     this.#accountView = null;
+    this.#videoView?.unmount();
+    this.#videoView = null;
     this.#editor?.unmount();
     const onReviewRequested = this.#review === null ? {} : {
       onReviewRequested: () => {
@@ -188,6 +204,8 @@ export class EditorWorkspace {
     this.#historyView = null;
     this.#accountView?.unmount();
     this.#accountView = null;
+    this.#videoView?.unmount();
+    this.#videoView = null;
     this.#reviewView?.unmount();
     const view = new SequenceReviewView(this.#root, this.#bridge, review, {
       onEditFrame: (asset, currentReview) => {
@@ -206,6 +224,35 @@ export class EditorWorkspace {
     view.mount();
   }
 
+  /**
+   * O vídeo não passa pela revisão de frames: ela existe para escolher PNGs e
+   * não tem o que decidir aqui (RULE-video-recording-13). Ao parar, a janela
+   * principal mostra duração, tamanho e o path copiável.
+   */
+  #showVideo(result: VideoResult): void {
+    if (!this.#mounted) {
+      return;
+    }
+    this.#viewRevision += 1;
+    this.#editor?.unmount();
+    this.#editor = null;
+    this.#reviewView?.unmount();
+    this.#reviewView = null;
+    this.#historyView?.unmount();
+    this.#historyView = null;
+    this.#accountView?.unmount();
+    this.#accountView = null;
+    this.#videoView?.unmount();
+    const view = new VideoReadyView(this.#root, this.#bridge, result, {
+      onHistoryRequested: () => this.#showHistory("editor"),
+      onHotkeysRequested: () => this.#openHotkeysFromElsewhere(),
+      onStorageRequested: () => this.#showHistory("editor", "settings"),
+      onAccountRequested: () => this.#showAccount(),
+    });
+    this.#videoView = view;
+    view.mount();
+  }
+
   #showHistory(origin: "editor" | "review", initialMode: HistoryMode = "history"): void {
     if (!this.#mounted) {
       return;
@@ -217,6 +264,8 @@ export class EditorWorkspace {
     this.#reviewView = null;
     this.#accountView?.unmount();
     this.#accountView = null;
+    this.#videoView?.unmount();
+    this.#videoView = null;
     this.#historyView?.unmount();
     const view = new HistoryView(this.#root, this.#bridge, {
       initialMode,

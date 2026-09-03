@@ -123,7 +123,11 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
 
     busy = true;
     setStatus(
-      context.mode === "recording" ? "Iniciando sequência local…" : "Gravando PNG local…",
+      context.mode === "recording"
+        ? "Iniciando sequência local…"
+        : context.mode === "video"
+          ? "Preparando o encoder de vídeo…"
+          : "Gravando PNG local…",
     );
     const payload: RegionSelection = {
       targetId: context.target.id,
@@ -135,6 +139,13 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
         await bridge.startSequenceRecording(payload);
         surface?.classList.add("is-recording");
         setStatus("Gravação iniciada; use o controle flutuante para parar.");
+      } else if (context.mode === "video") {
+        // A preparação do encoder acontece antes de a promessa resolver: se esta
+        // máquina não tiver H.264, o erro chega aqui com a seleção ainda na tela
+        // e nenhum arquivo em disco (BR-video-recording-01).
+        await bridge.startVideoRecording(payload);
+        surface?.classList.add("is-recording");
+        setStatus("Gravando vídeo; o atalho de vídeo encerra.");
       } else {
         await bridge.completeRegionCapture(payload);
         setStatus("Captura salva.");
@@ -155,9 +166,9 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     start = clampPoint(event);
     selection = { x: start.x, y: start.y, width: 0, height: 0 };
     setStatus(
-      context?.mode === "recording"
-        ? "Solte o mouse para começar a gravar."
-        : "Solte o mouse para abrir o editor.",
+      context?.mode === "screenshot"
+        ? "Solte o mouse para abrir o editor."
+        : "Solte o mouse para começar a gravar.",
     );
     renderSelection();
   });
@@ -236,7 +247,11 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     renderSelection();
     if (instructionNode !== null) {
       instructionNode.textContent =
-        nextContext.mode === "recording" ? "Arraste a região para gravar" : "Arraste para capturar";
+        nextContext.mode === "screenshot"
+          ? "Arraste para capturar"
+          : nextContext.mode === "recording"
+            ? "Arraste a região para gravar"
+            : "Arraste a região para gravar em vídeo";
     }
     if (shortcutNode !== null) {
       shortcutNode.textContent = overlayShortcutHint(nextContext.displayCount);

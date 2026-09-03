@@ -29,6 +29,12 @@ export interface ViewerSlide {
  * consegue de fato desenhar.
  */
 export function buildViewerDeck(item: CatalogItem): ViewerSlide[] {
+  // Vídeo fica fora do visualizador embutido: ele desenha `<img>`, e um `.mp4`
+  // ali seria imagem quebrada. O destino do vídeo é o player do sistema
+  // (RULE-video-recording-13).
+  if (item.kind === "video") {
+    return [];
+  }
   return [...item.frames]
     .sort((left, right) => left.index - right.index)
     .filter((frame) => !frame.missing && !frame.removed)

@@ -4,6 +4,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AccountState,
   AppFailure,
+  AudioSource,
+  AudioSourceState,
   AutostartState,
   CaptureAsset,
   CaptureMode,
@@ -18,6 +20,10 @@ import type {
   SequenceSession,
   StorageSettings,
   TrashPurgeResult,
+  VideoAsset,
+  VideoProgress,
+  VideoResult,
+  VideoSession,
 } from "./models";
 import { isAppFailure } from "./models";
 
@@ -167,6 +173,10 @@ export const nativeBridge = {
     return callNative<CaptureSelectionContext>("begin_recording");
   },
 
+  beginVideoRecording(): Promise<CaptureSelectionContext> {
+    return callNative<CaptureSelectionContext>("begin_video_recording");
+  },
+
   activeCaptureContext(): Promise<CaptureSelectionContext | null> {
     return callNative<CaptureSelectionContext | null>("active_capture_context");
   },
@@ -218,6 +228,52 @@ export const nativeBridge = {
 
   activateSequenceFrame(frameId: string): Promise<CaptureAsset> {
     return callNative<CaptureAsset>("activate_sequence_frame", { frameId });
+  },
+
+  /**
+   * Comandos e eventos de vídeo são próprios, e não reaproveitam os nomes
+   * `sequence-*`: o HUD de sequência interpretaria o payload alheio como se
+   * fosse dele.
+   */
+  startVideoRecording(selection: RegionSelection): Promise<VideoSession> {
+    return callNative<VideoSession>("start_video_recording", { selection });
+  },
+
+  stopVideoRecording(): Promise<void> {
+    return callNative<void>("stop_video_recording");
+  },
+
+  cancelVideoRecording(): Promise<void> {
+    return callNative<void>("cancel_video_recording");
+  },
+
+  activeVideoSession(): Promise<VideoSession | null> {
+    return callNative<VideoSession | null>("active_video_session");
+  },
+
+  /**
+   * Silencia uma fonte sem interromper a gravação (BR-video-recording-04). A
+   * resposta é o estado das duas fontes, para o HUD repintar só os chips.
+   */
+  setVideoAudioMuted(source: AudioSource, muted: boolean): Promise<AudioSourceState[]> {
+    return callNative<AudioSourceState[]>("set_video_audio_muted", { source, muted });
+  },
+
+  videoAudioSources(): Promise<AudioSourceState[]> {
+    return callNative<AudioSourceState[]>("video_audio_sources");
+  },
+
+  currentVideoResult(): Promise<VideoResult | null> {
+    return callNative<VideoResult | null>("current_video_result");
+  },
+
+  /** Mesmo formato entre aspas dos PNGs, para colar direto no terminal. */
+  copyVideoPath(path: string): Promise<VideoAsset> {
+    return callNative<VideoAsset>("copy_video_path", { path });
+  },
+
+  openVideoFolder(path: string): Promise<void> {
+    return callNative<void>("open_video_folder", { path });
   },
 
   currentAsset(): Promise<CaptureAsset | null> {
@@ -382,6 +438,22 @@ export const nativeBridge = {
 
   onSequenceReady(handler: (review: SequenceReview) => void): Promise<UnlistenFn> {
     return subscribe("sequence-ready", handler);
+  },
+
+  onVideoStarted(handler: (session: VideoSession) => void): Promise<UnlistenFn> {
+    return subscribe("video-started", handler);
+  },
+
+  onVideoProgress(handler: (progress: VideoProgress) => void): Promise<UnlistenFn> {
+    return subscribe("video-progress", handler);
+  },
+
+  onVideoFinished(handler: () => void): Promise<UnlistenFn> {
+    return subscribe("video-finished", handler);
+  },
+
+  onVideoReady(handler: (result: VideoResult) => void): Promise<UnlistenFn> {
+    return subscribe("video-ready", handler);
   },
 
   onLauncherOpened(

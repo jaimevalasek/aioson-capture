@@ -13,10 +13,37 @@ import { appChromeMarkup, wireAppChrome } from "./chrome";
 import { buildViewerDeck, stepViewer, viewerCaption, type ViewerSlide } from "./viewer";
 import { futureSettingsNotice, validateStorageSettings } from "./settings";
 
-export type HistoryFilter = "all" | "screenshots" | "sequences" | "keep" | "trash";
+export type HistoryFilter = "all" | "screenshots" | "sequences" | "videos" | "keep" | "trash";
 
 export function itemIsKept(item: CatalogItem): boolean {
   return item.frames.length > 0 && item.frames.every((frame) => frame.asset.kept);
+}
+
+/**
+ * Duração de um item de vídeo, no formato que o operador lê de relance. Uma
+ * gravação em curso ainda não tem duração, e uma interrompida por queda nunca
+ * terá: dizer "0:00" nos dois casos seria afirmar que nada foi gravado.
+ */
+export function videoDetailLabel(item: CatalogItem): string {
+  const video = item.video ?? null;
+  if (video === null) return "Vídeo";
+  if (video.status === "recording") return "Vídeo · gravando";
+  const megabytes = video.sizeBytes / (1024 * 1024);
+  const size = `${megabytes.toFixed(megabytes >= 100 ? 0 : 1)} MB`;
+  if (video.durationMs === 0) return `Vídeo · interrompido · ${size}`;
+  const totalSeconds = Math.round(video.durationMs / 1_000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `Vídeo · ${minutes}:${String(seconds).padStart(2, "0")} · ${size}`;
+}
+
+/**
+ * Vídeo nunca vai para o editor de imagem nem para o visualizador embutido
+ * (RULE-video-recording-13). O destino de um item de vídeo é o player do
+ * sistema, e é isso que o rótulo do botão precisa dizer.
+ */
+export function itemIsPlayable(item: CatalogItem): boolean {
+  return item.kind === "video";
 }
 
 /**
@@ -43,6 +70,7 @@ export function filterHistoryItems(
       if (trashed) return false;
       if (filter === "screenshots" && item.kind !== "screenshot") return false;
       if (filter === "sequences" && item.kind !== "sequence") return false;
+      if (filter === "videos" && item.kind !== "video") return false;
       if (filter === "keep" && !itemIsKept(item)) return false;
       return true;
     })
@@ -207,9 +235,11 @@ export function historyPreviewCaption(item: CatalogItem): string {
   const frame = historyPreviewFrame(item);
   const kind = item.kind === "sequence"
     ? `Sequência · ${item.frames.length} frame${item.frames.length === 1 ? "" : "s"} · frame ${String(frame?.index ?? 1).padStart(2, "0")}`
-    : "Screenshot";
+    : item.kind === "video"
+      ? videoDetailLabel(item)
+      : "Screenshot";
   const size = frame === null
-    ? "PNG ausente"
+    ? `${item.kind === "video" ? "Vídeo" : "PNG"} ausente`
     : `${frame.asset.width} × ${frame.asset.height}`;
   return `${kind} · ${size} · ${dateLabel(item.createdAtMs)}`;
 }
@@ -424,7 +454,7 @@ export class HistoryView {
     if (!filtered.some((item) => item.id === this.#selectedId)) this.#selectedId = filtered[0]?.id ?? null;
     const selected = filtered.find((item) => item.id === this.#selectedId) ?? null;
     const filters: Array<[HistoryFilter, string]> = [
-      ["all", "Tudo"], ["screenshots", "Screenshots"], ["sequences", "Sequências"], ["keep", "Keep"], ["trash", "Lixeira"],
+      ["all", "Tudo"], ["screenshots", "Screenshots"], ["sequences", "Sequências"], ["videos", "Vídeos"], ["keep", "Keep"], ["trash", "Lixeira"],
     ];
     const trashedCount = this.#items.filter((item) => item.trashedAtMs !== null).length;
     return `<div class="library-layout">
@@ -471,8 +501,10 @@ export class HistoryView {
   #itemRow(item: CatalogItem): string {
     const available = item.frames.filter((frame) => !frame.removed && !frame.missing).length;
     const missing = item.frames.filter((frame) => frame.missing).length;
-    return `<button class="history-row" data-action="select-history-item" data-item-id="${escapeHtml(item.id)}" type="button" aria-pressed="${item.id === this.#selectedId}" title="${itemIsUsable(item) ? "Duplo clique abre no editor" : "Item indisponível: restaure da lixeira ou verifique o arquivo"}">
-      <span class="history-row__kind">${item.kind === "sequence" ? "SEQ" : "PNG"}</span>
+    const openHint = itemIsPlayable(item) ? "Duplo clique abre no player" : "Duplo clique abre no editor";
+    const kindBadge = item.kind === "sequence" ? "SEQ" : item.kind === "video" ? "MP4" : "PNG";
+    return `<button class="history-row" data-action="select-history-item" data-item-id="${escapeHtml(item.id)}" type="button" aria-pressed="${item.id === this.#selectedId}" title="${itemIsUsable(item) ? openHint : "Item indisponível: restaure da lixeira ou verifique o arquivo"}">
+      <span class="history-row__kind" data-kind="${escapeHtml(item.kind)}">${kindBadge}</span>
       <span><strong>${escapeHtml(item.title)}</strong><small>${dateLabel(item.createdAtMs)} · ${available} arquivo${available === 1 ? "" : "s"}</small></span>
       <span class="history-row__badges">${itemIsKept(item) ? "Keep" : "24 h"}${missing > 0 ? ` · ${missing} ausente${missing === 1 ? "" : "s"}` : ""}${item.pendingDelete ? " · exclusão pendente" : ""}</span>
     </button>`;
@@ -482,14 +514,22 @@ export class HistoryView {
     const trashed = item.trashedAtMs !== null;
     const hasMissing = item.frames.some((frame) => frame.missing);
     const paths = item.frames.map((frame) => `<li data-tone="${frame.missing ? "missing" : "available"}"><span>${String(frame.index).padStart(2, "0")}${frame.edited ? " · editado" : ""}${frame.missing ? " · arquivo ausente" : ""}</span><code>${escapeHtml(frame.asset.path)}</code></li>`).join("");
-    return `<div class="library-detail__header"><p class="eyebrow">DETALHE</p><h2>${escapeHtml(item.title)}</h2><span>${item.kind === "sequence" ? "Sequência" : "Screenshot"} · ${dateLabel(item.createdAtMs)}</span></div>
+    const playable = itemIsPlayable(item);
+    const kindLabel = item.kind === "sequence"
+      ? "Sequência"
+      : item.kind === "video"
+        ? videoDetailLabel(item)
+        : "Screenshot";
+    return `<div class="library-detail__header"><p class="eyebrow">DETALHE</p><h2>${escapeHtml(item.title)}</h2><span>${escapeHtml(kindLabel)} · ${dateLabel(item.createdAtMs)}</span></div>
       ${hasMissing ? '<div class="history-missing" role="status"><strong>Arquivo local ausente</strong><p>O path foi preservado. Restaure o arquivo e verifique novamente, ou abra a pasta para investigar.</p><button class="button button--secondary" data-action="history-recheck" type="button">Verificar novamente</button></div>' : ""}
       <ul class="history-paths">${paths}</ul>
       ${item.permanentPaths.length === 0 ? "" : `<div class="permanent-paths"><strong>Cópias permanentes</strong>${item.permanentPaths.map((path) => `<code>${escapeHtml(path)}</code>`).join("")}</div>`}
       <label class="permanent-destination"><span>Destino permanente</span><input data-role="permanent-destination" value="${escapeHtml(this.#settings?.permanentDirectory ?? "")}" /></label>
       <div class="library-detail__actions">
-        <button class="button button--primary" data-action="history-view" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Visualizar</button>
-        <button class="button button--secondary" data-action="history-open" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Abrir no editor</button>
+        ${playable
+          ? `<button class="button button--primary" data-action="history-open" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Reproduzir</button>`
+          : `<button class="button button--primary" data-action="history-view" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Visualizar</button>
+        <button class="button button--secondary" data-action="history-open" data-item-id="${escapeHtml(item.id)}" type="button" ${itemIsUsable(item) ? "" : "disabled"}>Abrir no editor</button>`}
         <button class="button button--secondary" data-action="history-copy" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || hasMissing ? "disabled" : ""}>Copiar path${item.frames.length === 1 ? "" : "s"}</button>
         <button class="button button--secondary" data-action="history-keep" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || hasMissing ? "disabled" : ""}>${itemIsKept(item) ? "Remover Keep" : "Keep"}</button>
         <button class="button button--secondary" data-action="history-permanent" data-item-id="${escapeHtml(item.id)}" type="button" ${trashed || hasMissing ? "disabled" : ""}>Salvar permanentemente</button>
@@ -559,18 +599,27 @@ export class HistoryView {
     this.#openInEditor(itemId);
   }
 
-  /** Caminho único do botão "Abrir no editor" e do duplo clique. */
+  /**
+   * Caminho único do botão de abrir e do duplo clique. O destino depende do
+   * tipo: screenshot volta ao editor, sequência abre a revisão de frames e
+   * vídeo vai para o player do sistema (RULE-video-recording-13). Quem decide
+   * é o backend, pelo `kind` do item; aqui só muda o que a tela promete.
+   */
   #openInEditor(itemId: string): void {
     const item = this.#items.find((candidate) => candidate.id === itemId);
     if (item === undefined || !itemIsUsable(item)) {
+      const playable = item !== undefined && itemIsPlayable(item);
       this.#status = item?.trashedAtMs == null
-        ? "Este item não tem PNG disponível para abrir."
+        ? `Este item não tem ${playable ? "vídeo" : "PNG"} disponível para abrir.`
         : "Restaure o item da lixeira antes de abri-lo.";
       this.#statusError = true;
       this.#render();
       return;
     }
-    void this.#run(() => this.#bridge.openHistoryItem(itemId), "Item reaberto no editor.");
+    void this.#run(
+      () => this.#bridge.openHistoryItem(itemId),
+      itemIsPlayable(item) ? "Vídeo aberto no player do sistema." : "Item reaberto no editor.",
+    );
   }
 
   #handleHover(event: Event): void {
@@ -697,6 +746,12 @@ export class HistoryView {
     // O duplo clique alcança linhas que o botão "Visualizar" mostra desabilitadas,
     // inclusive as da lixeira: a mesma regra vale para os dois caminhos.
     const item = this.#items.find((candidate) => candidate.id === itemId);
+    if (item !== undefined && itemIsPlayable(item)) {
+      // O visualizador desenha `<img>`; um `.mp4` ali só produziria uma imagem
+      // quebrada. Vídeo tem destino próprio (RULE-video-recording-13).
+      this.#openInEditor(itemId);
+      return;
+    }
     if (item === undefined || !itemIsUsable(item)) {
       this.#status = item?.trashedAtMs == null
         ? "Este item não tem PNG disponível para visualizar."

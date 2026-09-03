@@ -164,6 +164,23 @@
   min-width: 0;
 }
 
+/* Arrastar o HUD para fora do caminho. A afordância é o cursor, não um cabeçalho
+   de janela: RULE-video-recording-08 mantém o HUD só com custo e controle, e a
+   identidade do projeto pede instrumento de bancada, não ornamento. */
+[data-tauri-drag-region] {
+  cursor: grab;
+}
+
+[data-tauri-drag-region]:active {
+  cursor: grabbing;
+}
+
+/* O texto do relógio e do contador é alvo de arraste; selecioná-lo por engano no
+   meio do gesto deixaria a seleção azul presa sobre a gravação. */
+.recording-hud[data-tauri-drag-region] {
+  user-select: none;
+}
+
 .recording-dot {
   width: 8px;
   height: 8px;
@@ -232,4 +249,69 @@
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* HUD de vídeo. Sem teto de duração não há barra de progresso: a coluna que a
+   sequência usa para o progresso aqui carrega os chips das fontes de áudio, que
+   é o outro custo que o operador precisa ver enquanto grava. */
+.recording-hud--video .recording-hud__main {
+  grid-template-columns: 10px auto auto minmax(0, 1fr);
+}
+
+.recording-hud--video .recording-time {
+  color: var(--color-text-primary);
+}
+
+.audio-chips {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.audio-chip {
+  padding: 2px 8px;
+  color: var(--color-muted);
+  font: var(--text-xs) var(--font-mono);
+  white-space: nowrap;
+  background: var(--color-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* Ativa é a única que empresta a cor de gravação: é a fonte que está de fato
+   entrando no arquivo. */
+.audio-chip[data-state="active"] {
+  color: var(--color-accent);
+  background: rgba(166, 239, 112, 0.08);
+  border-color: rgba(166, 239, 112, 0.26);
+}
+
+.audio-chip[data-state="muted"] {
+  color: var(--color-faint);
+  text-decoration: line-through;
+}
+
+/* Indisponível não é clicável: não há o que silenciar numa fonte que não existe. */
+.audio-chip[data-state="unavailable"] {
+  color: var(--color-warning);
+  border-style: dashed;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.audio-chip:disabled {
+  cursor: not-allowed;
+}
+
+/* Disco na faixa de risco: o aviso pinta o tamanho, que é a grandeza que está
+   crescendo rumo ao problema. */
+.recording-hud--video[data-disk="warning"] .recording-count {
+  color: var(--color-warning);
+}
+
+.recording-hud--video[data-disk="warning"] > p[data-tone="warning"] {
+  color: var(--color-warning);
 }

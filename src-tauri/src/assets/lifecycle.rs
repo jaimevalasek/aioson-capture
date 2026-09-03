@@ -5,12 +5,24 @@ use std::{
 
 use uuid::Uuid;
 
-use crate::{AppError, AppResult, assets, capture::CaptureAsset};
+use crate::{AppError, AppResult, assets, capture::CaptureAsset, video};
 
 use super::{
-    atomic_file,
-    catalog::{Catalog, CatalogItem},
+    MediaKind, atomic_file,
+    catalog::{Catalog, CatalogItem, CatalogKind},
 };
+
+/// Apaga o pôster que acompanha um vídeo. É chamado dos mesmos dois caminhos que
+/// apagam o `.mp4` — expiração e lixeira — para que a miniatura não sobreviva ao
+/// arquivo que ela representa.
+fn remove_poster(kind: CatalogKind, path: &Path) {
+    if kind != CatalogKind::Video {
+        return;
+    }
+    if let Some(poster) = video::poster_path(path) {
+        let _ = fs::remove_file(poster);
+    }
+}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct CleanupReport {
@@ -48,6 +60,15 @@ pub fn cleanup_expired_with(
 ) -> CleanupReport {
     let mut report = CleanupReport::default();
     for item in &mut catalog.items {
+        // Gravação em curso: entre a criação do sink e o primeiro flush o `.mp4`
+        // tem zero byte, e `list_history` roda esta varredura a cada chamada.
+        // Validar agora marcaria como ausente exatamente o arquivo que está
+        // sendo escrito.
+        if item.is_recording() {
+            continue;
+        }
+        let catalog_kind = item.kind;
+        let kind = item.media_kind();
         let mut pending_delete = false;
         item.frames.retain_mut(|frame| {
             let path = PathBuf::from(&frame.asset.path);
@@ -56,7 +77,7 @@ pub fn cleanup_expired_with(
                 frame.missing = true;
                 return true;
             }
-            if assets::validate_catalogued_capture_png(&path, &frame.asset.path).is_err() {
+            if assets::validate_catalogued_capture_media(&path, &frame.asset.path, kind).is_err() {
                 report.missing_files += 1;
                 frame.missing = true;
                 return true;
@@ -73,6 +94,7 @@ pub fn cleanup_expired_with(
             match remove_file(&path) {
                 Ok(()) => {
                     let _ = atomic_file::set_marker(&path, "keep", false);
+                    remove_poster(catalog_kind, &path);
                     remove_empty_sequence_dir(&path);
                     report.deleted_files += 1;
                     false
@@ -115,20 +137,25 @@ pub fn purge_trashed_with(
         if item.trashed_at_ms.is_none() {
             continue;
         }
+        let catalog_kind = item.kind;
+        let kind = item.media_kind();
         let mut pending_delete = false;
         item.frames.retain_mut(|frame| {
             let path = PathBuf::from(&frame.asset.path);
-            // Só um PNG gerenciado pode ser removido: catálogo corrompido nunca
-            // vira exclusão de um path arbitrário.
-            let Ok(managed) = assets::validate_catalogued_capture_png(&path, &frame.asset.path)
+            // Só um arquivo gerenciado pode ser removido: catálogo corrompido
+            // nunca vira exclusão de um path arbitrário.
+            let Ok(managed) =
+                assets::validate_catalogued_capture_media(&path, &frame.asset.path, kind)
             else {
                 let _ = atomic_file::set_marker(&path, "keep", false);
+                remove_poster(catalog_kind, &path);
                 report.missing_files += 1;
                 return false;
             };
             match remove_file(&managed) {
                 Ok(()) => {
                     let _ = atomic_file::set_marker(&managed, "keep", false);
+                    remove_poster(catalog_kind, &managed);
                     remove_empty_sequence_dir(&managed);
                     report.deleted_files += 1;
                     false
@@ -148,10 +175,11 @@ pub fn purge_trashed_with(
 }
 
 pub fn set_item_kept(item: &mut CatalogItem, kept: bool, now_ms: u64) -> AppResult<()> {
+    let kind = item.media_kind();
     let mut validated = Vec::with_capacity(item.frames.len());
     for frame in &item.frames {
         let path = PathBuf::from(&frame.asset.path);
-        assets::validate_catalogued_capture_png(&path, &frame.asset.path)?;
+        assets::validate_catalogued_capture_media(&path, &frame.asset.path, kind)?;
         validated.push((path, frame.asset.kept));
     }
 
@@ -201,23 +229,35 @@ pub fn copy_permanently(item: &CatalogItem, destination: &Path) -> AppResult<Vec
         AppError::file_unavailable("O diretório da cópia permanente não pôde ser criado.")
     })?;
 
+    let kind = item.media_kind();
     let mut created = Vec::new();
     for frame in &item.frames {
         let source = PathBuf::from(&frame.asset.path);
-        assets::validate_catalogued_capture_png(&source, &frame.asset.path)?;
-        let (_, contents) = assets::read_exact_png(&source, &frame.asset.path)?;
+        let managed = assets::validate_catalogued_capture_media(&source, &frame.asset.path, kind)?;
         let suffix = if item.frames.len() == 1 {
             String::new()
         } else {
             format!("-{:02}", frame.index)
         };
         let filename = format!(
-            "Aioson-Capture-{}{}-{}.png",
+            "Aioson-Capture-{}{}-{}.{}",
             item.id,
             suffix,
-            Uuid::new_v4()
+            Uuid::new_v4(),
+            kind.extension()
         );
-        match atomic_file::write_new_png(destination, &filename, &contents) {
+        // O PNG continua sendo publicado a partir da memória, como sempre foi.
+        // Um vídeo de dez minutos não cabe nesse molde: ele é copiado em fluxo,
+        // porque ler o arquivo inteiro para a RAM antes de escrever seria o
+        // único ponto do app capaz de estourar a memória por tamanho de ativo.
+        let outcome = match kind {
+            MediaKind::Png => {
+                let (_, contents) = assets::read_exact_png(&managed, &frame.asset.path)?;
+                atomic_file::write_new_png(destination, &filename, &contents)
+            }
+            MediaKind::Mp4 => atomic_file::stream_new_file(destination, &filename, &managed),
+        };
+        match outcome {
             Ok(path) => created.push(path),
             Err(error) => {
                 for path in &created {

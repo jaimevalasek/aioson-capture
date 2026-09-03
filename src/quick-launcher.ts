@@ -24,6 +24,12 @@ export const LAUNCHER_OPTIONS: readonly LauncherOption[] = [
     shortcut: "Ctrl+Shift+5",
     description: "Selecione livremente a área da sequência.",
   },
+  {
+    mode: "video",
+    label: "Gravar vídeo",
+    shortcut: "Ctrl+Shift+6",
+    description: "Vídeo MP4 sem limite de tempo, com ponteiro.",
+  },
 ] as const;
 
 export function optionForMode(mode: CaptureMode): LauncherOption {
@@ -36,6 +42,24 @@ function cameraIcon(): string {
 
 function recordingIcon(): string {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="6" width="12" height="12" rx="2"/><path d="m16 10 4-2v8l-4-2z"/></svg>';
+}
+
+function videoIcon(): string {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/><circle cx="7.5" cy="12" r="1.6"/></svg>';
+}
+
+function iconForMode(mode: CaptureMode): string {
+  if (mode === "screenshot") return cameraIcon();
+  return mode === "recording" ? recordingIcon() : videoIcon();
+}
+
+function hotkeyForMode(mode: CaptureMode, settings: HotkeySettings): string {
+  if (mode === "screenshot") return settings.screenshot;
+  return mode === "recording" ? settings.recording : settings.video;
+}
+
+function isCaptureMode(value: string | undefined): value is CaptureMode {
+  return value === "screenshot" || value === "recording" || value === "video";
 }
 
 export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): void {
@@ -55,7 +79,7 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
         ${LAUNCHER_OPTIONS.map(
           (option) => `
             <button class="launcher-option" data-mode="${option.mode}" type="button">
-              <span class="launcher-option__icon">${option.mode === "screenshot" ? cameraIcon() : recordingIcon()}</span>
+              <span class="launcher-option__icon">${iconForMode(option.mode)}</span>
               <span class="launcher-option__copy">
                 <strong>${option.label}</strong>
                 <span>${option.description}</span>
@@ -85,10 +109,8 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
   const renderHotkeys = (settings: HotkeySettings): void => {
     for (const button of buttons) {
       const hint = button.querySelector<HTMLElement>("kbd");
-      if (hint !== null) {
-        hint.textContent = formatHotkey(
-          button.dataset.mode === "recording" ? settings.recording : settings.screenshot,
-        );
+      if (hint !== null && isCaptureMode(button.dataset.mode)) {
+        hint.textContent = formatHotkey(hotkeyForMode(button.dataset.mode, settings));
       }
     }
   };
@@ -105,8 +127,10 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
     try {
       if (mode === "screenshot") {
         await bridge.beginRegionCapture();
-      } else {
+      } else if (mode === "recording") {
         await bridge.beginRecording();
+      } else {
+        await bridge.beginVideoRecording();
       }
     } catch (error: unknown) {
       const message =
@@ -120,7 +144,7 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const mode = button.dataset.mode;
-      if (mode === "screenshot" || mode === "recording") {
+      if (isCaptureMode(mode)) {
         void chooseMode(mode);
       }
     });
@@ -135,9 +159,12 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
       event.preventDefault();
       void bridge.hideLauncher();
     }
-    if (event.altKey && (event.key === "1" || event.key === "2")) {
+    if (event.altKey && (event.key === "1" || event.key === "2" || event.key === "3")) {
       event.preventDefault();
-      void chooseMode(event.key === "1" ? "screenshot" : "recording");
+      const option = LAUNCHER_OPTIONS[Number(event.key) - 1];
+      if (option !== undefined) {
+        void chooseMode(option.mode);
+      }
     }
   });
 

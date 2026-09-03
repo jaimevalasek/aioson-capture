@@ -53,6 +53,34 @@ export function recordingRegionFromPhysical(
   };
 }
 
+/**
+ * Marcação do HUD de sequência.
+ *
+ * Mesma disciplina de arraste do HUD de vídeo: `data-tauri-drag-region` só nos
+ * elementos não interativos. Os dois HUDs vivem na mesma janela `recording`
+ * (`mountRecordingSurface`), então arrastar precisa funcionar igual nos dois —
+ * o operador não sabe que são dois componentes.
+ */
+export function recordingHudMarkup(): string {
+  return `
+    <section class="recording-hud" aria-label="Gravação em andamento" data-role="hud" data-state="recording" data-tauri-drag-region>
+      <div class="recording-hud__main" data-tauri-drag-region>
+        <i class="recording-dot" aria-hidden="true" data-tauri-drag-region></i>
+        <span class="recording-time" data-role="clock" data-tauri-drag-region>00:00 / 05:00</span>
+        <div class="recording-progress" aria-hidden="true" data-tauri-drag-region>
+          <span data-role="progress" style="width: 0%"></span>
+        </div>
+        <span class="recording-count" data-role="count" data-tauri-drag-region>0/${MAX_RECORDING_FRAMES} frames</span>
+      </div>
+      <div class="recording-actions">
+        <button class="button button--ghost" data-action="cancel" type="button">Cancelar</button>
+        <button class="button button--primary" data-action="stop" type="button">Parar</button>
+      </div>
+      <p data-role="status" aria-live="polite"></p>
+    </section>
+  `;
+}
+
 export function mountRecordingHud(root: HTMLElement, bridge: NativeBridge): void {
   let session: SequenceSession | null = null;
   let frameCount = 0;
@@ -67,23 +95,7 @@ export function mountRecordingHud(root: HTMLElement, bridge: NativeBridge): void
   // apertou deixa de existir e o `click` nunca chega a ser disparado — o clique
   // some. Daqui em diante o tique só troca texto e atributo.
   root.className = "surface surface--recording";
-  root.innerHTML = `
-    <section class="recording-hud" aria-label="Gravação em andamento" data-role="hud" data-state="recording">
-      <div class="recording-hud__main">
-        <i class="recording-dot" aria-hidden="true"></i>
-        <span class="recording-time" data-role="clock">00:00 / 05:00</span>
-        <div class="recording-progress" aria-hidden="true">
-          <span data-role="progress" style="width: 0%"></span>
-        </div>
-        <span class="recording-count" data-role="count">0/${MAX_RECORDING_FRAMES} frames</span>
-      </div>
-      <div class="recording-actions">
-        <button class="button button--ghost" data-action="cancel" type="button">Cancelar</button>
-        <button class="button button--primary" data-action="stop" type="button">Parar</button>
-      </div>
-      <p data-role="status" aria-live="polite"></p>
-    </section>
-  `;
+  root.innerHTML = recordingHudMarkup();
 
   const hud = root.querySelector<HTMLElement>('[data-role="hud"]');
   const clockNode = root.querySelector<HTMLElement>('[data-role="clock"]');

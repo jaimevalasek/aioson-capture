@@ -1,0 +1,43 @@
+{
+  "generator": "aioson verify:artifact@1.0.0",
+  "kind": "prd",
+  "slug": "video-recording",
+  "root": "C:\\dev\\playapps\\aioson-capture",
+  "mode": "blocking",
+  "ok": true,
+  "blocking": false,
+  "verdict": "pass",
+  "issues": [],
+  "warnings": [],
+  "checks": [
+    {
+      "id": "prd",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "metrics": {
+    "caps_total": 5,
+    "caps_required": 5,
+    "fit_rows": 5,
+    "ac_rows": 19,
+    "proms_total": 0,
+    "proms_covered": 0,
+    "fit_rows_without_path": 0,
+    "cited_paths_missing": 0,
+    "weak_evidence_rows": 0,
+    "prototype_status": "none",
+    "material_states_missing": [],
+    "business_rules": {
+      "rows": 13,
+      "without_ac": 0
+    },
+    "decision_branches": {
+      "rows": 14,
+      "without_ac": 0
+    },
+    "file": ".aioson/context/prd-video-recording.md",
+    "briefing_read": false
+  },
+  "exitCode": 0
+}

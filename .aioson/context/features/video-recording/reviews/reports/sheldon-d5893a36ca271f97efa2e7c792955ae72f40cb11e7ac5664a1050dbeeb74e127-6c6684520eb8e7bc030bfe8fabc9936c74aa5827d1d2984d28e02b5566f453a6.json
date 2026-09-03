@@ -1,0 +1,233 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:d5893a36ca271f97efa2e7c792955ae72f40cb11e7ac5664a1050dbeeb74e127",
+  "feature_slug": "video-recording",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-video-recording.md",
+    "sha256": "640b09940cde4333f7a202f85c0bd0f2bfef4cd8351b59a2c11d32384de61cac"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "Duas passadas independentes sobre o PRD de video-recording. Nenhuma promessa do dono foi perdida e nenhum CAP required ficou sem linha de fit com evidencia de repositorio. Oito lacunas materiais foram reparadas no proprio PRD: ponteiro do mouse ausente, faixa de audio unica, sincronia A/V em gravacao longa, tempo real do arquivo, sobrevivencia a queda do app, estado de conclusao, destino do item de video no historico e regiao com dimensao impar. Duas decisoes ficaram registradas como perguntas nao bloqueantes com recomendacao apoiada em evidencia.",
+  "findings": [
+    {
+      "id": "SHELDON-VIDEO-001",
+      "lens": "coverage",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "PROM-video-recording-05 promete mostrar uma funcionalidade para outra pessoa, mas nenhum CAP, AC ou regra exigia o ponteiro do mouse no video. A inspecao dos backends de captura confirma que nada compoe o cursor hoje: nem windows_dxgi.rs nem windows_gdi.rs tratam ponteiro, e o unico 'cursor' no modulo e o std::io::Cursor do encoder PNG.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/capture/windows_dxgi.rs",
+          "detail": "Backend de captura sem qualquer composicao de ponteiro; o mesmo vale para windows_gdi.rs"
+        },
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-video-recording.md",
+          "detail": "Fora de escopo listava 'cursor destacado', o que mascarava a ausencia do ponteiro comum"
+        }
+      ],
+      "impact": "Uma demonstracao sem ponteiro nao mostra o que esta sendo apontado; a promessa central para WhatsApp e Telegram sairia cumprida so no papel.",
+      "recommendation": "Ponteiro sempre gravado como invariante, com criterio de aceite proprio; efeitos sobre o ponteiro (realce de clique, ampliacao) permanecem fora de escopo.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado no PRD: RULE-video-recording-11, AC-video-recording-14 e a linha de fit de CAP-video-recording-session."
+    },
+    {
+      "id": "SHELDON-VIDEO-002",
+      "lens": "failure-modes",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "D2 pede audio de sistema e microfone, mas o PRD nao dizia como as duas fontes chegam ao arquivo. Duas faixas de audio separadas passam no player do Windows e falham exatamente nos destinos declarados: WhatsApp, Telegram e players de celular reproduzem apenas a primeira faixa.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-video-recording.md",
+          "detail": "AC-video-recording-04 original dizia apenas 'audiveis e em sincronia', sem numero de faixas nem limite de defasagem"
+        }
+      ],
+      "impact": "Metade do audio sumiria no destino final sem nenhum erro visivel, e o defeito so apareceria depois de enviar o video para outra pessoa.",
+      "recommendation": "Faixa unica mixada como invariante, e o criterio de aceite passa a exigir alinhamento verificado no inicio, meio e fim de uma gravacao de 10 minutos.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado: RULE-video-recording-09 e AC-video-recording-04 reescrito com medicao de faixas e de defasagem."
+    },
+    {
+      "id": "SHELDON-VIDEO-003",
+      "lens": "edge-cases",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "Sem teto de duracao (D3), o PRD nao amarrava a duracao do arquivo ao tempo real. Se a captura nao sustentar a cadencia sob carga, o video sai acelerado e uma gravacao de dez minutos vira um arquivo de quatro, com o audio ja fora de lugar.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/commands.rs",
+          "detail": "O worker atual e por sondagem de mudanca e nao carrega nenhuma nocao de cadencia temporal; o PNG nao tem tempo, entao nada no repositorio ja resolve isso"
+        }
+      ],
+      "impact": "O arquivo mentiria sobre o que aconteceu, justamente no material enviado para uma IA analisar.",
+      "recommendation": "Tempo real como invariante: sob carga o video perde suavidade, nunca duracao, e o criterio compara relogio do HUD com a duracao final.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado: RULE-video-recording-10, AC-video-recording-15 e BR-video-recording-14."
+    },
+    {
+      "id": "SHELDON-VIDEO-004",
+      "lens": "failure-modes",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "RULE-video-recording-04 cobria encerramento por falha conhecida, mas nao queda do app ou da maquina. Como D3 removeu o teto de duracao, uma gravacao longa perdida por queda passa a ser dano real, nao inconveniente.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/prd-video-recording.md",
+          "detail": "Fluxo de falhas cobria encoder, microfone, disco e regiao perdida; queda do processo nao aparecia em lugar nenhum"
+        }
+      ],
+      "impact": "Quarenta minutos de gravacao poderiam virar um arquivo irreproduzivel sem nenhum aviso previo.",
+      "recommendation": "Arquivo reproduzivel a qualquer instante como invariante de produto, verificado matando o processo no meio da gravacao. A forma de garantir isso pertence ao Planner.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado: RULE-video-recording-12, AC-video-recording-16 e BR-video-recording-11. Restringe a estrategia de escrita, e essa restricao e deliberada."
+    },
+    {
+      "id": "SHELDON-VIDEO-005",
+      "lens": "ownership",
+      "status": "resolved",
+      "severity": "warning",
+      "description": "O historico manda qualquer item para o editor de imagem: handleDoubleClick chama openInEditor, que so sabe abrir screenshot no editor ou sequencia na revisao de frames. O PRD colocava video no mesmo catalogo sem dizer para onde ele abre.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src/history.ts",
+          "detail": "Linha 553: #handleDoubleClick roteia todo item por #openInEditor, sem ramo por tipo"
+        }
+      ],
+      "impact": "Duplo clique num video cairia num editor de imagem que nao sabe abri-lo, quebrando um gesto que hoje funciona.",
+      "recommendation": "Video nunca entra no editor de imagem nem na revisao de frames; abre no player do sistema, com criterio de aceite proprio.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado: RULE-video-recording-13, AC-video-recording-19, BR-video-recording-13 e a linha de fit de CAP-video-recording-library."
+    },
+    {
+      "id": "SHELDON-VIDEO-006",
+      "lens": "coverage",
+      "status": "resolved",
+      "severity": "info",
+      "description": "O fluxo de sucesso dizia que 'o app avisa que o video esta pronto', sem superficie definida. Toda gravacao existente termina na revisao de frames, que nao tem o que decidir para um video.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src/review.ts",
+          "detail": "SequenceReviewView e o unico destino pos-gravacao hoje, e existe para escolher PNGs"
+        }
+      ],
+      "impact": "Um estado visivel sem criterio some na implementacao, e o operador ficaria sem saber onde esta o arquivo.",
+      "recommendation": "Estado 'video pronto' com duracao, tamanho e path copiavel, explicitamente fora da revisao de frames.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado: AC-video-recording-18 e o passo 5 do fluxo."
+    },
+    {
+      "id": "SHELDON-VIDEO-007",
+      "lens": "edge-cases",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A regiao e arrastada a mao, entao largura ou altura impar e o caso comum, nao a excecao. H.264 trabalha em blocos pares e o PRD nao dizia o que o operador deve ver nesse caso.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src/capture-overlay.ts",
+          "detail": "A selecao e livre; nada arredonda as dimensoes da regiao"
+        }
+      ],
+      "impact": "Sem criterio, o resultado provavel e faixa preta, corte de uma linha ou falha silenciosa em metade das gravacoes.",
+      "recommendation": "Criterio observavel: grava a regiao exata, sem erro, faixa preta ou distorcao.",
+      "alternatives": [],
+      "confidence": "medium",
+      "owner": "sheldon",
+      "residual_risk": "Reparado: AC-video-recording-17 e BR-video-recording-12."
+    },
+    {
+      "id": "SHELDON-VIDEO-008",
+      "lens": "verifiability",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A linha de fit de CAP-video-recording-session citava capture/mod.rs:71 para capture_frame; a funcao esta na linha 68. Evidencia com linha errada nao e verificavel.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/capture/mod.rs",
+          "detail": "pub fn capture_frame na linha 68"
+        }
+      ],
+      "impact": "Citacao imprecisa faz o proximo agente perder tempo ou aceitar a evidencia sem conferir.",
+      "recommendation": "Corrigir a citacao.",
+      "alternatives": [],
+      "confidence": "high",
+      "owner": "sheldon",
+      "residual_risk": "Reparado no PRD."
+    },
+    {
+      "id": "SHELDON-VIDEO-009",
+      "lens": "ambiguity",
+      "status": "resolved",
+      "severity": "info",
+      "description": "O mudo por fonte durante a gravacao nao veio de nenhuma promessa do dono; foi acrescentado por Product. Escopo alem da promessa precisa de justificativa registrada ou sai.",
+      "evidence": [
+        {
+          "type": "artifact",
+          "path": ".aioson/context/features/video-recording/owner-decisions.md",
+          "detail": "O pedido verbatim e as decisoes D1-D3 nao mencionam controle de mudo"
+        }
+      ],
+      "impact": "Escopo invisivelmente inflado e escopo que ninguem pode vetar.",
+      "recommendation": "Manter com justificativa explicita, porque decorre de D3: sem teto de duracao, uma gravacao longa arruinada por som de notificacao nao se refaz de graca. A rota de remocao ficou escrita para o dono decidir sem custo.",
+      "alternatives": [
+        "Remover o mudo e manter so o indicador de fonte indisponivel: AC-video-recording-05 reduzido e BR-video-recording-04 removido, sem tocar em nenhum outro CAP"
+      ],
+      "confidence": "medium",
+      "owner": "sheldon",
+      "residual_risk": "O dono pode vetar; a pergunta nao bloqueante 5 do PRD carrega a rota exata de remocao."
+    },
+    {
+      "id": "SHELDON-VIDEO-010",
+      "lens": "ownership",
+      "status": "resolved",
+      "severity": "info",
+      "description": "A retencao de 24 horas trata video como trata PNG, mas o custo de perder e assimetrico: refazer um print e trivial, refazer uma demonstracao narrada de dez minutos nao.",
+      "evidence": [
+        {
+          "type": "code",
+          "path": "src-tauri/src/settings.rs",
+          "detail": "retention_hours: 24 como padrao unico para todo ativo"
+        },
+        {
+          "type": "code",
+          "path": "src-tauri/src/capture/mod.rs",
+          "detail": "set_kept ja existe e remove a expiracao de um ativo especifico"
+        }
+      ],
+      "impact": "Perda silenciosa de material caro depois de um dia.",
+      "recommendation": "Manter politica unica no MVP, porque a acao 'manter' ja existe e resolve o caso; reavaliar se o dono relatar perda real.",
+      "alternatives": [
+        "Retencao propria para video",
+        "Marcar video como kept por padrao"
+      ],
+      "confidence": "medium",
+      "owner": "sheldon",
+      "residual_risk": "Registrado como pergunta nao bloqueante 4 no PRD."
+    }
+  ],
+  "completed_at": "2026-09-02T19:20:00.000Z"
+}

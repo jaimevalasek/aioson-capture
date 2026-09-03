@@ -28,6 +28,53 @@
   border-left: 1px solid var(--border-subtle);
 }
 
+/* O vídeo não tem inspector nem barra de status: nada para escolher, nada para
+   editar. A folha fica com a coluna de evidência e o path, que é o que o
+   operador leva. */
+.video-ready-shell {
+  grid-template-rows: 40px 64px minmax(0, 1fr);
+}
+
+.video-ready-layout {
+  grid-template-columns: 168px minmax(0, 1fr);
+}
+
+.video-ready {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.video-ready__path {
+  max-width: 100%;
+  padding: var(--space-3);
+  overflow-x: auto;
+  color: var(--color-accent);
+  font: 400 var(--text-sm) var(--font-mono);
+  white-space: pre;
+  background: var(--color-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.video-ready__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.video-ready__status {
+  color: var(--color-faint);
+  font-size: var(--text-xs);
+  min-height: 1.2em;
+}
+
+.video-ready__status[data-tone="error"] {
+  color: var(--color-danger);
+}
+
 .review-summary {
   display: grid;
   gap: 3px;
@@ -503,6 +550,14 @@
   background: rgba(166, 239, 112, 0.06);
   border: 1px solid rgba(166, 239, 112, 0.18);
   border-radius: var(--radius-sm);
+}
+
+/* Vídeo é o único tipo que não abre no editor; o selo diferente é o primeiro
+   sinal disso na lista, antes de o operador chegar ao detalhe. */
+.history-row__kind[data-kind="video"] {
+  color: var(--color-text-primary);
+  background: rgba(166, 239, 112, 0.16);
+  border-color: rgba(166, 239, 112, 0.34);
 }
 
 .history-row > span:nth-child(2) {

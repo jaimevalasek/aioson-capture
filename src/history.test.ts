@@ -9,8 +9,10 @@ import {
   historyPreviewFrame,
   historyPreviewPosition,
   itemIsKept,
+  itemIsPlayable,
   itemIsUsable,
   trashPurgeMessage,
+  videoDetailLabel,
 } from "./history";
 import type { CatalogItem } from "./models";
 
@@ -191,5 +193,96 @@ describe("bulk cleanup", () => {
     expect(trashPurgeMessage({
       deletedItems: 0, deletedFiles: 0, missingFiles: 0, pendingFiles: 1, items: [],
     })).toContain("1 arquivo em uso; tente novamente");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// AC-video-recording-11 / AC-video-recording-19 — o vídeo na biblioteca
+// ---------------------------------------------------------------------------
+
+function videoItem(
+  id: string,
+  status: "recording" | "ready" | "partial" = "ready",
+  durationMs = 72_000,
+): CatalogItem {
+  return {
+    id,
+    title: status === "recording" ? "Vídeo · gravando" : "Vídeo · 1:12",
+    kind: "video",
+    createdAtMs: 3,
+    trashedAtMs: null,
+    pendingDelete: false,
+    permanentPaths: [],
+    frames: [{
+      id: `${id}-frame`, index: 1, offsetMs: 0, removed: false, edited: false, missing: false,
+      asset: {
+        id: `${id}-asset`,
+        path: `C:\captures\capture-20260902-120000-${id}.mp4`,
+        width: 1280, height: 720, kept: false, createdAtMs: 3, expiresAtMs: 90_000,
+      },
+    }],
+    video: {
+      region: { x: 0, y: 0, width: 1280, height: 720 },
+      durationMs,
+      sizeBytes: 5 * 1024 * 1024,
+      status,
+      failure: null,
+      audioSources: [],
+    },
+  };
+}
+
+describe("video in the library", () => {
+  const library = [
+    item("shot", "screenshot", "C:\captures\erro.png"),
+    item("seq", "sequence", "C:\captures\login\frame 01.png"),
+    videoItem("clip"),
+  ];
+
+  it("filters videos apart from screenshots and sequences", () => {
+    expect(filterHistoryItems(library, "", "videos").map((entry) => entry.id)).toEqual(["clip"]);
+    // O filtro de vídeo não pode arrastar os outros tipos junto, nem sumir do "Tudo".
+    expect(filterHistoryItems(library, "", "screenshots").map((entry) => entry.id)).toEqual(["shot"]);
+    expect(filterHistoryItems(library, "", "sequences").map((entry) => entry.id)).toEqual(["seq"]);
+    expect(filterHistoryItems(library, "", "all")).toHaveLength(3);
+  });
+
+  it("finds a video by its path like any other asset", () => {
+    expect(filterHistoryItems(library, ".mp4", "all").map((entry) => entry.id)).toEqual(["clip"]);
+  });
+
+  it("shows duration and size instead of pixel dimensions alone", () => {
+    expect(videoDetailLabel(videoItem("clip"))).toBe("Vídeo · 1:12 · 5.0 MB");
+  });
+
+  /** RULE-video-recording-08: o rótulo não promete duração que ainda não existe. */
+  it("never states a duration while the recording is still running", () => {
+    expect(videoDetailLabel(videoItem("live", "recording"))).toBe("Vídeo · gravando");
+  });
+
+  /** Uma queda no meio deixa o arquivo sem duração; "0:00" diria que nada foi gravado. */
+  it("says a crashed recording was interrupted instead of claiming zero seconds", () => {
+    expect(videoDetailLabel(videoItem("crashed", "partial", 0))).toBe("Vídeo · interrompido · 5.0 MB");
+  });
+
+  it("captions the preview with the video label, not with Screenshot", () => {
+    const caption = historyPreviewCaption(videoItem("clip"));
+    expect(caption).toContain("Vídeo · 1:12");
+    expect(caption).toContain("1280 × 720");
+    expect(caption).not.toContain("Screenshot");
+  });
+
+  /** AC-video-recording-19: vídeo tem destino próprio; imagem, não. */
+  it("routes only video to the system player", () => {
+    expect(itemIsPlayable(videoItem("clip"))).toBe(true);
+    expect(itemIsPlayable(item("shot", "screenshot", "C:\captures\erro.png"))).toBe(false);
+    expect(itemIsPlayable(item("seq", "sequence", "C:\captures\a.png"))).toBe(false);
+  });
+
+  it("keeps a video subject to keep and trash exactly like a png", () => {
+    const kept = videoItem("clip");
+    kept.frames[0]!.asset.kept = true;
+    expect(itemIsKept(kept)).toBe(true);
+    expect(itemIsUsable(videoItem("clip"))).toBe(true);
   });
 });

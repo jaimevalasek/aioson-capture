@@ -12,6 +12,7 @@ pub mod error;
 pub mod review;
 pub mod settings;
 pub mod shell;
+pub mod video;
 
 pub use error::{AppError, AppResult};
 

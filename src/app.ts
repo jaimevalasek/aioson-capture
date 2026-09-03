@@ -3,6 +3,7 @@ import { mountCaptureOverlay } from "./capture-overlay";
 import { isNativeRuntime, nativeBridge, type NativeBridge } from "./native-bridge";
 import { mountQuickLauncher } from "./quick-launcher";
 import { mountRecordingHud } from "./recording-overlay";
+import { mountVideoHud } from "./video-overlay";
 import { EditorWorkspace } from "./workspace";
 
 export const PLAY_PREVIEW_MESSAGE =
@@ -54,6 +55,44 @@ function renderPlayPreview(root: HTMLElement): void {
   `;
 }
 
+/**
+ * A janela `recording` serve aos dois modos que têm duração, e eles precisam de
+ * HUDs diferentes: o de sequência mostra progresso rumo a 30 frames, que no
+ * vídeo seria uma promessa falsa (RULE-video-recording-08).
+ *
+ * Os dois são montados uma vez, cada um no seu contêiner, e só a visibilidade
+ * troca. Montar sob demanda perderia o evento que abre a sessão — a janela é
+ * pré-aquecida muito antes de qualquer gravação começar — e desmontar e remontar
+ * a cada gravação recriaria os listeners a cada ciclo.
+ */
+export function mountRecordingSurface(root: HTMLElement, bridge: NativeBridge): void {
+  root.replaceChildren();
+  const sequenceHost = document.createElement("div");
+  const videoHost = document.createElement("div");
+  videoHost.hidden = true;
+  root.append(sequenceHost, videoHost);
+
+  mountRecordingHud(sequenceHost, bridge);
+  mountVideoHud(videoHost, bridge);
+
+  const show = (video: boolean): void => {
+    sequenceHost.hidden = video;
+    videoHost.hidden = !video;
+  };
+
+  void bridge.onSequenceStarted(() => show(false));
+  void bridge.onVideoStarted(() => show(true));
+  // Depois de encerrar, a janela volta ao HUD de sequência: é o estado neutro,
+  // e a janela é escondida pelo backend logo em seguida de qualquer forma.
+  void bridge.onVideoFinished(() => show(false));
+
+  // A janela pode ser reaberta com uma gravação já em curso.
+  void bridge
+    .activeVideoSession()
+    .then((session) => show(session !== null))
+    .catch(() => undefined);
+}
+
 export async function mountApp(
   root: HTMLElement,
   bridge: NativeBridge = nativeBridge,
@@ -74,7 +113,7 @@ export async function mountApp(
       mountCaptureOverlay(root, bridge);
       break;
     case "recording":
-      mountRecordingHud(root, bridge);
+      mountRecordingSurface(root, bridge);
       break;
     case "editor": {
       const workspace = new EditorWorkspace(root, bridge);

@@ -91,3 +91,24 @@ describe("navegação do visualizador", () => {
     expect(viewerCaption([], 0).position).toBe("0 de 0");
   });
 });
+
+/** RULE-video-recording-13: vídeo nunca entra no visualizador de imagens. */
+it("never builds a deck for a video item", () => {
+  const video: CatalogItem = {
+    id: "clip",
+    title: "Vídeo · 1:12",
+    kind: "video",
+    createdAtMs: 3,
+    trashedAtMs: null,
+    pendingDelete: false,
+    permanentPaths: [],
+    frames: [{
+      id: "clip-frame", index: 1, offsetMs: 0, removed: false, edited: false, missing: false,
+      asset: {
+        id: "clip-asset", path: "C:\captures\clip.mp4", width: 1280, height: 720,
+        kept: false, createdAtMs: 3, expiresAtMs: null,
+      },
+    }],
+  };
+  expect(buildViewerDeck(video)).toEqual([]);
+});

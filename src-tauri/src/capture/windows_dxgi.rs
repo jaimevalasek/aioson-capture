@@ -1,6 +1,9 @@
 use std::{
     slice,
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use windows::{
@@ -69,11 +72,43 @@ fn frame_contains_desktop_pixels(frame: &RgbaFrame) -> bool {
         .any(|pixel| pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0)
 }
 
-struct LocatedOutput {
-    adapter: IDXGIAdapter1,
-    output: IDXGIOutput1,
-    bounds: PhysicalRect,
-    rotation: DisplayRotation,
+pub struct LocatedOutput {
+    pub adapter: IDXGIAdapter1,
+    pub output: IDXGIOutput1,
+    pub bounds: PhysicalRect,
+    pub rotation: DisplayRotation,
+}
+
+/// Uma gravação de vídeo está com a duplicação de desktop presa.
+///
+/// `DuplicateOutput` é exclusiva por saída e por processo: com a gravação ativa,
+/// um screenshot falharia dentro do ramo `NativeFailure::Windows(_)`, que
+/// degrada em silêncio para o GDI e devolveria um quadro preto — além de zerar o
+/// cache global de device no caminho. Recusar aqui, antes de tocar no cache, é o
+/// que transforma isso numa mensagem em vez de numa captura errada.
+static VIDEO_SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_video_session_active(active: bool) {
+    VIDEO_SESSION_ACTIVE.store(active, Ordering::SeqCst);
+}
+
+pub fn video_session_active() -> bool {
+    VIDEO_SESSION_ACTIVE.load(Ordering::SeqCst)
+}
+
+/// Output DXGI que contém a região, junto do adaptador que o serve.
+///
+/// A gravação de vídeo não pode usar o cache de `capture_once`: ela precisa de
+/// uma duplicação própria e persistente, viva do início ao fim da sessão.
+pub fn locate_output_for(region: PhysicalRect) -> AppResult<LocatedOutput> {
+    unsafe { locate_output(region) }.map_err(NativeFailure::into_app)
+}
+
+/// Device D3D11 no mesmo adaptador do output, para a duplicação da gravação.
+pub fn create_duplication_device(
+    adapter: &IDXGIAdapter1,
+) -> AppResult<(ID3D11Device, ID3D11DeviceContext)> {
+    unsafe { create_device(adapter) }.map_err(NativeFailure::into_app)
 }
 
 struct CachedOutput {
@@ -135,6 +170,14 @@ impl From<AppError> for NativeFailure {
 }
 
 fn capture_once(region: PhysicalRect) -> Result<RgbaFrame, NativeFailure> {
+    if video_session_active() {
+        // `App` propaga: nunca cai no fallback GDI nem invalida o cache.
+        return Err(NativeFailure::App(AppError::new(
+            "capture_busy",
+            "Uma gravação de vídeo está usando este display. Pare a gravação para capturar de novo.",
+            true,
+        )));
+    }
     let cache = OUTPUT_CACHE.get_or_init(|| Mutex::new(None));
     let mut cached = cache.lock().map_err(|_| {
         NativeFailure::App(AppError::capture_unavailable(

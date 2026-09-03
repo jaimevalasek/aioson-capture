@@ -1,0 +1,32 @@
+{
+  "packet_id": "sha256:d5893a36ca271f97efa2e7c792955ae72f40cb11e7ac5664a1050dbeeb74e127",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "video-recording",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-video-recording.md",
+    "sha256": "640b09940cde4333f7a202f85c0bd0f2bfef4cd8351b59a2c11d32384de61cac",
+    "bytes": 27369
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/specification.md",
+  "challenge_lenses": [
+    "coverage",
+    "ambiguity",
+    "edge-cases",
+    "failure-modes",
+    "ownership",
+    "verifiability"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-09-02T19:14:31.318Z"
+}

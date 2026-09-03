@@ -3,13 +3,16 @@ use std::{fs, io, path::PathBuf};
 use aioson_capture_lib::{
     assets::{
         self, atomic_file,
-        catalog::{self, Catalog, CatalogItem},
+        catalog::{self, Catalog, CatalogItem, CatalogVideoMetadata},
         lifecycle::{
-            cleanup_expired, cleanup_expired_with, purge_trashed, purge_trashed_with, set_item_kept,
+            cleanup_expired, cleanup_expired_with, copy_permanently, purge_trashed,
+            purge_trashed_with, set_item_kept,
         },
     },
-    capture::CaptureAsset,
+    capture::{CaptureAsset, geometry::PhysicalRect},
+    commands::reconcile_interrupted_videos,
     settings::{self, StorageSettings},
+    video::{self, VideoStatus},
 };
 use tempfile::TempDir;
 
@@ -291,4 +294,182 @@ fn external_failure_restores_catalog_snapshot_before_returning() {
 
     assert_eq!(result.unwrap_err().code, "clipboard_unavailable");
     assert_eq!(catalog::load(&catalog_dir).unwrap(), previous);
+}
+
+// ---------------------------------------------------------------------------
+// AC-video-recording-12 / RULE-video-recording-06 — o vídeo tem o mesmo ciclo
+// de vida dos PNGs, sem política própria.
+// ---------------------------------------------------------------------------
+
+/// Bytes mínimos que passam pela assinatura de MP4 (`ftyp` no offset 4).
+const MP4: &[u8] = b"\x00\x00\x00\x18ftypisom-video-bytes";
+
+fn video_asset(root: &std::path::Path, id: &str, expires_at_ms: u64) -> CaptureAsset {
+    let filename = format!("capture-20260902-120000-{}.mp4", uuid::Uuid::new_v4());
+    let path = atomic_file::write_new_file(root, &filename, MP4).unwrap();
+    CaptureAsset {
+        id: id.to_string(),
+        path: assets::user_visible_path(&path),
+        width: 640,
+        height: 360,
+        kept: false,
+        created_at_ms: 1,
+        expires_at_ms: Some(expires_at_ms),
+    }
+}
+
+fn video_metadata(status: VideoStatus) -> CatalogVideoMetadata {
+    CatalogVideoMetadata {
+        region: PhysicalRect { x: 0, y: 0, width: 640, height: 360 },
+        duration_ms: 12_000,
+        size_bytes: MP4.len() as u64,
+        status,
+        failure: None,
+        audio_sources: Vec::new(),
+    }
+}
+
+fn write_poster(video_path: &str) -> PathBuf {
+    let path = PathBuf::from(video_path);
+    let poster = video::poster_path(&path).unwrap();
+    let parent = poster.parent().unwrap();
+    let filename = poster.file_name().unwrap().to_str().unwrap();
+    atomic_file::write_new_png(parent, filename, PNG).unwrap()
+}
+
+#[test]
+fn an_expired_video_is_deleted_by_the_same_sweep_that_deletes_a_png() {
+    let root = TempDir::new().unwrap();
+    let capture = video_asset(root.path(), "expired-video", 10);
+    let poster = write_poster(&capture.path);
+    let mut current = Catalog::default();
+    current.upsert(CatalogItem::video(&capture, video_metadata(VideoStatus::Ready)));
+
+    let report = cleanup_expired(&mut current, 11);
+
+    assert_eq!(report.deleted_files, 1);
+    assert!(current.items.is_empty(), "o item precisa sair do catálogo");
+    assert!(!PathBuf::from(&capture.path).exists(), "o .mp4 precisa sair do disco");
+    // O pôster é apagado junto: uma miniatura órfã descreve um arquivo que não existe.
+    assert!(!poster.exists(), "o pôster precisa sair junto com o vídeo");
+}
+
+/// A varredura roda a cada `list_history`. Entre a criação do sink e o primeiro
+/// flush o arquivo tem zero byte — validar aí marcaria como ausente exatamente a
+/// gravação em curso, e `cleanup_expired` a tiraria do catálogo.
+#[test]
+fn a_recording_in_progress_is_never_swept_or_marked_missing() {
+    let root = TempDir::new().unwrap();
+    let mut capture = video_asset(root.path(), "in-progress", 10);
+    // Zera o arquivo: é o estado real logo depois de reservar o nome.
+    fs::write(&capture.path, b"").unwrap();
+    capture.expires_at_ms = Some(10);
+    let mut current = Catalog::default();
+    current.upsert(CatalogItem::video(&capture, video_metadata(VideoStatus::Recording)));
+
+    let report = cleanup_expired(&mut current, 999_999);
+
+    assert_eq!(report.deleted_files, 0);
+    assert_eq!(report.missing_files, 0);
+    assert_eq!(current.items.len(), 1);
+    assert!(!current.items[0].frames[0].missing);
+    assert!(PathBuf::from(&capture.path).exists());
+}
+
+#[test]
+fn emptying_the_trash_deletes_the_video_and_its_poster() {
+    let root = TempDir::new().unwrap();
+    let capture = video_asset(root.path(), "trashed-video", 90_000);
+    let poster = write_poster(&capture.path);
+    let mut current = Catalog::default();
+    current.upsert(CatalogItem::video(&capture, video_metadata(VideoStatus::Ready)));
+    current.items[0].trashed_at_ms = Some(5);
+
+    let report = purge_trashed(&mut current);
+
+    assert_eq!(report.deleted_files, 1);
+    assert!(current.items.is_empty());
+    assert!(!PathBuf::from(&capture.path).exists());
+    assert!(!poster.exists());
+}
+
+#[test]
+fn keep_protects_a_video_from_expiring_exactly_like_a_png() {
+    let root = TempDir::new().unwrap();
+    let capture = video_asset(root.path(), "kept-video", 10);
+    let mut current = Catalog::default();
+    current.upsert(CatalogItem::video(&capture, video_metadata(VideoStatus::Ready)));
+
+    set_item_kept(&mut current.items[0], true, 1_000).unwrap();
+    assert!(current.items[0].kept());
+    assert_eq!(current.items[0].expires_at_ms(), None);
+
+    let report = cleanup_expired(&mut current, 999_999);
+    assert_eq!(report.deleted_files, 0);
+    assert_eq!(current.items.len(), 1);
+    assert!(PathBuf::from(&capture.path).exists());
+}
+
+#[test]
+fn a_video_is_copied_permanently_as_mp4_without_reading_it_into_memory() {
+    let root = TempDir::new().unwrap();
+    let destination = root.path().join("permanent");
+    let capture = video_asset(root.path(), "permanent-video", 90_000);
+    let item = CatalogItem::video(&capture, video_metadata(VideoStatus::Ready));
+
+    let created = copy_permanently(&item, &destination).unwrap();
+
+    assert_eq!(created.len(), 1);
+    assert_eq!(
+        created[0].extension().and_then(|value| value.to_str()),
+        Some("mp4"),
+        "a cópia permanente de um vídeo não pode virar .png"
+    );
+    assert_eq!(fs::read(&created[0]).unwrap(), MP4);
+    // O original continua no lugar: copiar não é mover.
+    assert!(PathBuf::from(&capture.path).exists());
+}
+
+/// RULE-video-recording-06: a retenção configurada vale para vídeo igual aos
+/// PNGs. Um item de cada tipo, o mesmo relógio, o mesmo resultado.
+#[test]
+fn the_configured_retention_treats_video_and_png_identically() {
+    let root = TempDir::new().unwrap();
+    let png = asset(root.path(), "png-item", 500);
+    let video = video_asset(root.path(), "video-item", 500);
+    let mut current = Catalog::default();
+    current.upsert(CatalogItem::screenshot(&png));
+    current.upsert(CatalogItem::video(&video, video_metadata(VideoStatus::Ready)));
+
+    let report = cleanup_expired(&mut current, 501);
+
+    assert_eq!(report.deleted_files, 2);
+    assert!(current.items.is_empty(), "os dois tipos expiram juntos");
+    assert!(!PathBuf::from(&png.path).exists());
+    assert!(!PathBuf::from(&video.path).exists());
+}
+
+/// BR-video-recording-11: o app cai durante a gravação. Ao reabrir, o parcial
+/// continua no histórico, dizendo o que aconteceu — e uma gravação que não
+/// chegou a produzir arquivo simplesmente some.
+#[test]
+fn reopening_the_app_closes_a_recording_the_previous_process_left_open() {
+    let root = TempDir::new().unwrap();
+    let survivor = video_asset(root.path(), "survivor", 90_000);
+    let vanished = video_asset(root.path(), "vanished", 90_000);
+    fs::remove_file(&vanished.path).unwrap();
+    let mut current = Catalog::default();
+    current.upsert(CatalogItem::video(&survivor, video_metadata(VideoStatus::Recording)));
+    current.upsert(CatalogItem::video(&vanished, video_metadata(VideoStatus::Recording)));
+
+    reconcile_interrupted_videos(&mut current);
+
+    assert_eq!(current.items.len(), 1, "a gravação sem arquivo sai do catálogo");
+    let item = &current.items[0];
+    assert_eq!(item.id, "survivor");
+    let metadata = item.video.as_ref().unwrap();
+    assert_eq!(metadata.status, VideoStatus::Partial);
+    assert_eq!(metadata.failure.as_ref().unwrap().code, "recording_interrupted");
+    assert!(!item.is_recording(), "nada pode continuar gravando depois de reabrir");
+    assert!(PathBuf::from(&survivor.path).exists());
 }

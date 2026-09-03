@@ -56,6 +56,85 @@ pub fn write_new_file(directory: &Path, filename: &str, contents: &[u8]) -> AppR
     Ok(destination.canonicalize()?)
 }
 
+/// Publica uma cópia de um arquivo grande sem carregá-lo na memória.
+///
+/// Mesma disciplina de `write_new_file` — grava num temporário, sincroniza,
+/// renomeia e confere o tamanho —, mas em fluxo. Existe porque um vídeo sem teto
+/// de duração é o único ativo do app que não cabe num `Vec<u8>` com folga.
+pub fn stream_new_file(directory: &Path, filename: &str, source: &Path) -> AppResult<PathBuf> {
+    if filename.contains(['/', '\\']) || filename.is_empty() {
+        return Err(AppError::file_unavailable(
+            "O nome interno do arquivo é inválido.",
+        ));
+    }
+    fs::create_dir_all(directory)?;
+
+    let destination = directory.join(filename);
+    if destination.exists() {
+        return Err(AppError::file_unavailable(
+            "Já existe uma cópia com o mesmo identificador.",
+        ));
+    }
+
+    let temporary_name = format!(".{filename}.{}.tmp", Uuid::new_v4());
+    let temporary_path = directory.join(temporary_name);
+    let expected = fs::metadata(source).map(|meta| meta.len()).unwrap_or(0);
+    let copy_result = (|| -> std::io::Result<()> {
+        let mut input = File::open(source)?;
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary_path)?;
+        std::io::copy(&mut input, &mut output)?;
+        output.sync_all()?;
+        drop(output);
+        fs::rename(&temporary_path, &destination)?;
+        Ok(())
+    })();
+
+    if copy_result.is_err() {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(AppError::file_unavailable(
+            "A cópia permanente não pôde ser gravada; o arquivo original foi preservado.",
+        ));
+    }
+
+    let metadata = File::open(&destination)?.metadata()?;
+    if metadata.len() != expected {
+        let _ = fs::remove_file(&destination);
+        return Err(AppError::file_unavailable(
+            "A cópia gravada não passou pela verificação de integridade.",
+        ));
+    }
+    Ok(destination.canonicalize()?)
+}
+
+/// Reserva o nome definitivo de um arquivo que será escrito aos poucos.
+///
+/// `write_new_file` só publica conteúdo que já está inteiro na memória, o que não
+/// serve para o vídeo: ele é escrito ao longo de minutos. E publicar por rename
+/// no fim esconderia do histórico exatamente a gravação interrompida, que é o
+/// caso que RULE-video-recording-12 manda preservar. No MP4 fragmentado o
+/// arquivo parcial **é** o recurso, então o nome final vale desde o primeiro byte.
+pub fn reserve_new_path(directory: &Path, filename: &str) -> AppResult<PathBuf> {
+    if filename.contains(['/', '\\']) || filename.is_empty() {
+        return Err(AppError::file_unavailable(
+            "O nome interno do arquivo é inválido.",
+        ));
+    }
+    fs::create_dir_all(directory)?;
+    let canonical_directory = directory
+        .canonicalize()
+        .map_err(|_| AppError::file_unavailable("O diretório de capturas não está acessível."))?;
+    let destination = canonical_directory.join(filename);
+    if destination.exists() {
+        return Err(AppError::file_unavailable(
+            "Já existe uma captura com o mesmo identificador.",
+        ));
+    }
+    Ok(destination)
+}
+
 pub fn write_new_png(directory: &Path, filename: &str, contents: &[u8]) -> AppResult<PathBuf> {
     if !filename.to_ascii_lowercase().ends_with(".png")
         || contents.len() < PNG_SIGNATURE.len()

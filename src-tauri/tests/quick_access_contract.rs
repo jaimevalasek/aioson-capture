@@ -104,6 +104,7 @@ fn hotkey_profiles_persist_and_keep_the_last_complete_configuration() {
         launcher: "Ctrl+Alt+Space".to_string(),
         screenshot: "Ctrl+Alt+4".to_string(),
         recording: "Ctrl+Alt+5".to_string(),
+        video: "Ctrl+Alt+6".to_string(),
     };
 
     persist_hotkey_settings(directory.path(), &first).expect("first profile");
@@ -119,6 +120,7 @@ fn duplicate_hotkeys_are_rejected_before_persistence() {
         launcher: "Ctrl+Shift+4".to_string(),
         screenshot: "ctrl+shift+4".to_string(),
         recording: "Ctrl+Shift+5".to_string(),
+        video: "Ctrl+Shift+6".to_string(),
     };
 
     assert!(invalid.validate_text().is_err());

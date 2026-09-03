@@ -1,0 +1,25 @@
+{
+  "generator": "aioson verify:artifact@1.0.0",
+  "kind": "sources",
+  "slug": "video-recording",
+  "root": "C:\\dev\\playapps\\aioson-capture",
+  "mode": "advisory",
+  "ok": true,
+  "blocking": false,
+  "verdict": "pass",
+  "issues": [],
+  "warnings": [
+    "source lineage not applicable: no briefing found for this feature"
+  ],
+  "checks": [
+    {
+      "id": "sources",
+      "ok": true,
+      "detail": "not applicable"
+    }
+  ],
+  "metrics": {
+    "applicable": false
+  },
+  "exitCode": 0
+}

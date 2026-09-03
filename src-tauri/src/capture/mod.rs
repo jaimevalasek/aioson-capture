@@ -136,7 +136,7 @@ fn validate_rgba_frame(frame: &RgbaFrame) -> AppResult<()> {
     Ok(())
 }
 
-fn encode_png(frame: &RgbaFrame) -> AppResult<Vec<u8>> {
+pub fn encode_png(frame: &RgbaFrame) -> AppResult<Vec<u8>> {
     let mut cursor = Cursor::new(Vec::new());
     PngEncoder::new(&mut cursor).write_image(
         &frame.pixels,

@@ -14,9 +14,10 @@ use crate::{
         geometry::PhysicalRect,
         sequence::{SequenceFailure, SequenceFrame, SequenceReview, SequenceReviewStatus},
     },
+    video::{VideoAsset, VideoFailure, VideoStatus},
 };
 
-use super::atomic_file;
+use super::{MediaKind, atomic_file};
 
 const CATALOG_VERSION: u32 = 1;
 const MAX_CATALOG_BYTES: u64 = 8 * 1024 * 1024;
@@ -28,6 +29,18 @@ const SNAPSHOTS_TO_KEEP: usize = 5;
 pub enum CatalogKind {
     Screenshot,
     Sequence,
+    Video,
+}
+
+impl CatalogKind {
+    /// Tipo de arquivo que este item guarda. É o que a escada de validação
+    /// precisa saber para não marcar um `.mp4` como ausente a cada varredura.
+    pub fn media_kind(self) -> MediaKind {
+        match self {
+            Self::Screenshot | Self::Sequence => MediaKind::Png,
+            Self::Video => MediaKind::Mp4,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +79,26 @@ pub struct CatalogSequenceMetadata {
     pub failure: Option<SequenceFailure>,
 }
 
+/// O que só um ativo com tempo tem. Vive fora do `CaptureAsset` porque o resto
+/// do ciclo de vida — retenção, keep, lixeira, cópia — não precisa saber que
+/// existe duração. `Option` com `skip_serializing_if` para que um snapshot
+/// gravado antes do vídeo continue válido nos dois sentidos, como `sequence`
+/// já faz: o catálogo **não** muda de versão.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogVideoMetadata {
+    pub region: PhysicalRect,
+    pub duration_ms: u64,
+    pub size_bytes: u64,
+    pub status: VideoStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<VideoFailure>,
+    /// Fontes de áudio que entraram no arquivo. `default` porque a Fase 3 a
+    /// preenche; um item gravado antes dela continua desserializando.
+    #[serde(default)]
+    pub audio_sources: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogItem {
@@ -79,6 +112,25 @@ pub struct CatalogItem {
     pub permanent_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<CatalogSequenceMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<CatalogVideoMetadata>,
+}
+
+/// Título do item de vídeo. Enquanto grava não existe duração para mostrar, e
+/// prometer uma seria a mesma mentira que RULE-video-recording-08 proíbe no HUD.
+pub fn video_title(metadata: &CatalogVideoMetadata) -> String {
+    if metadata.status == VideoStatus::Recording {
+        return "Vídeo · gravando".to_string();
+    }
+    if metadata.duration_ms == 0 {
+        // Uma queda no meio deixa o arquivo sem duração conhecida. "0:00" diria
+        // que a gravação não durou nada, o que é falso — ela foi interrompida.
+        return "Vídeo · interrompido".to_string();
+    }
+    let total_seconds = metadata.duration_ms / 1_000;
+    let minutes = total_seconds / 60;
+    let seconds = total_seconds % 60;
+    format!("Vídeo · {minutes}:{seconds:02}")
 }
 
 impl CatalogItem {
@@ -101,6 +153,7 @@ impl CatalogItem {
             }],
             permanent_paths: Vec::new(),
             sequence: None,
+            video: None,
         }
     }
 
@@ -124,7 +177,73 @@ impl CatalogItem {
                 status: review.status,
                 failure: review.failure.clone(),
             }),
+            video: None,
         }
+    }
+
+    /// Item de vídeo. Guarda exatamente um frame, cujo asset é o próprio `.mp4`:
+    /// assim retenção, keep, lixeira, cópia de path e exclusão continuam sendo
+    /// o mesmo código que serve aos PNGs, sem um segundo ciclo de vida paralelo.
+    pub fn video(asset: &CaptureAsset, metadata: CatalogVideoMetadata) -> Self {
+        Self {
+            id: asset.id.clone(),
+            title: video_title(&metadata),
+            kind: CatalogKind::Video,
+            created_at_ms: asset.created_at_ms,
+            trashed_at_ms: None,
+            pending_delete: false,
+            frames: vec![CatalogFrame {
+                id: asset.id.clone(),
+                index: 1,
+                offset_ms: 0,
+                removed: false,
+                edited: false,
+                missing: false,
+                asset: asset.clone(),
+            }],
+            permanent_paths: Vec::new(),
+            sequence: None,
+            video: Some(metadata),
+        }
+    }
+
+    pub fn media_kind(&self) -> MediaKind {
+        self.kind.media_kind()
+    }
+
+    /// `true` enquanto o worker ainda escreve neste arquivo. A varredura de
+    /// expiração e a de validação pulam o item nesse estado: entre a criação do
+    /// sink e o primeiro flush o `.mp4` tem zero byte, e `list_history` roda a
+    /// varredura a cada chamada — sem isto a gravação em curso seria marcada
+    /// como ausente e sairia do catálogo.
+    pub fn is_recording(&self) -> bool {
+        self.video
+            .as_ref()
+            .is_some_and(|video| video.status == VideoStatus::Recording)
+    }
+
+    /// Reconstrói o ativo de vídeo que a janela de conclusão e o player usam.
+    pub fn to_video_asset(&self) -> AppResult<VideoAsset> {
+        if self.kind != CatalogKind::Video {
+            return Err(AppError::file_unavailable(
+                "O item do histórico não é um vídeo.",
+            ));
+        }
+        let frame = self.frames.first().ok_or_else(|| {
+            AppError::file_unavailable("O item de vídeo não tem arquivo registrado.")
+        })?;
+        let metadata = self.video.as_ref();
+        Ok(VideoAsset {
+            id: frame.asset.id.clone(),
+            path: frame.asset.path.clone(),
+            width: frame.asset.width,
+            height: frame.asset.height,
+            duration_ms: metadata.map_or(0, |video| video.duration_ms),
+            size_bytes: metadata.map_or(0, |video| video.size_bytes),
+            kept: frame.asset.kept,
+            created_at_ms: frame.asset.created_at_ms,
+            expires_at_ms: frame.asset.expires_at_ms,
+        })
     }
 
     pub fn kept(&self) -> bool {

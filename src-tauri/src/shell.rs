@@ -23,6 +23,7 @@ use crate::{
         sequence::{SequenceReview, SequenceSession},
     },
     commands,
+    video::{AudioControl, VideoResult, VideoSession},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -39,6 +40,7 @@ pub enum CoordinatorPhase {
 pub enum CaptureMode {
     Screenshot,
     Recording,
+    Video,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,8 +184,14 @@ pub struct RuntimeState {
     active_selection: Mutex<Option<CaptureSelectionContext>>,
     active_sequence: Mutex<Option<SequenceSession>>,
     sequence_control: Mutex<Option<Arc<AtomicU8>>>,
+    active_video: Mutex<Option<VideoSession>>,
+    video_control: Mutex<Option<Arc<AtomicU8>>>,
+    /// Fontes de áudio da gravação em curso. Vive fora de `video_control`
+    /// porque o mudo é um comando do operador, não um sinal de encerramento.
+    video_audio: Mutex<Option<Arc<AudioControl>>>,
     current_asset: Mutex<Option<CaptureAsset>>,
     current_sequence_review: Mutex<Option<SequenceReview>>,
+    current_video_result: Mutex<Option<VideoResult>>,
     restore_editor_on_cancel: Mutex<bool>,
     capture_in_flight: Mutex<bool>,
     hotkey_settings: Mutex<HotkeySettings>,
@@ -225,6 +233,7 @@ impl RuntimeState {
     pub fn set_current_asset(&self, asset: CaptureAsset) -> AppResult<()> {
         *lock(&self.current_asset)? = Some(asset);
         *lock(&self.current_sequence_review)? = None;
+        *lock(&self.current_video_result)? = None;
         Ok(())
     }
 
@@ -253,11 +262,27 @@ impl RuntimeState {
     pub fn set_current_sequence_review(&self, review: SequenceReview) -> AppResult<()> {
         *lock(&self.current_sequence_review)? = Some(review);
         *lock(&self.current_asset)? = None;
+        *lock(&self.current_video_result)? = None;
+        Ok(())
+    }
+
+    pub fn current_video_result(&self) -> AppResult<Option<VideoResult>> {
+        Ok(lock(&self.current_video_result)?.clone())
+    }
+
+    pub fn set_current_video_result(&self, result: VideoResult) -> AppResult<()> {
+        *lock(&self.current_video_result)? = Some(result);
+        *lock(&self.current_asset)? = None;
+        *lock(&self.current_sequence_review)? = None;
         Ok(())
     }
 
     pub fn active_sequence(&self) -> AppResult<Option<SequenceSession>> {
         Ok(lock(&self.active_sequence)?.clone())
+    }
+
+    pub fn active_video(&self) -> AppResult<Option<VideoSession>> {
+        Ok(lock(&self.active_video)?.clone())
     }
 
     pub fn begin_sequence(
@@ -267,7 +292,7 @@ impl RuntimeState {
     ) -> AppResult<()> {
         let mut active = lock(&self.active_sequence)?;
         let mut active_control = lock(&self.sequence_control)?;
-        if active.is_some() || active_control.is_some() {
+        if active.is_some() || active_control.is_some() || lock(&self.active_video)?.is_some() {
             return Err(AppError::new(
                 "capture_busy",
                 "Já existe uma gravação ativa.",
@@ -279,26 +304,57 @@ impl RuntimeState {
         Ok(())
     }
 
-    pub fn signal_sequence(&self, signal: u8) -> AppResult<()> {
-        let control = lock(&self.sequence_control)?.clone().ok_or_else(|| {
-            AppError::new(
-                "recording_not_active",
-                "Não existe uma gravação ativa.",
+    pub fn begin_video(
+        &self,
+        session: VideoSession,
+        control: Arc<AtomicU8>,
+        audio: Arc<AudioControl>,
+    ) -> AppResult<()> {
+        let mut active = lock(&self.active_video)?;
+        let mut active_control = lock(&self.video_control)?;
+        if active.is_some() || active_control.is_some() || lock(&self.active_sequence)?.is_some() {
+            return Err(AppError::new(
+                "capture_busy",
+                "Já existe uma gravação ativa.",
                 true,
-            )
-        })?;
-        let _ = control.compare_exchange(
-            RECORDING_RUNNING,
-            signal,
-            Ordering::SeqCst,
-            Ordering::SeqCst,
-        );
+            ));
+        }
+        *active = Some(session);
+        *active_control = Some(control);
+        *lock(&self.video_audio)? = Some(audio);
         Ok(())
+    }
+
+    /// Fontes de áudio da gravação em curso, para o HUD ler e silenciar.
+    pub fn video_audio(&self) -> AppResult<Option<Arc<AudioControl>>> {
+        Ok(lock(&self.video_audio)?.clone())
+    }
+
+    pub fn signal_sequence(&self, signal: u8) -> AppResult<()> {
+        signal_control(&self.sequence_control, signal)
+    }
+
+    pub fn signal_video(&self, signal: u8) -> AppResult<()> {
+        signal_control(&self.video_control, signal)
+    }
+
+    /// Encerra a gravação ativa, seja ela qual for. O fechamento da janela e o
+    /// atalho valem para os dois modos sem precisar perguntar qual está em curso.
+    pub fn signal_active_recording(&self, signal: u8) {
+        let _ = self.signal_sequence(signal);
+        let _ = self.signal_video(signal);
     }
 
     pub fn clear_sequence(&self) -> AppResult<()> {
         *lock(&self.active_sequence)? = None;
         *lock(&self.sequence_control)? = None;
+        Ok(())
+    }
+
+    pub fn clear_video(&self) -> AppResult<()> {
+        *lock(&self.active_video)? = None;
+        *lock(&self.video_control)? = None;
+        *lock(&self.video_audio)? = None;
         Ok(())
     }
 
@@ -366,6 +422,23 @@ fn lock<T>(mutex: &Mutex<T>) -> AppResult<MutexGuard<'_, T>> {
         .map_err(|_| AppError::internal("O estado residente precisa ser reiniciado."))
 }
 
+fn signal_control(slot: &Mutex<Option<Arc<AtomicU8>>>, signal: u8) -> AppResult<()> {
+    let control = lock(slot)?.clone().ok_or_else(|| {
+        AppError::new(
+            "recording_not_active",
+            "Não existe uma gravação ativa.",
+            true,
+        )
+    })?;
+    let _ = control.compare_exchange(
+        RECORDING_RUNNING,
+        signal,
+        Ordering::SeqCst,
+        Ordering::SeqCst,
+    );
+    Ok(())
+}
+
 /// Marca o HUD de gravação como invisível para as APIs de captura, mantendo-o visível
 /// para o usuário. É o que permite parar de esconder/mostrar a janela a cada sondagem.
 /// Retorna `false` quando o sistema não aceita a exclusão (Windows anterior ao 10 2004),
@@ -411,7 +484,8 @@ pub fn run() {
             let Ok(settings) = state.hotkey_settings() else {
                 return;
             };
-            let Ok([launcher, screenshot, recording]) = commands::parse_hotkey_settings(&settings)
+            let Ok([launcher, screenshot, recording, video]) =
+                commands::parse_hotkey_settings(&settings)
             else {
                 return;
             };
@@ -426,6 +500,15 @@ pub fn run() {
                     let _ = state.signal_sequence(RECORDING_STOP);
                 } else {
                     let _ = begin_selection(app, CaptureMode::Recording);
+                }
+            } else if shortcut == &video {
+                // BR-video-recording-09: o atalho de vídeo encerra a gravação em
+                // curso, como o de sequência já faz. Sem teto de duração é o
+                // gesto de parar mais confiável que existe.
+                if state.active_video().ok().flatten().is_some() {
+                    let _ = state.signal_video(RECORDING_STOP);
+                } else {
+                    let _ = begin_selection(app, CaptureMode::Video);
                 }
             }
         })
@@ -460,6 +543,7 @@ pub fn run() {
             commands::window_start_drag,
             commands::begin_region_capture,
             commands::begin_recording,
+            commands::begin_video_recording,
             commands::active_capture_context,
             commands::complete_region_capture,
             commands::cancel_region_capture,
@@ -473,6 +557,15 @@ pub fn run() {
             commands::set_sequence_frame_removed,
             commands::copy_selected_frame_paths,
             commands::activate_sequence_frame,
+            commands::start_video_recording,
+            commands::stop_video_recording,
+            commands::cancel_video_recording,
+            commands::active_video_session,
+            commands::set_video_audio_muted,
+            commands::video_audio_sources,
+            commands::current_video_result,
+            commands::copy_video_path,
+            commands::open_video_folder,
             commands::current_asset,
             commands::read_asset_preview,
             commands::save_edited_asset,
@@ -528,14 +621,14 @@ pub fn run() {
                 if window.label() == "capture" {
                     let state = window.state::<RuntimeState>();
                     if state.coordinator.phase().ok() == Some(CoordinatorPhase::Recording) {
-                        let _ = state.signal_sequence(RECORDING_CANCEL);
+                        state.signal_active_recording(RECORDING_CANCEL);
                     } else {
                         let _ = cancel_selection(window.app_handle());
                     }
                 } else if window.label() == "recording" {
-                    let _ = window
+                    window
                         .state::<RuntimeState>()
-                        .signal_sequence(RECORDING_STOP);
+                        .signal_active_recording(RECORDING_STOP);
                 } else {
                     let _ = window.hide();
                 }
@@ -572,7 +665,9 @@ fn create_prewarmed_windows(app: &App) -> tauri::Result<()> {
         WebviewUrl::App("index.html?surface=launcher".into()),
     )
     .title("Aioson Capture")
-    .inner_size(392.0, 178.0)
+    // Três modos lado a lado: com a largura anterior o terceiro cartão ficaria
+    // estreito demais para o rótulo e o acelerador caberem na mesma linha.
+    .inner_size(560.0, 186.0)
     .resizable(false)
     .decorations(false)
     .always_on_top(true)
@@ -876,6 +971,33 @@ pub fn show_recording_surfaces<R: Runtime>(
     capture.set_ignore_cursor_events(true)?;
     capture.show()?;
 
+    let recording = required_window(app, "recording")?;
+    position_recording_hud(&recording, target, region)?;
+    recording.show()?;
+    recording.set_focus()?;
+    Ok(())
+}
+
+/// Superfícies da gravação de vídeo: a moldura da região e o HUD.
+///
+/// A janela `recording` volta a aparecer aqui: sem ela o operador não teria como
+/// parar a não ser pelo atalho, e Cancelar não teria gesto nenhum
+/// (AC-video-recording-10). Ela só é exibida quando o sistema aceitou excluí-la
+/// da captura — caso contrário o próprio HUD apareceria dentro do vídeo, o que
+/// RULE-video-recording-07 proíbe.
+pub fn show_video_surfaces<R: Runtime>(
+    app: &AppHandle<R>,
+    chrome_excluded: bool,
+    target: &CaptureTarget,
+    region: PhysicalRect,
+) -> AppResult<()> {
+    let capture = required_window(app, "capture")?;
+    capture.set_ignore_cursor_events(true)?;
+    if !chrome_excluded {
+        capture.hide()?;
+        return Ok(());
+    }
+    capture.show()?;
     let recording = required_window(app, "recording")?;
     position_recording_hud(&recording, target, region)?;
     recording.show()?;

@@ -1,5 +1,5 @@
 export type AppSurface = "editor" | "launcher" | "capture" | "recording";
-export type CaptureMode = "screenshot" | "recording";
+export type CaptureMode = "screenshot" | "recording" | "video";
 export type CoordinatorPhase = "idle" | "selecting" | "recording" | "review";
 
 export interface PhysicalRect {
@@ -82,6 +82,70 @@ export interface SequenceProgress {
   frameCount: number;
 }
 
+/** Espelha `video::VideoSession`. O `path` já é o nome definitivo do arquivo. */
+export interface VideoSession {
+  id: string;
+  targetId: string;
+  region: PhysicalRect;
+  startedAtMs: number;
+  path: string;
+}
+
+/** Espelha `video::AudioSource`. O MVP usa o dispositivo padrão de cada uma. */
+export type AudioSource = "system" | "microphone";
+
+/**
+ * Espelha `video::AudioSourceState`. `available: false` nunca impede a gravação
+ * (RULE-video-recording-03): a fonte aparece indisponível e o vídeo sai com o
+ * que existia.
+ */
+export interface AudioSourceState {
+  source: AudioSource;
+  available: boolean;
+  muted: boolean;
+  detail: string | null;
+}
+
+/**
+ * Espelha `video::VideoProgress`. Sem teto de duração o HUD mostra só grandezas
+ * que crescem: nenhum campo aqui é progresso rumo a um fim.
+ */
+export interface VideoProgress {
+  sessionId: string;
+  elapsedMs: number;
+  bytesWritten: number;
+  diskWarning: boolean;
+  audioSources: AudioSourceState[];
+}
+
+/** `recording` só existe no catálogo: é a gravação que ainda está sendo escrita. */
+export type VideoStatus = "recording" | "ready" | "partial" | "empty";
+
+export interface VideoFailure {
+  code: string;
+  message: string;
+  recoverable: boolean;
+}
+
+export interface VideoAsset {
+  id: string;
+  path: string;
+  width: number;
+  height: number;
+  durationMs: number;
+  sizeBytes: number;
+  kept: boolean;
+  createdAtMs: number;
+  expiresAtMs: number | null;
+}
+
+export interface VideoResult {
+  sessionId: string;
+  asset: VideoAsset;
+  status: VideoStatus;
+  failure: VideoFailure | null;
+}
+
 export interface NativeEnvironment {
   kind: "native" | "play-preview";
   platform: "windows" | "browser";
@@ -92,9 +156,20 @@ export interface HotkeySettings {
   launcher: string;
   screenshot: string;
   recording: string;
+  video: string;
 }
 
-export type CatalogKind = "screenshot" | "sequence";
+export type CatalogKind = "screenshot" | "sequence" | "video";
+
+/** Espelha `catalog::CatalogVideoMetadata`. Ausente em itens que não são vídeo. */
+export interface CatalogVideoMetadata {
+  region: PhysicalRect;
+  durationMs: number;
+  sizeBytes: number;
+  status: VideoStatus;
+  failure?: VideoFailure | null;
+  audioSources: string[];
+}
 
 export interface CatalogFrame {
   id: string;
@@ -115,6 +190,7 @@ export interface CatalogItem {
   pendingDelete: boolean;
   frames: CatalogFrame[];
   permanentPaths: string[];
+  video?: CatalogVideoMetadata | null;
 }
 
 export interface TrashPurgeResult {
@@ -160,6 +236,7 @@ export interface RuntimeSnapshot {
   activeTarget: CaptureTarget | null;
   hasCurrentAsset: boolean;
   hasCurrentSequenceReview: boolean;
+  hasCurrentVideoResult: boolean;
   activeMode: CaptureMode | null;
   captureInFlight: boolean;
   shortcutWarnings: string[];

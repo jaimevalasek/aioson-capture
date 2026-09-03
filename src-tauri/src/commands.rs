@@ -4,6 +4,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicU8, Ordering},
+        mpsc,
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -22,12 +23,12 @@ use crate::{
     autostart::{self, AutostartState},
     assets::{
         self, HotkeySettings, atomic_file,
-        catalog::{self, Catalog, CatalogItem, CatalogKind},
+        catalog::{self, Catalog, CatalogItem, CatalogKind, CatalogVideoMetadata},
         lifecycle,
     },
     capture::{
         self, CaptureAsset,
-        geometry::{PhysicalRect, validate_selection},
+        geometry::{PhysicalRect, RgbaFrame, validate_selection},
         motion::FrameSignature,
         sequence::{
             MAX_SEQUENCE_DURATION_MS, MAX_SEQUENCE_FRAMES, MAX_SEQUENCE_PROBES,
@@ -41,6 +42,10 @@ use crate::{
     shell::{
         self, CaptureMode, CaptureSelectionContext, CaptureTarget, CoordinatorPhase,
         RECORDING_CANCEL, RECORDING_RUNNING, RECORDING_STOP, RuntimeState,
+    },
+    video::{
+        self, AudioControl, AudioSource, AudioSourceState, VideoAsset, VideoFinishReason,
+        VideoProgress, VideoResult, VideoRunReport, VideoSession, VideoStatus, VideoTick,
     },
 };
 
@@ -64,6 +69,7 @@ pub struct RuntimeSnapshot {
     active_target: Option<CaptureTarget>,
     has_current_asset: bool,
     has_current_sequence_review: bool,
+    has_current_video_result: bool,
     active_mode: Option<CaptureMode>,
     capture_in_flight: bool,
     shortcut_warnings: Vec<String>,
@@ -87,7 +93,8 @@ pub fn native_environment() -> NativeEnvironment {
 
 #[tauri::command]
 pub fn show_launcher(app: AppHandle, preferred_mode: String) -> AppResult<()> {
-    if preferred_mode != "screenshot" && preferred_mode != "recording" {
+    if preferred_mode != "screenshot" && preferred_mode != "recording" && preferred_mode != "video"
+    {
         return Err(AppError::new(
             "invalid_mode",
             "O modo solicitado não é reconhecido.",
@@ -157,6 +164,11 @@ pub fn begin_region_capture(app: AppHandle) -> AppResult<CaptureSelectionContext
 #[tauri::command]
 pub fn begin_recording(app: AppHandle) -> AppResult<CaptureSelectionContext> {
     shell::begin_selection(&app, CaptureMode::Recording)
+}
+
+#[tauri::command]
+pub fn begin_video_recording(app: AppHandle) -> AppResult<CaptureSelectionContext> {
+    shell::begin_selection(&app, CaptureMode::Video)
 }
 
 #[tauri::command]
@@ -417,6 +429,408 @@ pub fn activate_sequence_frame(
         .ok_or_else(|| AppError::file_unavailable("O frame não está disponível para edição."))?;
     state.set_current_asset_preserving_review(asset.clone())?;
     Ok(asset)
+}
+
+/// Inicia a gravação de vídeo.
+///
+/// É `async` de propósito. A preparação — device D3D11, duplicação persistente e
+/// sink writer — acontece nas threads da gravação e este comando espera o
+/// veredito delas: é isso que faz "esta máquina não oferece o encoder" chegar
+/// como mensagem, com a seleção ainda na tela e nenhum arquivo em disco
+/// (BR-video-recording-01). Um comando síncrono bloquearia a thread principal
+/// nesse intervalo.
+#[tauri::command]
+pub async fn start_video_recording(
+    app: AppHandle,
+    state: State<'_, RuntimeState>,
+    selection: RegionSelection,
+) -> AppResult<VideoSession> {
+    let context = state.active_selection()?.ok_or_else(|| {
+        AppError::new(
+            "capture_state_changed",
+            "Não existe uma seleção ativa para iniciar a gravação.",
+            true,
+        )
+    })?;
+    if context.mode != CaptureMode::Video {
+        return Err(AppError::new(
+            "invalid_mode",
+            "A seleção atual não foi iniciada para gravar vídeo.",
+            true,
+        ));
+    }
+    if context.target.id != selection.target_id {
+        return Err(AppError::invalid_selection(
+            "A região pertence a outro display ou a uma seleção antiga.",
+        ));
+    }
+    validate_selection(selection.rect, context.target.bounds())?;
+    if state.coordinator.phase()? != CoordinatorPhase::Selecting {
+        return Err(AppError::new(
+            "capture_state_changed",
+            "A seleção deixou de ser a operação ativa.",
+            true,
+        ));
+    }
+
+    // AC-video-recording-17: uma região de lado ímpar grava sem erro; NV12 exige
+    // blocos pares e o ajuste sai daqui, não de uma faixa preta no encoder.
+    let region = video::frame::even_region(selection.rect)?;
+    let storage = storage_settings(&app)?;
+    let captures_dir = PathBuf::from(&storage.capture_directory);
+    let retention_ms = storage.retention_ms();
+    let (asset_id, path, created_at_ms) = video::reserve_video_file(&captures_dir)?;
+
+    let session = VideoSession::new(
+        context.target.id.clone(),
+        region,
+        created_at_ms,
+        assets::user_visible_path(&path),
+    );
+    let control = Arc::new(AtomicU8::new(RECORDING_RUNNING));
+    let audio_control = Arc::new(AudioControl::default());
+    state.coordinator.start_recording()?;
+    if let Err(error) =
+        state.begin_video(session.clone(), Arc::clone(&control), Arc::clone(&audio_control))
+    {
+        let _ = state.coordinator.cancel_recording();
+        let _ = fs::remove_file(&path);
+        return Err(error);
+    }
+
+    // BR-video-recording-11: o item entra no catálogo **antes do primeiro byte**.
+    // Se a máquina cair no meio, é isto que faz o parcial aparecer no histórico
+    // ao reabrir, em vez de virar um arquivo órfão que nada mais enxerga.
+    // Best-effort de propósito: uma falha ao gravar o snapshot não pode custar a
+    // gravação ao operador, e `finalize_video` reescreve o item de qualquer jeito.
+    let catalog_asset = video_capture_asset(
+        &asset_id,
+        &assets::user_visible_path(&path),
+        region,
+        created_at_ms,
+        retention_ms,
+    );
+    let _ = record_video(
+        &app,
+        &catalog_asset,
+        CatalogVideoMetadata {
+            region,
+            duration_ms: 0,
+            size_bytes: 0,
+            status: VideoStatus::Recording,
+            failure: None,
+            audio_sources: Vec::new(),
+        },
+    );
+
+    // RULE-video-recording-07: a interface do app sai da captura antes do
+    // primeiro frame, não a cada frame — a gravação é contínua.
+    let chrome_excluded = shell::exclude_chrome_from_capture(&app, &["capture", "recording"]);
+
+    let (ready_sender, ready_receiver) = mpsc::sync_channel::<AppResult<()>>(1);
+    let worker_app = app.clone();
+    let worker_session = session.clone();
+    let worker_path = path.clone();
+    let worker_control = Arc::clone(&control);
+    let worker_audio = Arc::clone(&audio_control);
+    let spawned = std::thread::Builder::new()
+        .name("aioson-video-capture".to_string())
+        .spawn(move || {
+            let progress_app = worker_app.clone();
+            let progress_session = worker_session.id.clone();
+            let progress_audio = Arc::clone(&worker_audio);
+            let report = video::session::run(
+                region,
+                &worker_path,
+                &worker_control,
+                &worker_audio,
+                &ready_sender,
+                &move |tick: VideoTick| {
+                    let progress = VideoProgress {
+                        session_id: progress_session.clone(),
+                        elapsed_ms: tick.elapsed_ms,
+                        bytes_written: tick.bytes_written,
+                        disk_warning: tick.disk_warning,
+                        audio_sources: progress_audio.snapshot(),
+                    };
+                    let _ = progress_app.emit_to("recording", "video-progress", &progress);
+                },
+            );
+            // `None` significa que a preparação falhou: quem responde ao usuário
+            // é o comando, e nenhuma janela de gravação chegou a aparecer.
+            if let Some(report) = report {
+                let _ = finalize_video(
+                    &worker_app,
+                    worker_session,
+                    worker_path,
+                    asset_id,
+                    report,
+                    retention_ms,
+                    &worker_audio,
+                );
+            }
+        });
+
+    let abandoned_item = catalog_asset.id.clone();
+    let abandon = |state: &RuntimeState, error: AppError| -> AppError {
+        let _ = state.clear_video();
+        let _ = state.coordinator.cancel_recording();
+        let _ = state.set_active_selection(None);
+        // A gravação não chegou a produzir arquivo; o item reservado sai junto.
+        forget_video(&app, &abandoned_item);
+        let _ = shell::hide_recording_surfaces(&app);
+        if state.take_restore_editor().unwrap_or(false) {
+            let _ = shell::show_editor(&app);
+        }
+        error
+    };
+
+    if spawned.is_err() {
+        let _ = fs::remove_file(&path);
+        return Err(abandon(
+            &state,
+            AppError::internal("A thread de gravação de vídeo não pôde ser criada."),
+        ));
+    }
+
+    let ready = tauri::async_runtime::spawn_blocking(move || {
+        ready_receiver.recv_timeout(Duration::from_secs(30))
+    })
+    .await
+    .map_err(|_| AppError::internal("O worker de gravação foi interrompido."))?;
+    match ready {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(abandon(&state, error)),
+        Err(_) => {
+            let _ = state.signal_video(RECORDING_CANCEL);
+            return Err(abandon(
+                &state,
+                AppError::capture_unavailable("A gravação de vídeo não iniciou a tempo."),
+            ));
+        }
+    }
+
+    if let Err(error) = shell::show_video_surfaces(&app, chrome_excluded, &context.target, region) {
+        let _ = state.signal_video(RECORDING_CANCEL);
+        return Err(abandon(&state, error));
+    }
+    app.emit_to("capture", "video-started", &session)?;
+    app.emit_to("recording", "video-started", &session)?;
+    Ok(session)
+}
+
+#[tauri::command]
+pub fn stop_video_recording(state: State<'_, RuntimeState>) -> AppResult<()> {
+    state.signal_video(RECORDING_STOP)
+}
+
+#[tauri::command]
+pub fn cancel_video_recording(state: State<'_, RuntimeState>) -> AppResult<()> {
+    state.signal_video(RECORDING_CANCEL)
+}
+
+/// BR-video-recording-04: silenciar uma fonte tira só ela do arquivo, a partir
+/// daquele ponto, sem interromper a gravação.
+#[tauri::command]
+pub fn set_video_audio_muted(
+    state: State<'_, RuntimeState>,
+    source: AudioSource,
+    muted: bool,
+) -> AppResult<Vec<AudioSourceState>> {
+    let control = state.video_audio()?.ok_or_else(|| {
+        AppError::new(
+            "recording_not_active",
+            "Não existe uma gravação de vídeo ativa.",
+            true,
+        )
+    })?;
+    control.set_muted(source, muted);
+    Ok(control.snapshot())
+}
+
+#[tauri::command]
+pub fn video_audio_sources(state: State<'_, RuntimeState>) -> AppResult<Vec<AudioSourceState>> {
+    Ok(state
+        .video_audio()?
+        .map(|control| control.snapshot())
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn active_video_session(state: State<'_, RuntimeState>) -> AppResult<Option<VideoSession>> {
+    state.active_video()
+}
+
+#[tauri::command]
+pub fn current_video_result(state: State<'_, RuntimeState>) -> AppResult<Option<VideoResult>> {
+    state.current_video_result()
+}
+
+fn require_current_video(state: &RuntimeState, path: &str) -> AppResult<VideoResult> {
+    state
+        .current_video_result()?
+        .filter(|result| result.asset.path == path)
+        .ok_or_else(|| AppError::file_unavailable("O vídeo atual não corresponde ao path."))
+}
+
+/// AC-video-recording-08: o path do vídeo é copiado no mesmo formato entre aspas
+/// que os PNGs usam, pelo mesmo gesto.
+#[tauri::command]
+pub fn copy_video_path(
+    app: AppHandle,
+    state: State<'_, RuntimeState>,
+    path: String,
+) -> AppResult<VideoAsset> {
+    let current = require_current_video(&state, &path)?;
+    let expected = PathBuf::from(&current.asset.path);
+    let managed = assets::validate_exact_video(&expected, &path)?;
+    clipboard::copy_path(&app, &managed)?;
+    Ok(current.asset)
+}
+
+#[tauri::command]
+pub fn open_video_folder(
+    app: AppHandle,
+    state: State<'_, RuntimeState>,
+    path: String,
+) -> AppResult<()> {
+    let current = require_current_video(&state, &path)?;
+    let expected = PathBuf::from(&current.asset.path);
+    let managed = assets::validate_exact_video(&expected, &path)?;
+    app.opener().reveal_item_in_dir(managed).map_err(|_| {
+        AppError::new(
+            "explorer_unavailable",
+            "O Explorer não abriu a pasta.",
+            true,
+        )
+    })
+}
+
+/// Encerra a sessão de vídeo e leva o resultado à janela principal.
+///
+/// Espelha `finalize_sequence`, com uma diferença que vem do contêiner: aqui o
+/// arquivo já está no disco e reproduzível. Cancelar apaga
+/// (RULE-video-recording-05); qualquer outro fim entrega o gravado junto do
+/// motivo (RULE-video-recording-04).
+fn finalize_video<R: Runtime>(
+    app: &AppHandle<R>,
+    session: VideoSession,
+    path: PathBuf,
+    asset_id: String,
+    report: VideoRunReport,
+    retention_ms: u64,
+    audio_control: &AudioControl,
+) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    let _ = app.emit_to("recording", "video-finished", serde_json::json!({}));
+    shell::hide_recording_surfaces(app)?;
+    state.clear_video()?;
+    state.set_active_selection(None)?;
+
+    if report.reason == VideoFinishReason::Cancelled {
+        let _ = fs::remove_file(&path);
+        forget_video(app, &asset_id);
+        state.coordinator.cancel_recording()?;
+        if state.take_restore_editor()? {
+            shell::show_editor(app)?;
+        }
+        return Ok(());
+    }
+
+    let (status, failure) = video::classify_finish(&report.reason, report.frame_count);
+    if status == VideoStatus::Empty {
+        // Sem uma única imagem não existe vídeo para entregar; fica só o motivo.
+        let _ = fs::remove_file(&path);
+        forget_video(app, &asset_id);
+    } else {
+        write_video_poster(&path, report.poster.as_ref());
+    }
+    let size_bytes = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+    let asset = video_capture_asset(
+        &asset_id,
+        &assets::user_visible_path(&path),
+        session.region,
+        session.started_at_ms,
+        retention_ms,
+    );
+    let mut result = VideoResult {
+        session_id: session.id,
+        asset: VideoAsset {
+            id: asset.id.clone(),
+            path: asset.path.clone(),
+            width: asset.width,
+            height: asset.height,
+            duration_ms: report.duration_ms,
+            size_bytes,
+            kept: asset.kept,
+            created_at_ms: asset.created_at_ms,
+            expires_at_ms: asset.expires_at_ms,
+        },
+        status,
+        failure: failure.clone(),
+    };
+    if status != VideoStatus::Empty
+        && let Err(error) = record_video(
+            app,
+            &asset,
+            CatalogVideoMetadata {
+                region: session.region,
+                duration_ms: report.duration_ms,
+                size_bytes,
+                status,
+                failure,
+                audio_sources: audio_control.recorded_labels(),
+            },
+        )
+    {
+        // O arquivo é o que importa; o histórico é recuperável. O operador
+        // recebe o vídeo e o motivo, não uma falha que apaga o trabalho.
+        result.failure = Some(video::VideoFailure {
+            code: error.code,
+            message: format!(
+                "O vídeo foi preservado, mas o histórico não foi atualizado: {}",
+                error.message
+            ),
+            recoverable: true,
+        });
+    }
+    state.coordinator.finish_recording()?;
+    state.set_restore_editor(false)?;
+    state.set_current_video_result(result.clone())?;
+    shell::show_editor(app)?;
+    app.emit_to("editor", "video-ready", &result)?;
+    Ok(())
+}
+
+/// Grava o pôster ao lado do vídeo. É o que a prévia do histórico mostra; sem
+/// ele o painel ficaria vazio para todo item de vídeo (AC-video-recording-11).
+/// Falhar aqui nunca custa o vídeo: a biblioteca degrada para o rótulo.
+fn write_video_poster(path: &Path, poster: Option<&video::PosterFrame>) {
+    let Some(poster) = poster else {
+        return;
+    };
+    let Some(target) = video::poster_path(path) else {
+        return;
+    };
+    let (Some(parent), Some(filename)) = (
+        target.parent(),
+        target.file_name().and_then(|value| value.to_str()),
+    ) else {
+        return;
+    };
+    // BGRA do compositor para RGBA do encoder PNG: só a troca de canais.
+    let mut pixels = poster.pixels.clone();
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let frame = RgbaFrame {
+        pixels,
+        width: poster.width,
+        height: poster.height,
+    };
+    if let Ok(png) = capture::encode_png(&frame) {
+        let _ = atomic_file::write_new_png(parent, filename, &png);
+    }
 }
 
 fn spawn_sequence_worker(
@@ -895,6 +1309,69 @@ fn upsert_sequence(catalog: &mut Catalog, review: &SequenceReview) -> AppResult<
     Ok(())
 }
 
+/// O `.mp4` visto como ativo gerenciado. É o mesmo `CaptureAsset` dos PNGs de
+/// propósito: retenção, keep, lixeira e cópia de path continuam sendo o código
+/// que já existe, e o vídeo não ganha uma política própria
+/// (RULE-video-recording-06).
+fn video_capture_asset(
+    asset_id: &str,
+    path: &str,
+    region: PhysicalRect,
+    created_at_ms: u64,
+    retention_ms: u64,
+) -> CaptureAsset {
+    CaptureAsset {
+        id: asset_id.to_string(),
+        path: path.to_string(),
+        width: region.width,
+        height: region.height,
+        kept: false,
+        created_at_ms,
+        expires_at_ms: Some(created_at_ms.saturating_add(retention_ms)),
+    }
+}
+
+fn upsert_video(
+    catalog: &mut Catalog,
+    asset: &CaptureAsset,
+    metadata: CatalogVideoMetadata,
+) -> AppResult<()> {
+    let mut item = CatalogItem::video(asset, metadata);
+    let item_id = item.id.clone();
+    let existing = catalog.items.iter().find(|entry| entry.id == item_id);
+    // O `kept` marcado durante a gravação sobrevive ao encerramento, como
+    // sobrevive numa sequência reaberta.
+    if let Some(previous) = existing
+        && let Some(frame) = previous.frames.first()
+        && frame.asset.kept
+        && let Some(current) = item.frames.first_mut()
+    {
+        current.asset.kept = true;
+        current.asset.expires_at_ms = None;
+    }
+    preserve_item_state(&mut item, existing);
+    catalog.upsert(item);
+    Ok(())
+}
+
+fn record_video<R: Runtime>(
+    app: &AppHandle<R>,
+    asset: &CaptureAsset,
+    metadata: CatalogVideoMetadata,
+) -> AppResult<()> {
+    mutate_catalog(app, |catalog| upsert_video(catalog, asset, metadata))
+}
+
+/// Tira do catálogo o item de uma gravação que não deixou arquivo — cancelamento
+/// ou falha antes do primeiro frame. Sem isto o histórico mostraria para sempre
+/// um item "arquivo ausente" de um vídeo que nunca existiu.
+fn forget_video<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
+    let _ = mutate_catalog(app, |catalog| {
+        catalog.items.retain(|item| item.id != item_id);
+        Ok(())
+    });
+}
+
 fn apply_catalog_asset<R: Runtime>(
     app: &AppHandle<R>,
     catalog: &mut Catalog,
@@ -1081,6 +1558,22 @@ pub fn open_history_item(
             shell::show_editor(&app)?;
             app.emit_to("editor", "sequence-ready", &review)?;
         }
+        // RULE-video-recording-13: vídeo nunca é oferecido ao editor de imagem
+        // nem à revisão de frames. O destino é o player do sistema.
+        CatalogKind::Video => {
+            let asset = item.to_video_asset()?;
+            let expected = PathBuf::from(&asset.path);
+            let managed = assets::validate_exact_video(&expected, &asset.path)?;
+            app.opener()
+                .open_path(assets::user_visible_path(&managed), None::<&str>)
+                .map_err(|_| {
+                    AppError::new(
+                        "player_unavailable",
+                        "O Windows não abriu o vídeo. Verifique se há um player associado a .mp4.",
+                        true,
+                    )
+                })?;
+        }
     }
     Ok(())
 }
@@ -1101,6 +1594,7 @@ pub fn copy_history_item_paths(
                 "Restaure o item antes de copiar seus caminhos.",
             ));
         }
+        let kind = item.media_kind();
         let mut paths = Vec::new();
         let renewed_at = now_ms()?;
         for frame in &mut item.frames {
@@ -1108,12 +1602,16 @@ pub fn copy_history_item_paths(
                 continue;
             }
             let expected = PathBuf::from(&frame.asset.path);
-            paths.push(assets::validate_exact_png(&expected, &frame.asset.path)?);
+            paths.push(assets::validate_exact_media(
+                &expected,
+                &frame.asset.path,
+                kind,
+            )?);
             frame.asset.renew_retention_at(renewed_at)?;
         }
         if paths.is_empty() {
             return Err(AppError::file_unavailable(
-                "O item não possui PNG disponível para copiar.",
+                "O item não possui arquivo disponível para copiar.",
             ));
         }
         (paths, item.clone())
@@ -1241,11 +1739,23 @@ pub fn read_history_item_preview(
     let current = catalog::load(&catalog_directory(&app)?)?;
     let item = current.find(&item_id)?;
     let asset = item.primary_asset().ok_or_else(|| {
-        AppError::file_unavailable("O item não possui PNG disponível para preview.")
+        AppError::file_unavailable("O item não possui arquivo disponível para preview.")
     })?;
     let expected = PathBuf::from(&asset.path);
-    let managed = assets::validate_exact_png(&expected, &asset.path)?;
-    let png = fs::read(managed)?;
+    // O vídeo não é uma imagem: a prévia vem do pôster gravado ao encerrar,
+    // que é o último quadro real da gravação.
+    let png = if item.kind == CatalogKind::Video {
+        let managed = assets::validate_exact_video(&expected, &asset.path)?;
+        let poster = video::poster_path(&managed).ok_or_else(|| {
+            AppError::file_unavailable("O vídeo não tem miniatura registrada.")
+        })?;
+        fs::read(poster).map_err(|_| {
+            AppError::file_unavailable("A miniatura deste vídeo não está mais no disco.")
+        })?
+    } else {
+        let managed = assets::validate_exact_png(&expected, &asset.path)?;
+        fs::read(managed)?
+    };
     // O preview de hover não abre o editor: basta um PNG reduzido, grande o
     // suficiente para reconhecer a captura sem trafegar a imagem original.
     let preview =
@@ -1284,6 +1794,16 @@ pub fn read_history_frame_image(
 ) -> AppResult<tauri::ipc::Response> {
     let current = catalog::load(&catalog_directory(&app)?)?;
     let item = current.find(&item_id)?;
+    // O visualizador embutido desenha `<img>`; um `.mp4` ali só produziria uma
+    // imagem quebrada. A recusa é explícita para que a biblioteca ofereça
+    // "Reproduzir" em vez de "Visualizar" (RULE-video-recording-13).
+    if item.kind == CatalogKind::Video {
+        return Err(AppError::new(
+            "video_not_viewable",
+            "Vídeo não abre no visualizador de imagens; use Reproduzir.",
+            true,
+        ));
+    }
     let frame = item
         .frames
         .iter()
@@ -1354,7 +1874,7 @@ pub fn open_history_item_folder(app: AppHandle, item_id: String) -> AppResult<()
         .find(|frame| !frame.removed)
         .or_else(|| item.frames.first())
         .ok_or_else(|| AppError::file_unavailable("O item não possui path registrado."))?;
-    let path = assets::validate_catalogued_capture_location(&frame.asset.path)?;
+    let path = assets::validate_catalogued_capture_location(&frame.asset.path, item.media_kind())?;
     let result = if path.is_file() {
         app.opener().reveal_item_in_dir(path)
     } else {
@@ -1398,6 +1918,7 @@ pub fn initialize_persistence<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     let directory = catalog_directory(app)?;
     let mut current = catalog::load(&directory)?;
     let previous = current.clone();
+    reconcile_interrupted_videos(&mut current);
     lifecycle::cleanup_expired(&mut current, now_ms()?);
     if current != previous {
         catalog::persist(&directory, &current)?;
@@ -1405,12 +1926,51 @@ pub fn initialize_persistence<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     Ok(())
 }
 
+/// Fecha as gravações que o processo anterior deixou em aberto.
+///
+/// Nenhum item pode continuar `Recording` depois de reabrir o app: não existe
+/// worker escrevendo nele. Com arquivo no disco o item vira `Partial` e diz por
+/// quê — é o parcial de uma queda, que RULE-video-recording-12 manda preservar.
+/// Sem arquivo, some do catálogo: a gravação não chegou a produzir nada.
+pub fn reconcile_interrupted_videos(catalog: &mut Catalog) {
+    catalog.items.retain_mut(|item| {
+        if !item.is_recording() {
+            return true;
+        }
+        let has_file = item
+            .frames
+            .first()
+            .is_some_and(|frame| Path::new(&frame.asset.path).is_file());
+        if !has_file {
+            return false;
+        }
+        let size_bytes = item
+            .frames
+            .first()
+            .and_then(|frame| fs::metadata(&frame.asset.path).ok())
+            .map_or(0, |meta| meta.len());
+        if let Some(video) = item.video.as_mut() {
+            video.status = VideoStatus::Partial;
+            video.size_bytes = size_bytes;
+            video.failure = Some(video::VideoFailure {
+                code: "recording_interrupted".to_string(),
+                message:
+                    "O app foi encerrado durante a gravação; o vídeo até o ponto gravado foi preservado."
+                        .to_string(),
+                recoverable: true,
+            });
+            item.title = catalog::video_title(video);
+        }
+        true
+    });
+}
+
 #[tauri::command]
 pub fn get_hotkey_settings(state: State<'_, RuntimeState>) -> AppResult<HotkeySettings> {
     state.hotkey_settings()
 }
 
-pub(crate) fn parse_hotkey_settings(settings: &HotkeySettings) -> AppResult<[Shortcut; 3]> {
+pub(crate) fn parse_hotkey_settings(settings: &HotkeySettings) -> AppResult<[Shortcut; 4]> {
     settings.validate_text()?;
     let parse = |raw: &str, label: &str| {
         raw.trim().parse::<Shortcut>().map_err(|_| {
@@ -1425,14 +1985,18 @@ pub(crate) fn parse_hotkey_settings(settings: &HotkeySettings) -> AppResult<[Sho
         parse(&settings.launcher, "launcher")?,
         parse(&settings.screenshot, "screenshot")?,
         parse(&settings.recording, "gravação")?,
+        parse(&settings.video, "vídeo")?,
     ];
-    if shortcuts[0] == shortcuts[1] || shortcuts[0] == shortcuts[2] || shortcuts[1] == shortcuts[2]
-    {
-        return Err(AppError::new(
-            "hotkey_conflict",
-            "Launcher, screenshot e gravação precisam de atalhos diferentes.",
-            true,
-        ));
+    // Duas combinações distintas no texto podem virar o mesmo acelerador depois
+    // do parse; a comparação por pares pega isso sem crescer a cada modo novo.
+    for (index, current) in shortcuts.iter().enumerate() {
+        if shortcuts[index + 1..].contains(current) {
+            return Err(AppError::new(
+                "hotkey_conflict",
+                "Launcher, screenshot, gravação e vídeo precisam de atalhos diferentes.",
+                true,
+            ));
+        }
     }
     Ok(shortcuts)
 }
@@ -1479,6 +2043,7 @@ fn apply_hotkey_settings<R: Runtime>(
         launcher: settings.launcher.trim().to_string(),
         screenshot: settings.screenshot.trim().to_string(),
         recording: settings.recording.trim().to_string(),
+        video: settings.video.trim().to_string(),
     };
     let new_shortcuts = parse_hotkey_settings(&normalized)?;
     let state = app.state::<RuntimeState>();
@@ -1620,6 +2185,7 @@ pub fn runtime_snapshot(state: State<'_, RuntimeState>) -> AppResult<RuntimeSnap
         active_target: state.active_target()?,
         has_current_asset: state.current_asset()?.is_some(),
         has_current_sequence_review: state.current_sequence_review()?.is_some(),
+        has_current_video_result: state.current_video_result()?.is_some(),
         active_mode: state.active_selection()?.map(|selection| selection.mode),
         capture_in_flight: state.capture_in_flight()?,
         shortcut_warnings: state.shortcut_warnings()?,
