@@ -6,6 +6,7 @@ import {
   orderedSelectedFrameIds,
   reviewPreviewDeck,
   selectAllAvailableFrames,
+  selectionSummary,
   toggleFrameSelection,
 } from "./review";
 import { stepViewer } from "./viewer";
@@ -80,5 +81,33 @@ describe("visualizador da revisão", () => {
   it("não navega quando nenhum preview carregou", () => {
     expect(reviewPreviewDeck(frames, new Set())).toEqual([]);
     expect(stepViewer(0, 1, 0)).toBe(0);
+  });
+});
+
+describe("resumo da seleção", () => {
+  it("descreve a seleção vazia sem prometer paths", () => {
+    const summary = selectionSummary([]);
+    expect(summary.hasSelection).toBe(false);
+    expect(summary.countLabel).toBe("0 selecionados");
+    expect(summary.outputHeading).toBe("0 frames");
+    expect(summary.pathPreview).toBe("Selecione ao menos um frame.");
+  });
+
+  it("concorda no singular", () => {
+    const summary = selectionSummary([frame(1)]);
+    expect(summary.countLabel).toBe("1 selecionado");
+    expect(summary.copyLabel).toBe("Copiar 1 path");
+    expect(summary.outputHeading).toBe("1 frame");
+    expect(summary.pathPreview).toBe('"C:\\captures\\frame-1.png"');
+  });
+
+  it("conta e lista os paths na ordem recebida", () => {
+    const summary = selectionSummary([frame(1), frame(2)]);
+    expect(summary.hasSelection).toBe(true);
+    expect(summary.countLabel).toBe("2 selecionados");
+    expect(summary.copyLabel).toBe("Copiar 2 paths");
+    expect(summary.pathPreview).toBe(
+      '"C:\\captures\\frame-1.png", "C:\\captures\\frame-2.png"',
+    );
   });
 });

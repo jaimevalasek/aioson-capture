@@ -4,6 +4,7 @@ import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { closeSettingsMenu, settingsMenuMarkup, shouldHandleCopyShortcut } from "./editor";
 import { appChromeMarkup, wireAppChrome } from "./chrome";
 import { stepViewer } from "./viewer";
+import { type RepaintAnchor, repaintFocusKey, restoredScrollTop } from "./repaint";
 
 export function toggleFrameSelection(
   selected: ReadonlySet<string>,
@@ -53,6 +54,38 @@ export function formatSelectedPathPreview(frames: readonly SequenceFrame[]): str
     .sort((left, right) => left.index - right.index)
     .map((frame) => `"${frame.asset.path}"`)
     .join(", ");
+}
+
+/** Chave de rolagem da folha de contato; o repaint reancora por ela. */
+const CONTACT_SHEET_SCROLL_KEY = "contact-sheet";
+
+/**
+ * Tudo que depende de quantos frames estão selecionados, em um lugar só. O
+ * render inicial e a atualização pontual do checkbox leem daqui, então os dois
+ * caminhos nunca divergem.
+ */
+export interface SelectionSummary {
+  readonly count: number;
+  readonly hasSelection: boolean;
+  readonly countLabel: string;
+  readonly copyLabel: string;
+  readonly outputHeading: string;
+  readonly pathPreview: string;
+}
+
+export function selectionSummary(frames: readonly SequenceFrame[]): SelectionSummary {
+  const count = frames.length;
+  const plural = count === 1 ? "" : "s";
+  return {
+    count,
+    hasSelection: count > 0,
+    countLabel: `${count} selecionado${plural}`,
+    copyLabel: `Copiar ${count === 0 ? "" : count} path${plural}`,
+    outputHeading: `${count} frame${plural}`,
+    pathPreview: count === 0
+      ? "Selecione ao menos um frame."
+      : formatSelectedPathPreview(frames),
+  };
 }
 
 export interface SequenceReviewViewOptions {
@@ -165,10 +198,9 @@ export class SequenceReviewView {
     if (!this.#mounted) {
       return;
     }
+    const anchor = this.#captureAnchor();
     const ordered = [...this.#review.frames].sort((left, right) => left.index - right.index);
-    const selectedFrames = ordered.filter(
-      (frame) => !frame.removed && !this.#failedPreviews.has(frame.id) && this.#selected.has(frame.id),
-    );
+    const selection = selectionSummary(this.#selectedFrames());
     const availableCount = ordered.filter(
       (frame) => !frame.removed && !this.#failedPreviews.has(frame.id),
     ).length;
@@ -193,9 +225,7 @@ export class SequenceReviewView {
           <div class="editor-topbar__actions">
             <button class="button button--ghost" data-action="open-history" type="button">Histórico</button>
             <button class="button button--ghost" data-action="new-sequence" type="button">Nova gravação</button>
-            <button class="button button--primary" data-action="copy-selected" type="button" ${selectedFrames.length === 0 ? "disabled" : ""}>
-              Copiar ${selectedFrames.length || ""} path${selectedFrames.length === 1 ? "" : "s"}
-            </button>
+            <button class="button button--primary" data-role="copy-label" data-action="copy-selected" type="button" ${selection.hasSelection ? "" : "disabled"}>${escapeHtml(selection.copyLabel)}</button>
             ${settingsMenuMarkup()}
           </div>
         </header>
@@ -215,15 +245,15 @@ export class SequenceReviewView {
             <p class="review-contract">Aioson Capture não escolhe por você: a ordem e a seleção continuam sob controle humano.</p>
           </aside>
 
-          <main class="contact-sheet">
+          <main class="contact-sheet" data-scroll-key="${CONTACT_SHEET_SCROLL_KEY}">
             <div class="contact-sheet__notice" data-tone="${reviewTone}">
               <strong>${this.#review.status === "partial" ? "Sequência parcial" : this.#review.status === "empty" ? "Nenhum frame" : "Sequência pronta"}</strong>
               <span>${escapeHtml(statusCopy(this.#review))}</span>
             </div>
             <div class="contact-sheet__toolbar" aria-label="Ações de seleção">
-              <span>${selectedFrames.length} selecionado${selectedFrames.length === 1 ? "" : "s"}</span>
+              <span data-role="selection-count">${escapeHtml(selection.countLabel)}</span>
               <button data-action="select-all" type="button" ${availableCount === 0 ? "disabled" : ""}>Selecionar tudo</button>
-              <button data-action="deselect-all" type="button" ${selectedFrames.length === 0 ? "disabled" : ""}>Limpar seleção</button>
+              <button data-action="deselect-all" type="button" ${selection.hasSelection ? "" : "disabled"}>Limpar seleção</button>
               <button data-action="undo-remove" type="button" ${canUndo ? "" : "disabled"}>Desfazer remoção</button>
             </div>
             ${ordered.length === 0 ? this.#emptyState() : `<div class="frame-grid">${cards}</div>`}
@@ -232,11 +262,11 @@ export class SequenceReviewView {
           <aside class="review-inspector" aria-label="Saída para o terminal">
             <div>
               <p class="eyebrow">SAÍDA</p>
-              <h2>${selectedFrames.length} frame${selectedFrames.length === 1 ? "" : "s"}</h2>
+              <h2 data-role="selection-heading">${escapeHtml(selection.outputHeading)}</h2>
               <p class="review-help">Paths absolutos, entre aspas e na ordem cronológica.</p>
             </div>
-            <output class="path-batch" aria-label="Prévia dos caminhos">${selectedFrames.length === 0 ? "Selecione ao menos um frame." : escapeHtml(formatSelectedPathPreview(selectedFrames))}</output>
-            <button class="button button--primary" data-action="copy-selected" type="button" ${selectedFrames.length === 0 ? "disabled" : ""}>Copiar paths selecionados</button>
+            <output class="path-batch" data-role="path-batch" aria-label="Prévia dos caminhos">${escapeHtml(selection.pathPreview)}</output>
+            <button class="button button--primary" data-action="copy-selected" type="button" ${selection.hasSelection ? "" : "disabled"}>Copiar paths selecionados</button>
             <p class="review-retention">Copiar renova o TTL de todos os frames selecionados somente depois que o lote inteiro é validado.</p>
           </aside>
         </div>
@@ -257,10 +287,113 @@ export class SequenceReviewView {
         </dialog>
       </section>
     `;
+    // O repaint acima descartou rolagem e foco. Reancorar antes de mexer no
+    // diálogo deixa a folha de contato exatamente onde o operador parou — e o
+    // `showModal()` seguinte continua sendo quem toma o foco quando está aberto.
+    this.#applyAnchor(anchor);
     // O `innerHTML` acima recria o `<dialog>`, o que fecha o que estava aberto.
     // Como o carregamento dos previews repinta a tela várias vezes, sem isto o
     // visualizador fecharia sozinho no meio da revisão.
     this.#syncPreviewDialog();
+  }
+
+  /** Frames selecionados que ainda podem sair na saída, em ordem cronológica. */
+  #selectedFrames(): SequenceFrame[] {
+    return [...this.#review.frames]
+      .sort((left, right) => left.index - right.index)
+      .filter(
+        (frame) =>
+          !frame.removed && !this.#failedPreviews.has(frame.id) && this.#selected.has(frame.id),
+      );
+  }
+
+  #captureAnchor(): RepaintAnchor {
+    const scroll = new Map<string, number>();
+    for (const node of this.#root.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
+      const key = node.dataset.scrollKey;
+      if (key !== undefined) {
+        scroll.set(key, node.scrollTop);
+      }
+    }
+    const active = document.activeElement;
+    const focusKey = active instanceof HTMLElement && this.#root.contains(active)
+      ? repaintFocusKey(active.dataset.action, active.dataset.frameId)
+      : null;
+    return { scroll, focusKey };
+  }
+
+  #applyAnchor(anchor: RepaintAnchor): void {
+    for (const node of this.#root.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
+      const key = node.dataset.scrollKey;
+      const saved = key === undefined ? undefined : anchor.scroll.get(key);
+      if (saved === undefined) {
+        continue;
+      }
+      node.scrollTop = restoredScrollTop(saved, node.scrollHeight - node.clientHeight);
+    }
+    if (anchor.focusKey === null) {
+      return;
+    }
+    for (const node of this.#root.querySelectorAll<HTMLElement>("[data-action]")) {
+      if (repaintFocusKey(node.dataset.action, node.dataset.frameId) === anchor.focusKey) {
+        node.focus({ preventScroll: true });
+        return;
+      }
+    }
+  }
+
+  /**
+   * Marcar um frame não repinta a tela. O repaint devolveria a lista ao topo e
+   * tiraria o foco do próprio checkbox; aqui só os textos e estados que dependem
+   * da seleção são reescritos no lugar.
+   */
+  #syncSelection(): void {
+    const selection = selectionSummary(this.#selectedFrames());
+    for (const input of this.#root.querySelectorAll<HTMLInputElement>(
+      'input[data-action="toggle-frame"]',
+    )) {
+      const frameId = input.dataset.frameId;
+      if (frameId !== undefined) {
+        input.checked = this.#selected.has(frameId);
+      }
+    }
+    const count = this.#root.querySelector<HTMLElement>('[data-role="selection-count"]');
+    if (count !== null) {
+      count.textContent = selection.countLabel;
+    }
+    const heading = this.#root.querySelector<HTMLElement>('[data-role="selection-heading"]');
+    if (heading !== null) {
+      heading.textContent = selection.outputHeading;
+    }
+    const batch = this.#root.querySelector<HTMLElement>('[data-role="path-batch"]');
+    if (batch !== null) {
+      batch.textContent = selection.pathPreview;
+    }
+    const copyLabel = this.#root.querySelector<HTMLElement>('[data-role="copy-label"]');
+    if (copyLabel !== null) {
+      copyLabel.textContent = selection.copyLabel;
+    }
+    for (const button of this.#root.querySelectorAll<HTMLButtonElement>(
+      'button[data-action="copy-selected"]',
+    )) {
+      button.disabled = !selection.hasSelection;
+    }
+    const deselect = this.#root.querySelector<HTMLButtonElement>(
+      'button[data-action="deselect-all"]',
+    );
+    if (deselect !== null) {
+      deselect.disabled = !selection.hasSelection;
+    }
+    this.#paintStatus();
+  }
+
+  #paintStatus(): void {
+    const status = this.#root.querySelector<HTMLElement>('[data-role="review-status"]');
+    if (status === null) {
+      return;
+    }
+    status.textContent = this.#status;
+    status.dataset.tone = this.#statusIsError ? "error" : "neutral";
   }
 
   #previewDeck(): SequenceFrame[] {
@@ -472,7 +605,9 @@ export class SequenceReviewView {
       default:
         return;
     }
-    this.#render();
+    // Selecionar tudo e limpar seleção mexem só no que o resumo cobre: repintar
+    // aqui devolveria a folha de contato ao topo sem necessidade.
+    this.#syncSelection();
   }
 
   #handleChange(event: Event): void {
@@ -491,7 +626,7 @@ export class SequenceReviewView {
       !frame.removed && !this.#failedPreviews.has(frame.id),
     );
     this.#setStatus(`${this.#selected.size} frame${this.#selected.size === 1 ? "" : "s"} selecionado${this.#selected.size === 1 ? "" : "s"}.`);
-    this.#render();
+    this.#syncSelection();
   }
 
   #handleKeydown(event: KeyboardEvent): void {
