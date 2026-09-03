@@ -1,6 +1,6 @@
 {
   "slug": "aioson-capture",
-  "name": "Aioson Capture",
+  "name": "A-Capture",
   "version": "0.2.1",
   "description": "Captura visual local-first para contexto de desenvolvimento.",
   "runtime": "node",
