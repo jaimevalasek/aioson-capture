@@ -65,9 +65,3 @@ captures/
 .vscode/
 Thumbs.db
 .DS_Store
-!.claude/
-!.claude/**
-!.codex/
-!.codex/**
-!.aioson/
-!.aioson/**
