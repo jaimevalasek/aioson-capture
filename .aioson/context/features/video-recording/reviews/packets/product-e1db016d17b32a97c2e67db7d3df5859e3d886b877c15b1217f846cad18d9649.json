@@ -1,0 +1,32 @@
+{
+  "packet_id": "sha256:e1db016d17b32a97c2e67db7d3df5859e3d886b877c15b1217f846cad18d9649",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "video-recording",
+  "agent": "product",
+  "profile": "framing",
+  "review_mode": "self_review",
+  "artifact": {
+    "path": ".aioson/context/prd-video-recording.md",
+    "sha256": "025220ea6831ea0d063c06908892249be9baa855118fca79104ec587c76bddec",
+    "bytes": 30212
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/framing.md",
+  "challenge_lenses": [
+    "problem",
+    "user-value",
+    "scope",
+    "assumptions",
+    "future-state",
+    "ownership"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-09-23T20:19:00.021Z"
+}

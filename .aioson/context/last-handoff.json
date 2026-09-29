@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "session_ended_at": "2026-08-09T09:38:55.922Z",
+  "session_ended_at": "2026-09-26T22:11:50.917Z",
   "last_agent": "@dev",
   "last_stage": "dev",
   "what_was_done": "Stage @dev completed.",
@@ -10,13 +10,6 @@
   "context_files_updated": [],
   "workflow_mode": "feature",
   "classification": "MEDIUM",
-  "feature_slug": "aioson-capture",
-  "optional_handoffs": [
-    {
-      "agent": "@scope-check",
-      "mode": "post-dev",
-      "command": "aioson workflow:next . --agent=scope-check --scope-mode=post-dev --feature=aioson-capture",
-      "reason": "Optional drift check: compare the approved plan against the implementation diff before QA when behavior, files, or scope changed unexpectedly."
-    }
-  ]
+  "feature_slug": "video-recording",
+  "optional_handoffs": []
 }

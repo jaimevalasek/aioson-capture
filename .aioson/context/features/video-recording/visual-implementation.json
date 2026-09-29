@@ -14,8 +14,7 @@
     "craft floor: 2/5 premium levers active — missing: a delivered typeface (0 @font-face, webfont link absent); motion choreography (1 keyframes, 3 animated declarations, 6 transitions, no scroll reveal, no signature surface); verified evidence imagery (0 verified, 0 awaiting runtime verification). Hygiene alone reads as a default document, not a designed product; each lever is optional, the floor is not (visual-effects.md owns the vocabulary, the register's premium bar owns the shape)",
     "shallow material system: the material lever rests on gradients (finish depth 1/7) — a drawn palette with no system-level finish is the measured shape of generic AI output even when every hue is right. Token the finish so every route inherits it: register-sanctioned depth (rules/tonal steps/overlap where shadows are forbidden; a shadow strategy only where allowed), tinted washes, texture or blend at the declared dosage. The signature material is the top note, never the whole system",
     "generation tell: 2 hard-offset block shadow(s) (x y 0) — outside a genuinely neobrutalist register the unblurred block shadow is a costume, not a depth system; commit to that register fully or return to the layered soft vocabulary",
-    "visual conformance NOT measured: no recorded prototype evidence for video-recording — nothing to hold the implementation to — this surface was not held to any prototype floor; record the outcome instead of assuming it",
-    "cross-project palette repetition / visual fingerprint: accent hue ~134° on a dark ground resembles recent project \"locadora-v2\" (Δ7°, same hue family on the same ground pole) — palette, type, material and motion fingerprints are compared so sameness cannot hide behind one changed color; draw a diversified start with `aioson design:seed` (or extract an identity from the owner's references), or record why these products genuinely share the family"
+    "visual conformance NOT measured: no recorded prototype evidence for video-recording — nothing to hold the implementation to — this surface was not held to any prototype floor; record the outcome instead of assuming it"
   ],
   "checks": [
     {
@@ -25,9 +24,9 @@
     }
   ],
   "metrics": {
-    "declarations": 1566,
+    "declarations": 1585,
     "token_adherence_pct": 89,
-    "tokenized_values": 497,
+    "tokenized_values": 505,
     "literal_values": 64,
     "spacing_on_grid": 17,
     "spacing_off_grid": 29,
@@ -129,7 +128,7 @@
     "management_surface": false,
     "widget_markers": false,
     "palette": {
-      "color_literals": 263,
+      "color_literals": 267,
       "chromatic_share_pct": 28,
       "hue_clusters": 3,
       "accent_hue": 134,
@@ -230,7 +229,7 @@
           "hover_transforms": 0,
           "atmospheric_layers": 0,
           "big_blurs": 0,
-          "overlap_signals": 13,
+          "overlap_signals": 14,
           "media_cover": 0,
           "tracked_caps": 1,
           "italic_contrast": false,
@@ -353,14 +352,6 @@
       "regressed": [],
       "reason": "no recorded prototype evidence for video-recording — nothing to hold the implementation to"
     },
-    "palette_repeat": {
-      "project": "locadora-v2",
-      "delta_deg": 7,
-      "reason": "same hue family on the same ground pole",
-      "same_face": false,
-      "same_material": false,
-      "same_motion": false
-    },
     "fingerprint_recorded": true,
     "assurance": {
       "verdict": "pass",
@@ -370,5 +361,5 @@
     }
   },
   "exitCode": 0,
-  "measured_at": "2026-09-03T18:45:24.578Z"
+  "measured_at": "2026-09-27T00:29:04.795Z"
 }

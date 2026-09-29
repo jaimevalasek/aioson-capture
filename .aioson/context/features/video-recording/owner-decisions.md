@@ -53,3 +53,20 @@ Pedido do dono do produto, verbatim (2026-09-02):
 ## Próximo agente
 
 @product — PRD de `video-recording` a partir deste intake, sem reabrir D1–D3.
+
+## Pedido posterior do dono — SRC-owner-pause (2026-09-23)
+
+> "Outra coisa que percebi também que sinto falta é a opção de ter opção de pausar e continuar após clicar em iniciar, pois tem pontos do video que é basicamente inútil que não precisa gravar entende?"
+
+Este pedido estende a gravação de vídeo já entregue. O intervalo pausado deve sair do arquivo final; as decisões D1–D3 continuam válidas.
+
+## Pedido posterior do dono — SRC-owner-armed-start e SRC-owner-selection-black (2026-09-26)
+
+> "poderia corrigir esta parte de que eu tinha mencionado que no video e gravar não dá o play automatico para ter a tecla para iniciar a a gravação e outra coisa tente melhorar a questão da área selecionada dos monitores, em alguns casos ele até está deixando a tela toda preta daí não dá para ver o conteúdo a ser selecionado para gravar ou tirar print, como seguir em auto até corrigir tudo"
+
+| # | Decisão | Escolha | Por quê |
+|---|---|---|---|
+| D4 | Início da gravação (vídeo e "Gravar 30 s") | Soltar o mouse **arma** a região; a gravação só começa pelo atalho global do modo, pelo Enter ou pelo botão Iniciar do painel | Pedido direto do dono. Substitui o "confirmar a região inicia a gravação" de AC-video-recording-02; o mesmo atalho do modo seleciona, inicia e para |
+| D5 | Seleção de região | O overlay pinta a imagem congelada do display como fundo opaco; durante a região armada e a gravação, a moldura é nativa (quatro faixas Win32) e nada cobre a tela | A tela preta vinha da transparência do overlay webview em tela cheia; o screenshot passa a sair da mesma imagem em que o operador arrastou |
+
+AC-video-recording-02 precisa ser reescrito por @product para refletir D4.

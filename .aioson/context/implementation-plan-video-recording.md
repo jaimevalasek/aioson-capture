@@ -13,241 +13,160 @@ prototype_feature: null
 
 ## Objective
 
-O operador grava a região selecionada em `.mp4` reproduzível, com ponteiro e áudio, sem
-teto de duração, e recebe o path absoluto copiável e um item de histórico com o mesmo
-ciclo de vida dos demais ativos.
+Nos três modos, o operador escolhe a região sobre o conteúdo real do monitor e recebe exatamente a área arrastada. Em Gravar vídeo e Gravar 30 s, a gravação só começa quando ele aciona o atalho do modo, o Enter ou Iniciar.
 
 ## Repository evidence
 
-- Production entry point: app Tauri instalado (janela `launcher` inicia, `recording`
-  acompanha, `editor` entrega). Dev: `npm run tauri dev`.
+- Production entry point: app Tauri 2 (`src-tauri/src/shell.rs::run`). Atalhos globais e menu da bandeja chamam `shell::begin_selection`; o launcher (`src/quick-launcher.ts`) e a barra principal (`src/chrome.ts`) chamam `beginRegionCapture`/`beginRecording`/`beginVideoRecording`. O overlay `capture` (`src/capture-overlay.ts`) confirma a região: screenshot vai a `complete_region_capture` e editor; vídeo e sequência vão a `arm_recording`, painel armado (`src/armed-overlay.ts`, janela `recording`) e `start_armed_recording`/`commands::spawn_start_armed`. Dev: `npm run tauri dev` (exige Vite em `http://127.0.0.1:1420`); smoke no build de release, que embute `dist`.
+- Estado de partida: o commit `aaeff15` iniciava a gravação no `pointerup` e usava overlay transparente. A árvore de trabalho já contém o início armado e a seleção sobre imagem congelada, entregues por @dev em 2026-09-26 a pedido direto do dono, e a pausa entregue em 2026-09-23. Nada disso está commitado. Este plano fecha as lacunas que a revisão do Sheldon acrescentou (AC-17, AC-24 a AC-28) e produz a evidência pelo caminho de produção que o QA de 2026-09-23 apontou como ausente.
 - Existing patterns to reuse:
-  - Ciclo de gravação `commands.rs:260` → `:422` → `:460` → `:666` com controle
-    `Arc<AtomicU8>` (`shell.rs:59-61`) por `compare_exchange`.
-  - Seleção de região multi-monitor: `src/capture-overlay.ts:134-141` bifurca por
-    `context.mode`; `shell.rs:758-1203` posiciona e retargeta.
-  - HUD que monta uma vez e só troca texto por tique: `src/recording-overlay.ts:56-141`.
-  - Roteador da janela editor por evento: `src/workspace.ts:26-46`.
-  - Sidecar `{arquivo}.{sufixo}`: `assets/atomic_file.rs:165-194` (`set_marker`,
-    `marker_exists`), já agnóstico de formato.
-  - Abrir no player do sistema: `opener().open_path` em `commands.rs:1364`.
-  - `shell::exclude_chrome_from_capture` (`shell.rs:373-397`) tira a própria UI da
-    captura (RULE-video-recording-07).
-  - Probe de hardware `#[ignore]`: `src-tauri/tests/native_dxgi_probe.rs`.
-- Test runner: `npm run test` (Vitest, resolvido por `aioson detect:test-runner`) e
-  `cargo test --manifest-path src-tauri/Cargo.toml`. `src-tauri/.cargo/config.toml` já
-  fixa `jobs = 1`.
-
-### Fatos do repositório que restringem o plano
-
-1. `windows_dxgi.rs:203` chama `DuplicateOutput` **por frame** e a solta; serve a 1 fps e
-   não a 30. Pior: `DuplicateOutput` é exclusiva por saída e processo, e a falha resultante
-   cai no ramo `NativeFailure::Windows(_)`, que **degrada silenciosamente para GDI**
-   (`windows_dxgi.rs:59`) — um screenshot durante a gravação devolveria quadro preto em vez
-   de erro, e ainda destruiria o cache global do device.
-2. A escada de validação é PNG-hardcoded (`assets/mod.rs:155-273`). Sem generalizar,
-   `lifecycle.rs:59` marca o MP4 como `missing` a cada `list_history` (que roda
-   `cleanup_expired`, `commands.rs:1041`) e `lifecycle.rs:123` o tira do catálogo **sem
-   apagar o arquivo**. `validate_catalogued_capture_filename` (`assets/mod.rs:244-273`) já
-   é agnóstico de extensão e não precisa mudar; `validate_managed_png` e `read_managed_png`
-   não têm chamador algum.
-3. `assets/mod.rs:71-121` devolve `hotkey_settings_corrupt` quando nenhum snapshot
-   desserializa: o quarto atalho precisa de `serde(default)`.
-4. `tauri.conf.json:16` não declara `media-src`; reprodução embutida está fora, como o
-   PRD já decidiu.
-5. `match item.kind` em `commands.rs:1061` é exaustivo: o compilador enumera o ripple.
-6. `commands.rs:436` usa `spawn_blocking`, cujo pool é reutilizado entre tarefas:
-   inicializar COM ali vazaria um apartamento para a próxima tarefa. A gravação precisa de
-   `std::thread` própria.
-7. `MIN_SELECTION_EDGE = 12` (`geometry.rs:5`) é par, então arredondar a região para baixo
-   nunca empurra uma seleção válida abaixo do mínimo.
+  - `CaptureCoordinator`, com fases `Selecting`/`Armed`/`Recording` e `StartDecision::FocusExisting` em `src-tauri/src/shell.rs`.
+  - `RuntimeState::take_armed`, que impede início duplo.
+  - `shell::capture_backdrop` + `commands::read_capture_backdrop`, com `id` que descarta imagem de seleção anterior.
+  - `shell::place_capture_window` + `client_offset`.
+  - `capture::geometry::crop_rgba` e `capture::capture_frame`.
+  - `src-tauri/src/region_frame.rs`: quatro faixas Win32 com `WDA_EXCLUDEFROMCAPTURE` e clique passante.
+  - `physicalRectFromCss`/`cssToPhysicalScale` e `backdropMatches` em `src/capture-overlay.ts`.
+  - `mountRecordingSurface` em `src/app.ts`, que alterna painel armado, HUD de sequência e HUD de vídeo na mesma janela.
+  - `video::frame::even_region`.
+  - `SequenceSession::new(..., now_ms())`, criado só em `commands::start_sequence`.
+  - A limpeza `abandon`/`teardown` de `commands::start_video`.
+- Framework/package versions inspected: `src-tauri/Cargo.toml` declara `tauri` 2.11.5 e o crate `windows` já usado pela moldura e pela captura. `package.json` declara `@tauri-apps/api` 2.11.1 e `vitest` 4.1.10. Nenhuma dependência nova.
+- Test runner: `npm run test` (Vitest, confirmado por `aioson detect:test-runner .`) e `cargo test --manifest-path src-tauri/Cargo.toml`. QA reutiliza os mesmos comandos. A prova nativa de vídeo usa o probe `#[ignore]` de `src-tauri/tests/native_video_probe.rs`.
+- Limites desta máquina (dev-state, 2026-09-26):
+  - As janelas do app têm `set_content_protected(true)` e não aparecem em captura de tela; a inspeção visual é por CDP (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`).
+  - O antivírus bloqueia input sintético, então atalho global e gestos de mouse reais são smoke de operador.
+  - Os monitores são 1920×1080 e 2560×1080, sem 4K.
+  - A tela preta não se reproduz aqui.
+- Product authority: PRD aprovado, com Sheldon PASS vinculado ao hash (`aioson review:status`). Não há briefing nem protótipo; o protótipo de `aioson-capture` continua excluído. Interpretação registrada: em AC-video-recording-25, "a janela de 30 s" é o modo Gravar 30 s. O tempo (`started_at_ms`) e o limite de 30 quadros de `src-tauri/src/capture/sequence.rs` contam a partir do Iniciar; nenhum limite muda.
 
 ## Engineering Controls
 
 | Concern | Evidence / trigger | Planned control | Verification | Recovery |
 |---|---|---|---|---|
-| compatibility | `assets/mod.rs:71-121` descarta snapshot que não desserializa e devolve `hotkey_settings_corrupt` | `HotkeySettings.video` com `#[serde(default = "default_video_hotkey")]`; `validate_text` deixa de comparar um array fixo de três | `cargo test --manifest-path src-tauri/Cargo.toml` — caso que carrega snapshot de três campos e obtém o default do quarto (Fase 1) | remover o campo restaura o formato anterior; nenhum dado migrado |
-| data change / recovery | `lifecycle.rs:59` marca não-PNG como `missing`; `:123` o remove do catálogo sem apagar o arquivo | `MediaKind` parametriza só extensão, tamanho máximo e assinatura; os nomes `_png` viram wrappers de uma linha, então o comportamento PNG fica idêntico por inspeção | os 9 contratos de `src-tauri/tests/` verdes **sem edição** + casos de vídeo (Fase 2) | voltar aos wrappers `_png` restaura o comportamento atual |
-| data change / recovery | fMP4 escrito direto no nome final fica 0 byte entre a criação do sink e o primeiro flush; `list_history` roda `cleanup_expired` a cada chamada | Item com `status: Recording` é pulado pela varredura de expiração e de validação | contrato que roda a varredura sobre um item em gravação (Fase 2) | remover a exceção volta ao comportamento atual, ao custo do falso `missing` |
-| data change / recovery | BR-video-recording-11 exige que a gravação interrompida por queda apareça no histórico | Item de catálogo é persistido **antes do primeiro byte**; `initialize_persistence` reconcilia `Recording` → `Interrupted` (arquivo existe) ou remove o item (arquivo sumiu) | contrato de reconciliação + smoke matando o processo e reabrindo o app (Fase 2) | sem reconciliação o item fica `Recording`; nenhum dado é perdido |
-| concurrency | `DuplicateOutput` é exclusiva por saída/processo e a falha degrada para GDI silenciosamente (`windows_dxgi.rs:59,203`) | `static VIDEO_SESSION_ACTIVE: AtomicBool` no próprio `windows_dxgi.rs`; com ela ligada `capture_once` devolve `NativeFailure::App(capture_busy)`, que **propaga** em vez de cair no GDI | contrato do guard + smoke tentando screenshot durante gravação (Fase 1) | desligar a flag restaura o caminho atual; a coordenação de fase já impedia o caso na prática |
-| performance | AC-video-recording-15 exige duração real; RULE-video-recording-10 proíbe acelerar sob carga | `AcquireNextFrame` é o próprio escalonador (timeout até o próximo slot); PTS de um único `Instant` de início; canal `sync_channel(3)` entre captura e encoder descarta frame quando cheio; throttling do sink writer **fica ligado** como contrapressão | smoke de 10 min comparando relógio do HUD com a duração do arquivo, um deles com a máquina sob carga (Fase 1) | reduzir a taxa alvo é ajuste de constante, sem mudar contrato |
-| failure / retry | `AcquireNextFrame` devolve `DXGI_ERROR_ACCESS_LOST` em prompt de UAC, tela de bloqueio, troca de resolução ou reset de driver — certo de acontecer numa gravação de 10 min | Recriar duplicação (e device, se preciso) sem parar a gravação e sem furo na linha do tempo; só encerra como `TargetLost` se a saída sumir de `EnumOutputs`, o mesmo teste que `sequence_target_available` (`commands.rs:622`) já faz | contrato da política de retentativa + smoke com prompt de UAC no meio (Fase 1) | encerrar preserva o arquivo até o ponto gravado (RULE-video-recording-04) |
-| compatibility | `catalog.rs:21` versiona o catálogo e `load` rejeita versão diferente; `settings.rs:78` documenta essa exata armadilha | `video: Option<CatalogVideoMetadata>` com `skip_serializing_if`, como `sequence` já faz; **sem** bump de versão | contrato que lê snapshot sem o campo e com o campo (Fase 2) | snapshot antigo continua válido nos dois sentidos |
-| dependency risk | `src-tauri/tests/trust_contract.rs:33` proíbe dependências novas de rede/telemetria | Nenhuma dependência nova: apenas features do crate `windows` 0.62 já declarado | `cargo test` roda `trust_contract` (todas as fases) | remover as features volta ao estado atual |
-
-Não acionados, com a fronteira inspecionada: autorização/propriedade (nem `commands.rs`
-nem `shell.rs` consultam estado de conta para capturar), localização (app monolíngue
-pt-BR), observabilidade além de `diagnostics.rs`, que `trust_contract.rs:8` mantém sem
-campo de path ou mídia.
+| Concorrência do início armado | `shell::run` chama `commands::spawn_start_armed` pelo atalho enquanto o painel pode chamar `start_armed_recording`; `start_armed` usa `take_armed` e devolve a região armada em caso de falha | Manter uma única reserva: só quem tomou `armed` inicia; um segundo pedido recebe `recording_not_armed`, que o painel não mostra como falha. Toda saída de erro de `start_video`/`start_sequence` antes do primeiro quadro volta a `Armed`, reapresenta moldura verde e painel, e remove arquivo reservado e item de catálogo (`forget_video`). Só `teardown`, com worker vivo, encerra a região | `cargo test --manifest-path src-tauri/Cargo.toml --test quick_access_contract`; `npm run test -- src/armed-overlay.test.ts`; smoke de operador: atalho e Iniciar quase juntos criam um único item no histórico | Falha de início devolve o estado armado; Cancelar libera. Nada persiste em disco nem no catálogo |
+| Foco e reentrada com região armada | `begin_selection` devolve `FocusExisting(Armed)`, e `show_launcher` e o menu da bandeja chamam `focus_active`, que mostra a janela `recording` | Cobrir por teste as entradas de BR-video-recording-21: atalho de outro modo, launcher e bandeja trazem o painel armado para a frente, sem nova seleção e sem desarmar. Alt+F4 (`CloseRequested` com `Armed`) cancela como Esc | `cargo test --manifest-path src-tauri/Cargo.toml --test quick_access_contract`; smoke de operador do atalho de screenshot, do launcher e da bandeja com a região armada | Sem estado persistente; Esc ou Cancelar sempre volta a `Idle` pela `shell::cancel_selection` |
+| Fidelidade geométrica | Bug medido em 2026-09-26: área cliente em (8, 1), corrigido por `shadow(false)` e `client_offset`. A escala do webview pode atrasar na troca de monitor. `even_region` descarta 1 px em dimensão ímpar | Preservar `place_capture_window` e o mapeamento por `cssToPhysicalScale`. Testar o recorte do screenshot a partir do fundo congelado (`crop_rgba` com origem local) em monitor de origem negativa e escala ≠ 1. Garantir que o vídeo perde no máximo 1 px à direita ou embaixo e nunca desloca a origem | `cargo test --manifest-path src-tauri/Cargo.toml`; `npm run test -- src/capture-overlay.test.ts`; smoke no release pelos dois monitores: janela = área cliente = display (CDP), PNG e MP4 de uma região com bordas reconhecíveis comparados ao arrastado | Reverter o delta de posicionamento restaura o overlay anterior; nenhum dado persistido muda |
+| Memória e latência da imagem congelada | `capture_backdrop` guarda o display inteiro em RGBA (≈33 MB em 3840×2160) em `RuntimeState`, e `read_capture_backdrop` o transfere por IPC binário | Liberar a imagem ao armar, cancelar, concluir o screenshot e trocar de display, como `set_backdrop(None)` já faz; nunca manter duas imagens vivas. Medir o tempo entre o atalho e o fundo pintado no maior monitor disponível; se passar de 1 s, reduzir cópias no caminho existente, sem nova dependência | `npm run test -- src/capture-overlay.test.ts` (descarte de resposta atrasada); smoke no release com carimbo de tempo por CDP no 2560×1080 e registro do valor. 3840×2160 fica como risco declarado ao QA se não houver monitor 4K | A falha em obter a imagem cai no fundo transparente (BR-video-recording-22) sem bloquear a seleção |
+| Caminho sem imagem | `capture_backdrop` devolve `None` em falha de `capture_frame` ou dimensão divergente; a janela `capture` continua `transparent(true)` e o canvas fica `hidden`; `materialize_region_capture` volta a `capture_and_store` | Cobrir por teste que, sem imagem, o overlay abre, o arraste funciona e o screenshot é capturado ao confirmar | `npm run test -- src/capture-overlay.test.ts`; `cargo test --manifest-path src-tauri/Cargo.toml` para o ramo sem imagem de `materialize_region_capture` | Nada persiste; o caminho é o mesmo de antes de D5 |
+| Captura sem a UI do app | RULE-video-recording-07/16; `region_frame` usa `WDA_EXCLUDEFROMCAPTURE`; `show_video_surfaces` esconde HUD e moldura quando a exclusão falha; a sequência usa `set_recording_chrome_visible` na sondagem | Preservar. O estado armado pode mostrar moldura e painel mesmo sem exclusão, porque nada é gravado. Ao iniciar, vale o tratamento atual de cada modo | `cargo test --manifest-path src-tauri/Cargo.toml` (testes de `region_frame`); smoke: MP4 e PNGs gravados com moldura e painel na tela não os contêm | Reverter a moldura nativa volta ao overlay; nenhum formato muda |
+| Tamanho de arquivo | `src-tauri/src/shell.rs` (1814 linhas) e `src-tauri/src/commands.rs` (2293 linhas) já passam do limite de `.aioson/design-docs/file-size.md` | Nenhuma refatoração nesta feature. As correções de lacuna entram como poucas linhas nos pontos existentes; lógica nova com mais de ~30 linhas vai para `src-tauri/src/region_frame.rs` (moldura) ou para `src/armed-overlay.ts` (painel), não para `shell.rs`/`commands.rs` | Revisão do diff pelo QA | Não aplicável |
+| Regressão da pausa e do vídeo | A pausa (AC-20 a AC-23) e o ciclo de vídeo (AC-01 a AC-19) estão na árvore de trabalho sem evidência de produção completa (QA FAIL de 2026-09-23). O início armado muda a porta de entrada de `start_video` | Não alterar `session.rs`, `encoder.rs`, `audio.rs`, biblioteca nem HUD de vídeo. Provar que o vídeo iniciado a partir do estado armado mantém pausa, áudio, parcial e histórico | `cargo test --manifest-path src-tauri/Cargo.toml --test video_contract`; `npm run test -- src/video-overlay.test.ts`; probe nativo; smoke de produção da Fase 2 | Reverter o delta de D4 restaura o início anterior; pausa e catálogo não mudam de formato |
 
 ## Implementation Delta
 
 | CAP | Action | Existing evidence | Exact paths | Required change |
 |---|---|---|---|---|
-| CAP-video-recording-session | create | `capture/backend.rs:6` é one-shot; não existe caminho de captura contínua | src-tauri/src/video/mod.rs | Tipos, estado e constantes da sessão de vídeo, no molde de `capture/sequence.rs`. Sem trait de backend: uma implementação só, `cfg(windows)` com stub `capture_unavailable`, como `backend.rs:21-30` já faz |
-| CAP-video-recording-session | create | Workers atuais rodam em `spawn_blocking` com pool reutilizado (`commands.rs:436`) | src-tauri/src/video/session.rs | `std::thread` nomeada com guarda RAII declarada **primeiro** (para soltar COM/MF por último), device D3D11 próprio, duplicação persistente, recuperação de `ACCESS_LOST`, cadência pelo timeout de `AcquireNextFrame` e canal limitado para o encoder |
-| CAP-video-recording-session | create | `geometry.rs:115-172` converte BGRA→RGBA para PNG; nada produz NV12 | src-tauri/src/video/frame.rs | Conversão BGRA→NV12 e arredondamento par da região, puros e testáveis sem hardware. **Não** reusar `rotate_bgra_to_rgba`: trocaria vermelho e azul no caminho de vídeo |
-| CAP-video-recording-session | create | Nenhum backend compõe o ponteiro (`windows_dxgi.rs`, `windows_gdi.rs`) | src-tauri/src/video/cursor.rs | Composição do ponteiro a partir da forma que a própria duplicação entrega, com cache (a forma só vem quando muda) e suporte ao tipo monocromático, que é o cursor de texto do terminal |
-| CAP-video-recording-session | create | `sequence_contract.rs` é o molde de contrato; `native_dxgi_probe.rs`, o de probe manual | src-tauri/tests/video_contract.rs, src-tauri/tests/native_video_probe.rs | Contrato da sessão e probe `#[ignore]` que prova encoder disponível, container fragmentado e arquivo truncado reproduzível **antes** do código de produto |
-| CAP-video-recording-session | modify | O crate `windows` não habilita Media Foundation nem COM | src-tauri/Cargo.toml | Features `Win32_Media_MediaFoundation` e `Win32_System_Com` |
-| CAP-video-recording-session | modify | `lib.rs:1-21` declara os módulos | src-tauri/src/lib.rs | Declarar `pub mod video;` |
-| CAP-video-recording-session | modify | `commands.rs:153-330` expõe início e parada; `:88` valida o modo do launcher contra dois valores | src-tauri/src/commands.rs | Comandos da sessão de vídeo, worker e finalize; terceiro modo aceito; `parse_hotkey_settings` passa a devolver quatro aceleradores |
-| CAP-video-recording-session | modify | `shell.rs:405-432` despacha três aceleradores; `:451-505` registra comandos; `:525-543` trata fechamento | src-tauri/src/shell.rs | Quarto acelerador com o mesmo comportamento toggle, registro dos comandos novos, sinal ao fechar a janela durante vídeo, e `active_video` ao lado de `active_sequence` na guarda de sessão única |
-| CAP-video-recording-session | modify | `assets/mod.rs:22-45` define `HotkeySettings` com três campos e compara um array fixo | src-tauri/src/assets/mod.rs | Campo `video` com `serde(default)` e validação de duplicidade generalizada |
-| CAP-video-recording-session | modify | `windows_dxgi.rs:59,203` degrada para GDI quando a duplicação falha | src-tauri/src/capture/windows_dxgi.rs | Guard `VIDEO_SESSION_ACTIVE` que faz a captura recusar com erro explícito em vez de devolver quadro preto |
-| CAP-video-recording-session | modify | `models.ts:1-2` fixa `CaptureMode` em dois valores | src/models.ts | Terceiro modo, sessão e progresso de vídeo |
-| CAP-video-recording-session | modify | `native-bridge.ts:117-400` espelha comandos e eventos | src/native-bridge.ts | Métodos e eventos `video-*` próprios; reusar os nomes `sequence-*` faria o HUD atual interpretar payload alheio |
-| CAP-video-recording-session | modify | `quick-launcher.ts:14-27` declara dois modos; o teste afirma exatamente dois | src/quick-launcher.ts, src/quick-launcher.test.ts | Terceira opção "Gravar vídeo" e contrato atualizado para três |
-| CAP-video-recording-session | modify | `capture-overlay.ts:134-141` bifurca por `context.mode` | src/capture-overlay.ts | Terceiro ramo que inicia a gravação de vídeo |
-| CAP-video-recording-session | modify | `editor.ts:364-371` tem três campos de atalho | src/editor.ts | Quarto campo "Vídeo" no painel de atalhos |
-| CAP-video-recording-session | modify | `shell.css:40-44` fixa o grid do launcher em duas colunas | src/styles/shell.css | Grid de três colunas |
-| CAP-video-recording-artifact | create | `capture/mod.rs:92` só sabe produzir PNG | src-tauri/src/video/encoder.rs | Sink writer criado sobre um byte stream com container fragmentado declarado por atributo — **nunca** deixando a extensão do arquivo escolher o sink, o que silenciosamente produziria MP4 comum e mataria AC-video-recording-16. Streams de vídeo e de áudio criados juntos, porque os índices congelam ao iniciar a escrita; sem fonte real o áudio recebe silêncio |
-| CAP-video-recording-artifact | create | O resultado de uma gravação hoje só existe como revisão de frames (`src/review.ts`) | src/video-ready.ts, src/video-ready.test.ts | Painel "vídeo pronto" com duração, tamanho e cópia do path, e suas funções puras |
-| CAP-video-recording-artifact | modify | `atomic_file.rs:13-57` só publica conteúdo já em memória, e renomear no fim esconderia a gravação interrompida do histórico | src-tauri/src/assets/atomic_file.rs | `reserve_new_path`: valida o nome, garante que não existe e devolve o path final. O encoder escreve no nome definitivo desde o primeiro byte, porque no fMP4 o arquivo parcial **é** o recurso |
-| CAP-video-recording-artifact | modify | `workspace.ts:26-46` roteia `onCaptureReady` e `onSequenceReady` | src/workspace.ts | Rota `onVideoReady` para o painel de conclusão |
-| CAP-video-recording-library | modify | `catalog.rs:26-31` tem dois tipos; `:60-67` é o precedente de metadados por tipo | src-tauri/src/assets/catalog.rs | `CatalogKind::Video`, `CatalogVideoMetadata` opcional com duração, região, estado e fontes de áudio, e construtor do item |
-| CAP-video-recording-library | modify | `lifecycle.rs:59,123,150,194` validam PNG em todo caminho destrutivo e leem o arquivo inteiro em memória | src-tauri/src/assets/lifecycle.rs | Tipo de mídia propagado nos três pontos de validação; `copy_permanently` despacha por tipo, mantendo o caminho PNG literal e usando cópia em fluxo para vídeo; pôster sidecar apagado junto com o vídeo |
-| CAP-video-recording-library | modify | `assets/mod.rs:155-242` fixa `.png` e 160 MB | src-tauri/src/assets/mod.rs | `MediaKind` parametrizando extensão, teto de tamanho e assinatura; funções `_png` viram wrappers de uma linha |
-| CAP-video-recording-library | modify | `commands.rs:1048-1374` assume imagem em abrir, prever e copiar | src-tauri/src/commands.rs | Ramo de vídeo: abrir no player do sistema, prévia pelo pôster, recusa explícita na leitura de frame, e tipo propagado em copiar, manter, permanente e lixeira; reconciliação da gravação interrompida em `initialize_persistence` |
-| CAP-video-recording-library | modify | `models.ts:97-118` espelha dois tipos e omite metadados | src/models.ts | Terceiro tipo e metadados de vídeo no espelho TypeScript |
-| CAP-video-recording-library | modify | `native-bridge.ts:117-400` não expõe reprodução | src/native-bridge.ts | Método para abrir o vídeo no player do sistema |
-| CAP-video-recording-library | modify | `history.ts:44,475,485,614,752` assume dois tipos e `image/png` | src/history.ts, src/history.test.ts | Filtro, rótulo e prévia por pôster para vídeo; "Reproduzir" no lugar de visualizar e editar |
-| CAP-video-recording-library | modify | `viewer.ts:31-48` rotula não-sequência como "Screenshot" e desenha `<img>` | src/viewer.ts | Vídeo fica fora do visualizador embutido |
-| CAP-video-recording-library | modify | `asset_lifecycle_contract.rs` cobre expiração, lixeira e cópia permanente só para PNG | src-tauri/tests/asset_lifecycle_contract.rs | Casos de vídeo ao lado dos de PNG, sem alterar os existentes |
-| CAP-video-recording-audio | create | Nenhum comportamento de áudio existe em `src-tauri/src` | src-tauri/src/video/audio.rs | Dois clientes WASAPI (loopback e microfone) com anéis limitados e mixer guiado pela linha do tempo: a cada tique produz exatamente as amostras que faltam para alcançar o relógio, completando com silêncio. Isso resolve de uma vez loopback mudo, deriva de relógio, fonte ausente e desconexão no meio |
-| CAP-video-recording-audio | modify | O crate `windows` não habilita áudio | src-tauri/Cargo.toml | Feature `Win32_Media_Audio` |
-| CAP-video-recording-audio | modify | `commands.rs` ainda não expõe estado de fonte de áudio | src-tauri/src/commands.rs | Estado e mudo por fonte no progresso da sessão, com mensagem própria para acesso ao microfone bloqueado pela política do Windows |
-| CAP-video-recording-audio | modify | `models.ts` não tem estado de áudio | src/models.ts | Estado das fontes no espelho TypeScript |
-| CAP-video-recording-audio | modify | `native-bridge.ts` não expõe mudo | src/native-bridge.ts | Comando de mudo por fonte |
-| CAP-video-recording-hud | create | `recording-overlay.ts` promete teto de 5 min e 30 frames, que não existem em vídeo | src/video-overlay.ts, src/video-overlay.test.ts | HUD de vídeo com tempo corrido, tamanho em disco, chips de fonte e mudo, e o estado de encerramento; funções puras testadas como as de `recording-overlay.ts` |
-| CAP-video-recording-hud | modify | `app.ts:57-85` escolhe o que montar por superfície | src/app.ts | Superfície `recording` monta o HUD conforme a sessão ativa |
+| CAP-video-recording-selection | modify | `begin_selection` captura a imagem antes de mudar o foco; `place_capture_window` + `client_offset` alinham a janela; `cycle_selection_display` e `spawn_display_follow` trocam de monitor; `read_capture_backdrop` e `materialize_region_capture` recortam o PNG da imagem; o overlay pinta o canvas e mapeia CSS para pixels físicos | src-tauri/src/shell.rs, src-tauri/src/commands.rs, src/capture-overlay.ts, src/capture-overlay.test.ts, src/models.ts, src/native-bridge.ts, src/styles/capture.css | Preservar o delta de D5. Acrescentar testes do caminho sem imagem, do recorte local com origem negativa e escala ≠ 1, e da troca de monitor sem imagem anterior. Corrigir o que esses testes ou o smoke revelarem; medir a latência da imagem |
+| CAP-video-recording-selection | reuse | `crop_rgba`, `capture_frame`, `store_frame` e a captura DXGI já entregam o recorte e o PNG | src-tauri/src/capture/geometry.rs, src-tauri/src/capture/mod.rs, src-tauri/src/capture/windows_dxgi.rs | Sem mudança |
+| CAP-video-recording-armed-start | modify | `CaptureCoordinator::arm_recording`/`return_to_armed`, atalhos que armam, iniciam e param, `show_armed_surfaces`, `cancel_selection` e `CloseRequested` em `shell.rs`; `arm_recording`, `start_armed`, `spawn_start_armed`, `start_sequence` e `start_video` em `commands.rs`; moldura em `region_frame.rs`; painel em `armed-overlay.ts`; montagem em `app.ts`; `finishSelection` chama `armRecording` | src-tauri/src/shell.rs, src-tauri/src/commands.rs, src-tauri/src/region_frame.rs, src-tauri/src/lib.rs, src/armed-overlay.ts, src/armed-overlay.test.ts, src/app.ts, src/capture-overlay.ts, src/models.ts, src/native-bridge.ts, src/styles/capture.css, src-tauri/tests/quick_access_contract.rs | Preservar o delta de D4. Cobrir por teste: foco do painel com outra entrada (BR-21), Alt+F4 armado, falha de início sem arquivo nem item de catálogo, sequência com `started_at_ms` no Iniciar, troca verde→vermelho da moldura. Corrigir o que falhar; texto e acessibilidade do painel conforme AC-24 |
+| CAP-video-recording-armed-start | reuse | O HUD de sequência continua o mesmo depois do início | src/recording-overlay.ts, src-tauri/src/capture/sequence.rs | Sem mudança |
+| CAP-video-recording-session | reuse | Três modos no launcher e na barra principal; `session::run` grava sem teto a 20 quadros/s | src/quick-launcher.ts, src/chrome.ts, src-tauri/src/video/session.rs | Sem mudança; regressão pela entrada armada |
+| CAP-video-recording-audio | reuse | `AudioCapture`/`AudioControl` mixam sistema e microfone e preservam o mudo | src-tauri/src/video/audio.rs | Sem mudança |
+| CAP-video-recording-artifact | reuse | fMP4 H.264, `even_region`, resultado e tela de pronto | src-tauri/src/video/encoder.rs, src-tauri/src/video/frame.rs, src/video-ready.ts | Sem mudança; AC-17 com ajuste de no máximo 1 px verificado no smoke |
+| CAP-video-recording-hud | reuse | `videoHudMarkup` com relógio, disco, fontes, Pausar, Parar e Cancelar | src/video-overlay.ts, src/video-overlay.test.ts | Sem mudança |
+| CAP-video-recording-library | reuse | `CatalogKind::Video`, retenção, pôster e player do sistema | src-tauri/src/assets/catalog.rs, src-tauri/src/assets/lifecycle.rs, src/history.ts | Sem mudança |
+| CAP-video-recording-pause | reuse | Comandos de pausa e retomada, relógio ativo e reabertura do WASAPI na árvore de trabalho | src-tauri/src/video/mod.rs, src-tauri/tests/video_contract.rs, src-tauri/tests/native_video_probe.rs | Sem mudança; regressão pelo vídeo iniciado a partir do estado armado |
 
 ## Capability Delivery Plan
 
 | CAP | Phase | Files | Verification |
 |---|---|---|---|
-| CAP-video-recording-session | 1 | src-tauri/src/video/mod.rs, src-tauri/src/video/session.rs, src-tauri/src/video/frame.rs, src-tauri/src/video/cursor.rs, src-tauri/tests/video_contract.rs, src-tauri/tests/native_video_probe.rs, src-tauri/Cargo.toml, src-tauri/src/lib.rs, src-tauri/src/commands.rs, src-tauri/src/shell.rs, src-tauri/src/assets/mod.rs, src-tauri/src/capture/windows_dxgi.rs, src/models.ts, src/native-bridge.ts, src/quick-launcher.ts, src/quick-launcher.test.ts, src/capture-overlay.ts, src/editor.ts, src/styles/shell.css | `npm run test` + `cargo test --manifest-path src-tauri/Cargo.toml` + smoke: launcher → região → gravar 10 min → parar pelo atalho; screenshot recusado com mensagem durante a gravação; prompt de UAC no meio não derruba a gravação |
-| CAP-video-recording-artifact | 1 | src-tauri/src/video/encoder.rs, src/video-ready.ts, src/video-ready.test.ts, src-tauri/src/assets/atomic_file.rs, src/workspace.ts | `npm run test` + `cargo test --manifest-path src-tauri/Cargo.toml` + smoke: reproduzir o `.mp4`, enviar por WhatsApp e Telegram, matar o processo no meio e reproduzir o que sobrou, colar o path no terminal |
-| CAP-video-recording-library | 2 | src-tauri/src/assets/catalog.rs, src-tauri/src/assets/lifecycle.rs, src-tauri/src/assets/mod.rs, src-tauri/src/commands.rs, src-tauri/tests/asset_lifecycle_contract.rs, src/models.ts, src/native-bridge.ts, src/history.ts, src/history.test.ts, src/viewer.ts | `cargo test --manifest-path src-tauri/Cargo.toml` com os 9 contratos existentes verdes sem edição + `npm run test` + smoke de cada ação do histórico, duplo clique abrindo o player, e queda no meio da gravação com o parcial aparecendo no histórico ao reabrir |
-| CAP-video-recording-audio | 3 | src-tauri/src/video/audio.rs, src-tauri/Cargo.toml, src-tauri/src/commands.rs, src/models.ts, src/native-bridge.ts | `cargo test --manifest-path src-tauri/Cargo.toml` (mixer e alinhamento) + smoke de 10 min com som na máquina e narração conferindo início, meio e fim e o número de faixas; microfone desconectado no meio |
-| CAP-video-recording-hud | 4 | src/video-overlay.ts, src/video-overlay.test.ts, src/app.ts | `npm run test` + smoke: tempo e tamanho crescendo, chips das fontes reais, mudo por fonte sem interromper, Parar com estado visível e Cancelar sem deixar arquivo |
+| CAP-video-recording-selection | 1 | src-tauri/src/shell.rs, src-tauri/src/commands.rs, src/capture-overlay.ts, src/capture-overlay.test.ts, src/models.ts, src/native-bridge.ts, src/styles/capture.css, src-tauri/src/capture/geometry.rs, src-tauri/src/capture/mod.rs, src-tauri/src/capture/windows_dxgi.rs | `npm run test -- src/capture-overlay.test.ts`; `cargo test --manifest-path src-tauri/Cargo.toml`; smoke no release com dois monitores |
+| CAP-video-recording-armed-start | 2 | src-tauri/src/shell.rs, src-tauri/src/commands.rs, src-tauri/src/region_frame.rs, src-tauri/src/lib.rs, src/armed-overlay.ts, src/armed-overlay.test.ts, src/app.ts, src/capture-overlay.ts, src/models.ts, src/native-bridge.ts, src/styles/capture.css, src-tauri/tests/quick_access_contract.rs, src/recording-overlay.ts, src-tauri/src/capture/sequence.rs | `cargo test --manifest-path src-tauri/Cargo.toml --test quick_access_contract`; `npm run test -- src/armed-overlay.test.ts`; smoke no release + smoke de operador do atalho |
+| CAP-video-recording-session | 2 | src/quick-launcher.ts, src/chrome.ts, src-tauri/src/video/session.rs | `npm run test`; smoke: Gravar vídeo pelo launcher e pela barra principal até o MP4 |
+| CAP-video-recording-audio | 2 | src-tauri/src/video/audio.rs | `cargo test --manifest-path src-tauri/Cargo.toml --test video_contract`; smoke com som do sistema e narração |
+| CAP-video-recording-artifact | 2 | src-tauri/src/video/encoder.rs, src-tauri/src/video/frame.rs, src/video-ready.ts | `cargo test --manifest-path src-tauri/Cargo.toml --test video_contract`; abrir o MP4 no player e conferir o estado pronto |
+| CAP-video-recording-hud | 2 | src/video-overlay.ts, src/video-overlay.test.ts | `npm run test -- src/video-overlay.test.ts`; smoke do HUD depois do início armado |
+| CAP-video-recording-library | 2 | src-tauri/src/assets/catalog.rs, src-tauri/src/assets/lifecycle.rs, src/history.ts | `cargo test --manifest-path src-tauri/Cargo.toml --test asset_lifecycle_contract`; histórico após reinício |
+| CAP-video-recording-pause | 2 | src-tauri/src/video/mod.rs, src-tauri/tests/video_contract.rs, src-tauri/tests/native_video_probe.rs | `cargo test --manifest-path src-tauri/Cargo.toml --test video_contract`; probe nativo; smoke de pausa pelo HUD real |
 
-## Phase 1 — Gravar do launcher e ter o `.mp4` que reproduz
+## Phase 1 — Seleção sobre o conteúdo real e área exata nos três modos
 
-- CAP/AC: CAP-video-recording-session, CAP-video-recording-artifact;
-  AC-video-recording-01, 02, 03, 06, 07, 08, 13, 14, 15, 16, 17
-- User-visible outcome: o operador escolhe "Gravar vídeo" no launcher, arrasta a região,
-  grava pelo tempo que quiser, para pelo atalho e recebe um `.mp4` que reproduz, mostra o
-  ponteiro e cujo path ele cola no terminal. O vídeo sai mudo nesta fase; a faixa de áudio
-  já existe, preenchida com silêncio.
-- Implementation, nesta ordem:
-  1. **Probe primeiro.** `native_video_probe.rs` (`#[ignore]`, rodado à mão) enumera os
-     encoders H.264 disponíveis, monta o sink writer fragmentado, escreve frames
-     sintéticos, aborta no meio e deixa o arquivo para conferência manual no player do
-     Windows, no WhatsApp e no Telegram. Se o parcial não for aceito pelos destinos, **parar
-     e voltar ao dono**: a escolha do container é dele, e nenhum código de produto foi
-     escrito ainda.
-  2. Features do crate `windows`; módulo `video` com a thread dedicada, guarda RAII de
-     COM/MF declarada primeiro, device próprio e duplicação persistente.
-  3. Conversão BGRA→NV12 e arredondamento par (puros, com testes unitários), composição do
-     ponteiro a partir da forma entregue pela duplicação.
-  4. Encoder: byte stream + container fragmentado por atributo, streams de vídeo e áudio
-     criados juntos, PTS do relógio de início, throttling mantido como contrapressão.
-  5. Comandos, quarto acelerador, terceiro modo no launcher e no overlay, guard de
-     duplicação, painel "vídeo pronto". Parar e cancelar nesta fase são o atalho e o
-     fechamento da janela de gravação, que `shell.rs:525-543` já trata; o HUD próprio chega
-     na Fase 4.
-- Create: src-tauri/src/video/mod.rs, src-tauri/src/video/session.rs,
-  src-tauri/src/video/frame.rs, src-tauri/src/video/cursor.rs,
-  src-tauri/src/video/encoder.rs, src-tauri/tests/video_contract.rs,
-  src-tauri/tests/native_video_probe.rs, src/video-ready.ts, src/video-ready.test.ts
-- Modify: src-tauri/Cargo.toml, src-tauri/src/lib.rs, src-tauri/src/commands.rs,
-  src-tauri/src/shell.rs, src-tauri/src/assets/mod.rs,
-  src-tauri/src/assets/atomic_file.rs, src-tauri/src/capture/windows_dxgi.rs,
-  src/models.ts, src/native-bridge.ts, src/quick-launcher.ts, src/quick-launcher.test.ts,
-  src/capture-overlay.ts, src/workspace.ts, src/editor.ts, src/styles/shell.css
-- Reuse: `src/capture-overlay.ts` para a seleção de região,
-  `shell::show_recording_surfaces` e `exclude_chrome_from_capture`, o controle
-  `Arc<AtomicU8>` e `CoordinatorPhase::Recording` sem renomear nada
-- Verification: `npm run test`; `cargo test --manifest-path src-tauri/Cargo.toml`;
-  `npm run build`; smoke pela entrada de produção — gravar 30 s e reproduzir; gravar
-  10 min e comparar a duração do arquivo com o relógio, uma vez com a máquina sob carga;
-  enviar por WhatsApp e Telegram; matar o processo no meio e reproduzir o que sobrou;
-  região de largura ímpar; screenshot recusado durante a gravação; prompt de UAC no meio.
-- Done when: o `.mp4` gravado pelo launcher abre nos dois mensageiros, dura o mesmo que o
-  relógio marcou, mostra o ponteiro e continua reproduzível depois de um encerramento
-  forçado.
+- CAP/AC: CAP-video-recording-selection (AC-video-recording-27, AC-video-recording-28), com AC-video-recording-17 no recorte de vídeo.
+- User-visible outcome: pelo atalho, launcher, barra principal ou bandeja, a seleção de qualquer modo abre sobre a imagem do monitor sob o cursor, cobrindo exatamente esse monitor. Tab ou o cursor levam a seleção ao outro monitor com a imagem dele. O PNG é o recorte exato do que foi arrastado, com os menus e tooltips abertos no instante do atalho.
+- Implementation:
+  1. Preservar o fluxo `begin_selection` → `capture_backdrop` → `capture-context` → `read_capture_backdrop` → canvas.
+  2. Acrescentar ao teste de overlay:
+     - o caminho sem imagem: canvas oculto, arraste e confirmação funcionam;
+     - a troca de monitor que descarta a imagem anterior antes de pintar a nova.
+  3. Acrescentar teste do recorte local de `materialize_region_capture` com origem negativa e escala ≠ 1, e do ramo sem imagem que volta a `capture_and_store`.
+  4. Medir no release o tempo entre o atalho e o fundo pintado.
+  5. Corrigir apenas o que os testes ou o smoke contrariarem.
+- Create/modify/reuse/retire:
+  - Create: nenhum.
+  - Modify: src-tauri/src/shell.rs, src-tauri/src/commands.rs, src/capture-overlay.ts, src/capture-overlay.test.ts, src/models.ts, src/native-bridge.ts, src/styles/capture.css.
+  - Reuse: src-tauri/src/capture/geometry.rs, src-tauri/src/capture/mod.rs, src-tauri/src/capture/windows_dxgi.rs.
+  - Retire: nenhum.
+- Verification:
+  - Testes: `npm run test -- src/capture-overlay.test.ts`; `cargo test --manifest-path src-tauri/Cargo.toml`; `npm run build`; `npm run tauri -- build`.
+  - Pelo executável de release, com CDP, nos dois monitores:
+    - abrir a seleção nos três modos, inclusive depois de uma gravação;
+    - conferir janela = área cliente = display;
+    - conferir que o fundo pintado pertence à seleção corrente;
+    - trocar de monitor por Tab;
+    - registrar o tempo até o fundo;
+    - capturar um PNG de região com bordas reconhecíveis e comparar com o arrastado.
+- Done when: AC-video-recording-27 e AC-video-recording-28 passam pelos testes e pelo release nos dois monitores. O caminho sem imagem está coberto por teste. A latência medida está registrada. A observação num monitor e driver onde a tela preta aparecia fica nomeada como pendência do dono ou do QA.
 
-## Phase 2 — Biblioteca
+## Phase 2 — Início armado em Gravar vídeo e Gravar 30 s, com o ciclo completo do vídeo
 
-- CAP/AC: CAP-video-recording-library; AC-video-recording-11, 12, 19
-- User-visible outcome: o vídeo aparece no histórico com rótulo, duração e tamanho, abre
-  no player do sistema, sobrevive a reiniciar o app, e manter, lixeira, copiar path, abrir
-  pasta e salvar permanentemente funcionam nele como nos PNGs. Uma gravação interrompida
-  por queda aparece no histórico ao reabrir.
-- Implementation: `CatalogKind::Video` com metadados próprios; o item é persistido **antes
-  do primeiro byte** com estado de gravação, e `initialize_persistence` reconcilia na
-  abertura; escada de validação recebe o tipo de mídia com os nomes PNG preservados como
-  wrappers; a varredura de expiração pula item em gravação; pôster gravado no encerramento
-  a partir do último frame capturado, como sidecar do vídeo, apagado pelos mesmos dois
-  caminhos que apagam o vídeo; histórico ganha filtro, rótulo, prévia pelo pôster e
-  "Reproduzir".
-- Create: nenhum arquivo novo
-- Modify: src-tauri/src/assets/catalog.rs, src-tauri/src/assets/lifecycle.rs,
-  src-tauri/src/assets/mod.rs, src-tauri/src/commands.rs,
-  src-tauri/tests/asset_lifecycle_contract.rs, src/models.ts, src/native-bridge.ts,
-  src/history.ts, src/history.test.ts, src/viewer.ts
-- Reuse: `lifecycle::copy_permanently` no caminho PNG literal, `set_item_kept`,
-  `purge_trashed`, o marcador `.keep` de `atomic_file::set_marker` (já agnóstico de
-  formato), `editor::make_preview_png` sobre o pôster, `opener().open_path`
-- Verification: `cargo test --manifest-path src-tauri/Cargo.toml` com os 9 contratos
-  existentes verdes **sem edição**, provando que o comportamento PNG não regrediu;
-  `npm run test`; smoke de cada ação do histórico sobre um vídeo; matar o processo durante
-  a gravação, reabrir e encontrar o parcial no histórico.
-- Done when: um vídeo percorre todo o ciclo de vida do histórico sem exceção, o parcial de
-  uma queda aparece ao reabrir, e o comportamento dos PNGs continua idêntico.
-
-## Phase 3 — Áudio do sistema e do microfone
-
-- CAP/AC: CAP-video-recording-audio; AC-video-recording-04, 05
-- User-visible outcome: o vídeo sai com o som da máquina e a narração de quem grava,
-  audíveis em qualquer player, e uma fonte ausente ou desconectada não derruba a gravação.
-- Implementation: dois clientes WASAPI, com o microfone convertido pelo próprio motor de
-  áudio para a taxa do loopback (nenhum resampler escrito à mão); mixer guiado pela linha
-  do tempo, que a cada tique produz exatamente as amostras faltantes e completa com
-  silêncio — é o que faz loopback mudo, deriva e desconexão deixarem de ser casos
-  especiais; soma em ponto flutuante com corte, sem atenuar as fontes; a thread de áudio é
-  a dona exclusiva do encoder e a de vídeo lhe entrega quadros por canal limitado. O
-  gerador de silêncio da Fase 1 é substituído pelas fontes reais, sem mexer na estrutura
-  do sink writer.
-- Create: src-tauri/src/video/audio.rs
-- Modify: src-tauri/Cargo.toml, src-tauri/src/commands.rs, src/models.ts,
-  src/native-bridge.ts (e a extensão de `src-tauri/src/video/session.rs` e `encoder.rs`,
-  criados na Fase 1)
-- Verification: `cargo test --manifest-path src-tauri/Cargo.toml` (mixer, alinhamento e
-  degradação por fonte); `npm run test`; smoke de 10 min com som na máquina e narração
-  conferindo alinhamento no início, no meio e no fim e o número de faixas do arquivo;
-  smoke com o microfone desconectado no meio e com o acesso ao microfone bloqueado nas
-  configurações do Windows.
-- Done when: um vídeo de 10 min tem os dois áudios audíveis em **uma** faixa, ainda
-  alinhados no fim, e nenhuma falha de fonte interrompe a gravação.
-
-## Phase 4 — HUD ao vivo e encerramento visível
-
-- CAP/AC: CAP-video-recording-hud; AC-video-recording-09, 10, 18
-- User-visible outcome: durante a gravação o operador vê tempo corrido, tamanho já escrito
-  em disco e quais fontes de áudio estão ativas; silencia uma fonte sem interromper; Parar
-  e Cancelar respondem na hora com estado visível, e Cancelar não deixa arquivo.
-- Implementation: HUD de vídeo na janela `recording` que já existe, montado uma vez e
-  atualizado por tique como o de sequência, sem barra de progresso rumo a um fim que não
-  existe; a janela é redimensionada antes de mostrar, e `position_recording_hud` já lê
-  `outer_size()`, então não precisa mudar; o painel de conclusão ganha a forma final.
-- Create: src/video-overlay.ts, src/video-overlay.test.ts
-- Modify: src/app.ts (e a extensão de `src/video-ready.ts`, criado na Fase 1)
-- Reuse: `src/recording-overlay.ts` como molde de HUD que não repinta,
-  `shell::position_recording_hud`
-- Verification: `npm run test` (funções puras de formatação, cópia e estado); smoke dos
-  dois gestos e do mudo por fonte durante uma gravação real.
-- Done when: o HUD mostra apenas grandezas que crescem, os chips refletem as fontes reais,
-  o mudo não interrompe a gravação e Cancelar não deixa arquivo.
+- CAP/AC:
+  - CAP-video-recording-armed-start (AC-video-recording-02, AC-video-recording-24, AC-video-recording-25, AC-video-recording-26).
+  - Regressão: CAP-video-recording-session (AC-video-recording-01, AC-video-recording-03, AC-video-recording-13, AC-video-recording-14, AC-video-recording-15), CAP-video-recording-audio (AC-video-recording-04, AC-video-recording-05), CAP-video-recording-artifact (AC-video-recording-06, AC-video-recording-07, AC-video-recording-08, AC-video-recording-16, AC-video-recording-17), CAP-video-recording-hud (AC-video-recording-09, AC-video-recording-10, AC-video-recording-18), CAP-video-recording-library (AC-video-recording-11, AC-video-recording-12, AC-video-recording-19), CAP-video-recording-pause (AC-video-recording-20, AC-video-recording-21, AC-video-recording-22, AC-video-recording-23).
+- User-visible outcome:
+  - Soltar o mouse em Gravar vídeo ou Gravar 30 s marca a região com uma moldura verde fina. O painel diz em texto o modo, o tamanho, Iniciar, Cancelar e o atalho; nada grava e a tela continua clicável.
+  - O atalho do modo (com foco em qualquer app), o Enter ou Iniciar começam a gravação: a moldura fica vermelha e o painel vira o HUD. O mesmo atalho depois para.
+  - Uma falha ao iniciar mantém a região armada, mostra o motivo e não deixa arquivo. Esc, Cancelar ou Alt+F4 desarmam sem arquivo.
+  - Com a região armada, o atalho de outro modo, o launcher ou a bandeja trazem o painel para a frente.
+  - O vídeo iniciado assim mantém áudio, pausa, parcial, estado pronto e histórico.
+- Implementation:
+  1. Preservar o delta de D4.
+  2. Acrescentar a `src-tauri/tests/quick_access_contract.rs`:
+     - reentrada com região armada devolve `FocusExisting(Armed)` sem desarmar;
+     - falha de início volta a `Armed` e Cancelar vai a `Idle`;
+     - `take_armed` único sob dois pedidos.
+  3. Cobrir por teste Rust ou do painel:
+     - falha de início que remove o item reservado do catálogo e o arquivo;
+     - `start_sequence` como único ponto que cria `SequenceSession` (tempo contado do Iniciar);
+     - `FrameTone` armado ≠ gravando.
+  4. Em `src/armed-overlay.test.ts`, cobrir foco em Iniciar, nomes acessíveis, estado "Iniciando…" e motivo visível da falha sem anunciar sucesso.
+  5. Corrigir o que falhar, sem tocar sessão, encoder, áudio, biblioteca ou HUD de vídeo.
+- Create/modify/reuse/retire:
+  - Create: nenhum.
+  - Modify: src-tauri/src/shell.rs, src-tauri/src/commands.rs, src-tauri/src/region_frame.rs, src-tauri/src/lib.rs, src/armed-overlay.ts, src/armed-overlay.test.ts, src/app.ts, src/capture-overlay.ts, src/models.ts, src/native-bridge.ts, src/styles/capture.css, src-tauri/tests/quick_access_contract.rs.
+  - Reuse: src/recording-overlay.ts, src-tauri/src/capture/sequence.rs, src/quick-launcher.ts, src/chrome.ts, src-tauri/src/video/session.rs, src-tauri/src/video/audio.rs, src-tauri/src/video/encoder.rs, src-tauri/src/video/frame.rs, src/video-ready.ts, src/video-overlay.ts, src/video-overlay.test.ts, src-tauri/src/assets/catalog.rs, src-tauri/src/assets/lifecycle.rs, src/history.ts, src-tauri/src/video/mod.rs, src-tauri/tests/video_contract.rs, src-tauri/tests/native_video_probe.rs.
+  - Retire: nenhum.
+- Verification:
+  - Testes e builds:
+    - `cargo test --manifest-path src-tauri/Cargo.toml --test quick_access_contract`
+    - `npm run test -- src/armed-overlay.test.ts`
+    - `cargo test --manifest-path src-tauri/Cargo.toml --test video_contract`
+    - `cargo test --manifest-path src-tauri/Cargo.toml --test asset_lifecycle_contract`
+    - `npm run test`
+    - `cargo test --manifest-path src-tauri/Cargo.toml`
+    - `npm run build`
+    - `npm run tauri -- build`
+    - `git diff --check`
+  - Probe nativo: `cargo test --manifest-path src-tauri/Cargo.toml --test native_video_probe native_video_probe_records_the_real_desktop_through_the_session -- --ignored --nocapture`.
+  - Pelo executável de release, com CDP:
+    - armar vídeo e sequência, esperar alguns segundos e conferir que não há sessão, arquivo nem item;
+    - iniciar por Iniciar e por Enter;
+    - conferir que a duração do MP4 exclui a espera armada e que o primeiro PNG da sequência é posterior ao Iniciar;
+    - pausar, continuar e parar;
+    - Cancelar e Esc a partir do estado armado;
+    - comparar a área do MP4 com a arrastada.
+  - Smoke de operador (o dono, porque o input sintético é bloqueado nesta máquina):
+    - atalho global de vídeo e de sequência com foco em outro app;
+    - atalho, launcher e bandeja com a região armada;
+    - moldura verde que fica vermelha, vista na tela;
+    - Alt+F4 no painel;
+    - leitor de tela no painel;
+    - reprodução com som no WhatsApp e no Telegram;
+    - 10 min sob carga.
+- Done when:
+  - AC-video-recording-02 e AC-video-recording-24 a AC-video-recording-26 passam nos testes e no release, com o atalho global confirmado pelo operador.
+  - Nenhum caminho de falha de início deixa arquivo ou item de histórico.
+  - A suíte completa (`npm run test` e `cargo test`) está verde.
+  - O vídeo iniciado a partir do estado armado reproduz AC-video-recording-01 a AC-video-recording-23 pelo caminho real.
+  - O que só o operador pode observar está listado com resultado ou como pendência explícita para o QA.

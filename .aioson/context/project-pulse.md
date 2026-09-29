@@ -1,23 +1,23 @@
 ---
-last_updated: 2026-09-03
-last_agent: dev
-active_feature: video-recording
-active_work: "video-recording → @dev → in_progress"
+last_updated: 2026-09-27
+last_agent: planner
+active_feature: select-then-choose
+active_work: "select-then-choose → @planner → in_progress"
 blockers: none
-next_recommendation: "Smoke do operador no instalador novo; depois QA fecha o veredito de video-recording"
+next_recommendation: "@dev implements Phase 1 after video-recording closes"
 ---
 
 # Project Pulse
 
 ## Status
 
-- **Last agent:** @dev
-- **Active feature:** video-recording
-- **Active work:** video-recording → @dev → in_progress
-- **Next:** Smoke do operador no instalador novo; depois QA fecha o veredito de video-recording
+- **Last agent:** @planner
+- **Active feature:** select-then-choose
+- **Active work:** select-then-choose → @planner → in_progress
+- **Next:** @dev implements Phase 1 after video-recording closes
 
 ## Recent Activity
 
-- 2026-09-03 @dev → video-recording: Fases 2, 3 e 4 implementadas: biblioteca, audio real e HUD; 19/19 ACs com teste
-- 2026-09-03 @qa → video-recording: QA em aberto: automacao verde (143 front, 74+90 rust, 19/19 ACs, probes reais com audio); dois Simple Plans do dono roteados ao dev
-- 2026-09-03 @dev → video-recording: Simple Plans video-size-tuning e recording-hud-drag entregues: video 45 por cento menor e HUD arrastavel nos dois modos
+- 2026-09-27 @product → select-then-choose: Implementation-ready PRD created
+- 2026-09-27 @sheldon → select-then-choose: PRD enriched and approved
+- 2026-09-27 @planner → select-then-choose: Executable vertical plan approved

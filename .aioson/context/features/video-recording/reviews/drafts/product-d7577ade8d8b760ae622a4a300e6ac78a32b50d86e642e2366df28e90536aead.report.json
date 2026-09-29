@@ -1,0 +1,17 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:d7577ade8d8b760ae622a4a300e6ac78a32b50d86e642e2366df28e90536aead",
+  "feature_slug": "video-recording",
+  "agent": "product",
+  "profile": "framing",
+  "review_mode": "self_review",
+  "artifact": {
+    "path": ".aioson/context/prd-video-recording.md",
+    "sha256": "46a5adca63552be522536a9e5b88c3519fea5ece4a5f0338b2319cb93c3594e1"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "Passo 1: problema, benefício, escopo e origem direta do pedido estão separados; o PRD agora descreve corretamente o vídeo já entregue e limita Pausar/Continuar ao MP4. Passo 2: pausa imediata, ciclos repetidos, parar/cancelar, falha ao retomar, queda do app, arquivo parcial, sincronização e acesso pelo HUD têm critérios observáveis. Sem lacuna material pendente para decisão de produto; Sheldon ainda fará revisão independente.",
+  "findings": [],
+  "completed_at": "2026-09-23T20:19:29.483Z"
+}

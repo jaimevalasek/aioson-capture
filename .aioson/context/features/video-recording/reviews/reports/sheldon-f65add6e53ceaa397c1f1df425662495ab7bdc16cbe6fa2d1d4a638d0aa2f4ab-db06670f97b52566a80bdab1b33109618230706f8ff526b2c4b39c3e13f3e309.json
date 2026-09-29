@@ -1,0 +1,17 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:f65add6e53ceaa397c1f1df425662495ab7bdc16cbe6fa2d1d4a638d0aa2f4ab",
+  "feature_slug": "video-recording",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-video-recording.md",
+    "sha256": "45a8d96de591a501e7e24ed25833258f964bbe481640709a68510f38585fee39"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "Passo 1: PROM-07 a PROM-09, D4 e D5 conferem com o pedido verbatim de 2026-09-26 em owner-decisions.md e mapeiam para CAP-video-recording-armed-start e CAP-video-recording-selection com fit verificado no repositório (finishSelection no pointerup e overlay transparente em aaeff15; arm_recording, start_armed, region_frame.rs, capture_backdrop e place_capture_window na árvore de trabalho). Reparos no próprio PRD: linhas de fit de sessão, HUD e pausa passam a separar aaeff15 da árvore de trabalho (30 vs 20 fps; pausa ainda não commitada); RULE-17 deixa de exigir o mesmo conteúdo para vídeo e sequência, que gravam conteúdo vivo a partir do Iniciar; AC-17 e AC-28 explicitam que o ajuste para dimensão par descarta no máximo 1 px da borda direita ou inferior, sem deslocamento de origem. Passo 2: BR-21 e BR-22 apontavam para AC sem o comportamento; AC-26 passa a cobrir outro atalho, launcher e bandeja com a região armada, e AC-27 o caminho sem imagem. AC-25 passa a cobrir a janela de 30 s contada a partir do Iniciar, falha sem arquivo nem histórico e a troca de cor da moldura; AC-24 converte em critério a moldura fina verde sem sombra, rótulo ou animação que só existia como prosa. Sem decisão de produto pendente; a reprodução da tela preta num monitor e driver afetados continua como verificação de QA ou do dono, já registrada em Perguntas em aberto.",
+  "findings": [],
+  "completed_at": "2026-09-26T18:30:00.000Z"
+}

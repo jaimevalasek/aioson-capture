@@ -1,7 +1,7 @@
 {
   "generator": "aioson verify:artifact@1.0.0",
   "kind": "sources",
-  "slug": "video-recording",
+  "slug": "select-then-choose",
   "root": "C:\\dev\\playapps\\aioson-capture",
   "mode": "advisory",
   "ok": true,

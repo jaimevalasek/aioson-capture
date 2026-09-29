@@ -1,0 +1,365 @@
+{
+  "generator": "aioson verify:artifact@1.0.0",
+  "kind": "visual",
+  "slug": "select-then-choose",
+  "root": "C:\\dev\\playapps\\aioson-capture",
+  "mode": "advisory",
+  "ok": true,
+  "blocking": false,
+  "verdict": "pass",
+  "issues": [],
+  "warnings": [
+    "29 spacing values off the 4px grid (padding: 6px, padding: 7px, gap: 2px, padding: 10px, …) — systemless rhythm is the most visible amateur tell",
+    "font families named but never delivered (cascadia mono, segoe ui variable text) — no @font-face and no webfont link in the corpus, so most machines silently render the OS fallback instead of the chosen face; link the typeface (the build contract's font exception) or embed a WOFF2 @font-face, and keep a deliberate fallback stack",
+    "craft floor: 2/5 premium levers active — missing: a delivered typeface (0 @font-face, webfont link absent); motion choreography (1 keyframes, 3 animated declarations, 6 transitions, no scroll reveal, no signature surface); verified evidence imagery (0 verified, 0 awaiting runtime verification). Hygiene alone reads as a default document, not a designed product; each lever is optional, the floor is not (visual-effects.md owns the vocabulary, the register's premium bar owns the shape)",
+    "shallow material system: the material lever rests on gradients (finish depth 1/7) — a drawn palette with no system-level finish is the measured shape of generic AI output even when every hue is right. Token the finish so every route inherits it: register-sanctioned depth (rules/tonal steps/overlap where shadows are forbidden; a shadow strategy only where allowed), tinted washes, texture or blend at the declared dosage. The signature material is the top note, never the whole system",
+    "generation tell: 2 hard-offset block shadow(s) (x y 0) — outside a genuinely neobrutalist register the unblurred block shadow is a costume, not a depth system; commit to that register fully or return to the layered soft vocabulary",
+    "visual conformance NOT measured: no recorded prototype evidence for select-then-choose — nothing to hold the implementation to — this surface was not held to any prototype floor; record the outcome instead of assuming it"
+  ],
+  "checks": [
+    {
+      "id": "visual",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "metrics": {
+    "declarations": 1585,
+    "token_adherence_pct": 89,
+    "tokenized_values": 505,
+    "literal_values": 64,
+    "spacing_on_grid": 17,
+    "spacing_off_grid": 29,
+    "depth_strategies": [
+      "borders",
+      "shadows"
+    ],
+    "depth_counts": {
+      "borders": 95,
+      "shadows": 3,
+      "blur": 0
+    },
+    "font_families": [
+      "cascadia mono",
+      "segoe ui variable text"
+    ],
+    "display_face": null,
+    "font_delivery": {
+      "font_face_blocks": 0,
+      "webfont_linked": false,
+      "stylesheet_urls": [],
+      "declared_families": [],
+      "delivered_families": [],
+      "undelivered_families": [
+        "cascadia mono",
+        "segoe ui variable text"
+      ],
+      "delivered": false
+    },
+    "max_font_size_px": 58,
+    "font_size_count": 7,
+    "fluid_type": true,
+    "keyframes": 1,
+    "animated_declarations": 3,
+    "reduced_motion_handled": true,
+    "motion": {
+      "designed": false,
+      "transition_only": false,
+      "transitions": 6,
+      "keyframes": 1,
+      "keyframe_names": [
+        "recording-closing-pulse"
+      ],
+      "applied_keyframes": 1,
+      "applied_keyframe_names": [
+        "recording-closing-pulse"
+      ],
+      "unapplied_keyframes": [],
+      "animated_declarations": 3,
+      "ambient_loops": 1,
+      "signature": false,
+      "signature_kinds": [],
+      "scroll_reveal": false,
+      "reduced_motion_handled": true,
+      "reduced_motion_declared": true,
+      "reduced_motion_effective": true
+    },
+    "states_present": [
+      "empty",
+      "disabled",
+      "focus"
+    ],
+    "states_missing": [
+      "loading",
+      "error"
+    ],
+    "interactive_surface": false,
+    "surface_capabilities": {
+      "focusable": false,
+      "controls": false,
+      "data_entry": false,
+      "async_work": false,
+      "collections": false
+    },
+    "states_owed": [],
+    "states_unmet": [],
+    "max_card_nesting": 0,
+    "max_card_sibling_run": 0,
+    "card_sibling_class": null,
+    "emoji_glyphs": [],
+    "em_dash_prose": 0,
+    "prototype_anchors": false,
+    "primary_marker": false,
+    "tour_marker": false,
+    "media_elements": 0,
+    "media_evidence": {
+      "status": "absent",
+      "candidates": 0,
+      "verified": 0,
+      "unverified": 0,
+      "items": []
+    },
+    "native_dialog_calls": [],
+    "structured_inputs_without_semantics": [],
+    "destructive_controls": 0,
+    "dialog_machinery": true,
+    "kanban_surface": false,
+    "dnd_markers": false,
+    "management_surface": false,
+    "widget_markers": false,
+    "palette": {
+      "color_literals": 267,
+      "chromatic_share_pct": 28,
+      "hue_clusters": 3,
+      "accent_hue": 134,
+      "accent_chroma": 0.176,
+      "ground": {
+        "hex": "#0b0f12",
+        "l": 0.17,
+        "c": 0.009,
+        "h": 241,
+        "pole": "dark"
+      },
+      "origin": "identity",
+      "provenance": {
+        "reason": "identity_record",
+        "draw": null,
+        "closest_candidate": null,
+        "delta_deg": null
+      }
+    },
+    "tells": {
+      "active": 1,
+      "present": [
+        "block shadow"
+      ],
+      "gradient_text": 0,
+      "colored_side_border": 0,
+      "kicker_above_heading": 0,
+      "icon_tile_stack": 0,
+      "chromatic_glow": 0,
+      "block_shadow": 2,
+      "saturated_display_faces": [],
+      "bounce_easing": 0,
+      "tiny_text": 0,
+      "buzzwords": 0,
+      "negation_pivots": 0,
+      "sanctioned_faces": []
+    },
+    "surface_mode": {
+      "mode": "unknown",
+      "source": "detected",
+      "detected": "unknown",
+      "operate_score": 0,
+      "brand_score": 2,
+      "operate_signals": [],
+      "brand_signals": [
+        "display type"
+      ]
+    },
+    "utility_classes": {
+      "tokens": 0,
+      "utility": 0,
+      "share": 0
+    },
+    "embedded_assets": {
+      "bytes": 0,
+      "authored_style_bytes": 0,
+      "authored_style_share_pct": 0,
+      "markup_bytes": 0,
+      "markup_share_pct": 0,
+      "quarantined_bytes": 0,
+      "kinds": {}
+    },
+    "craft": {
+      "measured": true,
+      "mode": "unknown",
+      "active_levers": 2,
+      "lever_count": 5,
+      "levers": {
+        "typeface": false,
+        "display_scale": true,
+        "material": true,
+        "motion": false,
+        "evidence": false
+      },
+      "material_techniques": [
+        "gradients",
+        "modern color"
+      ],
+      "material_depth": 1,
+      "browser_surfaces": {
+        "count": 1,
+        "present": [
+          ":focus-visible"
+        ]
+      },
+      "weight": {
+        "scored": true,
+        "score": 10,
+        "bar": 60,
+        "grades": {
+          "typography": 0,
+          "atmosphere": 0,
+          "motion": 0,
+          "composition": 1,
+          "media": 0
+        },
+        "signals": {
+          "hover_transforms": 0,
+          "atmospheric_layers": 0,
+          "big_blurs": 0,
+          "overlap_signals": 14,
+          "media_cover": 0,
+          "tracked_caps": 1,
+          "italic_contrast": false,
+          "weight_steps": 2
+        }
+      },
+      "precision": {
+        "scored": false,
+        "reason": "unknown surface: the premium axis is weight, not precision"
+      },
+      "unapplied_effects": [],
+      "gradient_count": 4,
+      "layered_shadow_declarations": 1,
+      "grain_noise": false,
+      "blend_modes": 0,
+      "mask_layers": 0,
+      "modern_color_functions": 3,
+      "background_images": 0,
+      "transition_declarations": 6,
+      "scroll_reveal": false,
+      "modern_css": [
+        ":has()",
+        "fluid clamp() type",
+        "aspect-ratio",
+        "logical properties",
+        "oklch/color-mix",
+        "popover/dialog"
+      ],
+      "modern_css_capabilities": {
+        "features": [
+          ":has()",
+          "fluid clamp() type",
+          "aspect-ratio",
+          "logical properties",
+          "oklch/color-mix",
+          "popover/dialog"
+        ],
+        "capabilities": {
+          "architecture": {
+            "present": [
+              ":has()"
+            ],
+            "count": 1,
+            "active": true
+          },
+          "responsive": {
+            "present": [
+              "fluid clamp() type",
+              "aspect-ratio",
+              "logical properties"
+            ],
+            "count": 3,
+            "active": true
+          },
+          "color": {
+            "present": [
+              "oklch/color-mix"
+            ],
+            "count": 1,
+            "active": true
+          },
+          "typography": {
+            "present": [],
+            "count": 0,
+            "active": false
+          },
+          "interaction": {
+            "present": [
+              "popover/dialog"
+            ],
+            "count": 1,
+            "active": true
+          },
+          "motion": {
+            "present": [],
+            "count": 0,
+            "active": false
+          },
+          "performance": {
+            "present": [],
+            "count": 0,
+            "active": false
+          }
+        },
+        "active_capabilities": 4,
+        "capability_count": 7
+      }
+    },
+    "files": [
+      "src/styles/account.css",
+      "src/styles/base.css",
+      "src/styles/capture.css",
+      "src/styles/chrome.css",
+      "src/styles/editor.css",
+      "src/styles/shell.css",
+      "src/styles/tokens.css",
+      "src/styles/viewer.css",
+      "src/styles/workspace.css"
+    ],
+    "corpus": {
+      "documents": 0,
+      "stylesheets": 9,
+      "components": 0,
+      "files_total": 9,
+      "truncated": 0
+    },
+    "conformance": {
+      "prototype": null,
+      "implementation": null,
+      "state": "not-compared",
+      "compared": [],
+      "not_compared": [
+        "craft",
+        "materials",
+        "tells",
+        "typeface",
+        "display type",
+        "modern CSS"
+      ],
+      "regressed": [],
+      "reason": "no recorded prototype evidence for select-then-choose — nothing to hold the implementation to"
+    },
+    "fingerprint_recorded": true,
+    "assurance": {
+      "verdict": "pass",
+      "reasons": [],
+      "static_craft_verified": true,
+      "runtime_craft_verified": false
+    }
+  },
+  "exitCode": 0,
+  "measured_at": "2026-09-29T17:15:57.776Z"
+}

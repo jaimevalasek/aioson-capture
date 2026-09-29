@@ -1,0 +1,32 @@
+{
+  "packet_id": "sha256:8f047a6f7ab7d9f894078e52af63dec972f29611009047ed0d30d9e4a42106d0",
+  "schema_version": "review-packet/v1",
+  "feature_slug": "select-then-choose",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-select-then-choose.md",
+    "sha256": "1e3a8fba8f3bf9fc499cd16bccbad911d7fa7ceec95b02cea87a09de0b9f8e38",
+    "bytes": 23033
+  },
+  "authorities": [
+    {
+      "kind": "project-context",
+      "path": ".aioson/context/project.context.md",
+      "sha256": "d93167a9da4bebed7da3d79b14844b314a62251e8212449bce22e988569aae29",
+      "bytes": 2392
+    }
+  ],
+  "reference_path": ".aioson/skills/process/review-intelligence/references/specification.md",
+  "challenge_lenses": [
+    "coverage",
+    "ambiguity",
+    "edge-cases",
+    "failure-modes",
+    "ownership",
+    "verifiability"
+  ],
+  "max_passes": 2,
+  "prepared_at": "2026-09-27T03:46:16.420Z"
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "mode": "feature",
+  "classification": "MEDIUM",
+  "sequence": [
+    "product",
+    "sheldon",
+    "planner",
+    "dev",
+    "qa"
+  ],
+  "current": "qa",
+  "next": "qa",
+  "completed": [
+    "product",
+    "sheldon",
+    "planner",
+    "dev"
+  ],
+  "skipped": [],
+  "featureSlug": "aioson-capture",
+  "detour": null,
+  "updatedAt": "2026-08-09T09:38:55.894Z",
+  "last_workflow_event_at": 1788379238609,
+  "archived_at": "2026-09-23T20:20:21.046Z"
+}

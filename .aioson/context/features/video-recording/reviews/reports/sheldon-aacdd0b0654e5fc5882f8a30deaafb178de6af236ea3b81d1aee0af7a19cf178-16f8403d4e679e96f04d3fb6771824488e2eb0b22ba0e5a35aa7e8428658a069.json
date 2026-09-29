@@ -1,0 +1,17 @@
+{
+  "schema_version": "review-report/v1",
+  "packet_id": "sha256:aacdd0b0654e5fc5882f8a30deaafb178de6af236ea3b81d1aee0af7a19cf178",
+  "feature_slug": "video-recording",
+  "agent": "sheldon",
+  "profile": "specification",
+  "review_mode": "independent_review",
+  "artifact": {
+    "path": ".aioson/context/prd-video-recording.md",
+    "sha256": "f4ed836abc52970d61c4236d802ced0cc087da533018b8b47671169436b79626"
+  },
+  "passes_completed": 2,
+  "review_status": "pass",
+  "summary": "Passo 1: as promessas do pedido direto mapeiam para CAP, comportamento existente e critérios verificáveis; corrigi afirmações externas absolutas, referências de código obsoletas e a contradição entre arquivo sempre reproduzível e pausa antes do primeiro quadro. Passo 2: os critérios cobrem transição pendente e duplicada, áudio e relógio na retomada, Parar/Cancelar em pausa, arquivo parcial, histórico, perda de região e queda do app. O protótipo de outra feature permanece excluído. Sem lacuna material pendente; Planner pode planejar o delta.",
+  "findings": [],
+  "completed_at": "2026-09-23T20:34:02.380Z"
+}

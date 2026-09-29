@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "mode": "feature",
+  "classification": "MEDIUM",
+  "sequence": [
+    "product",
+    "sheldon",
+    "planner",
+    "dev",
+    "qa"
+  ],
+  "current": "qa",
+  "next": "qa",
+  "completed": [
+    "product",
+    "sheldon",
+    "planner",
+    "dev"
+  ],
+  "skipped": [],
+  "featureSlug": "video-recording",
+  "detour": null,
+  "updatedAt": "2026-09-26T22:11:50.907Z",
+  "archived_at": "2026-09-27T02:10:59.767Z"
+}

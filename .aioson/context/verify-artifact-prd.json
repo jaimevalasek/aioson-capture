@@ -1,7 +1,7 @@
 {
   "generator": "aioson verify:artifact@1.0.0",
   "kind": "prd",
-  "slug": "video-recording",
+  "slug": "select-then-choose",
   "root": "C:\\dev\\playapps\\aioson-capture",
   "mode": "blocking",
   "ok": true,
@@ -20,7 +20,7 @@
     "caps_total": 5,
     "caps_required": 5,
     "fit_rows": 5,
-    "ac_rows": 19,
+    "ac_rows": 10,
     "proms_total": 0,
     "proms_covered": 0,
     "fit_rows_without_path": 0,
@@ -29,14 +29,14 @@
     "prototype_status": "none",
     "material_states_missing": [],
     "business_rules": {
-      "rows": 13,
+      "rows": 3,
       "without_ac": 0
     },
     "decision_branches": {
-      "rows": 14,
+      "rows": 5,
       "without_ac": 0
     },
-    "file": ".aioson/context/prd-video-recording.md",
+    "file": ".aioson/context/prd-select-then-choose.md",
     "briefing_read": false
   },
   "exitCode": 0

@@ -1,7 +1,7 @@
 {
   "generator": "aioson audit:code@1.0.0",
   "root": "C:\\dev\\playapps\\aioson-capture",
-  "scanned_files": 28,
+  "scanned_files": 18,
   "categories": [
     "TODO",
     "ANTI_PATTERN",
@@ -9,16 +9,16 @@
     "DUPLICATION"
   ],
   "scope": "changed",
-  "total": 27,
+  "total": 47,
   "by_severity": {
-    "HIGH": 7,
-    "MED": 1,
-    "LOW": 19
+    "HIGH": 12,
+    "MED": 2,
+    "LOW": 33
   },
   "by_category": {
-    "ANTI_PATTERN": 7,
-    "TODO": 1,
-    "DUPLICATION": 19
+    "ANTI_PATTERN": 12,
+    "TODO": 2,
+    "DUPLICATION": 33
   },
   "ok": false,
   "findings": [
@@ -26,16 +26,32 @@
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
+      "file": "src/account.ts",
+      "line": 208,
+      "snippet": "this.#root.innerHTML = `"
+    },
+    {
+      "category": "ANTI_PATTERN",
+      "severity": "HIGH",
+      "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/app.ts",
-      "line": 20,
+      "line": 22,
       "snippet": "root.innerHTML = `"
+    },
+    {
+      "category": "ANTI_PATTERN",
+      "severity": "HIGH",
+      "message": "innerHTML assignment (use textContent / safe DOM API)",
+      "file": "src/armed-overlay.ts",
+      "line": 129,
+      "snippet": "root.innerHTML = armedHudMarkup();"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/capture-overlay.ts",
-      "line": 53,
+      "line": 201,
       "snippet": "root.innerHTML = `"
     },
     {
@@ -43,7 +59,7 @@
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/editor.ts",
-      "line": 145,
+      "line": 258,
       "snippet": "this.#root.innerHTML = `"
     },
     {
@@ -51,192 +67,336 @@
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/history.ts",
-      "line": 165,
+      "line": 428,
       "snippet": "this.#root.innerHTML = `"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/quick-launcher.ts",
-      "line": 41,
-      "snippet": "root.innerHTML = `"
+      "file": "src/history.ts",
+      "line": 586,
+      "snippet": "detail.innerHTML = selected === undefined"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/recording-overlay.ts",
-      "line": 42,
-      "snippet": "root.innerHTML = `"
+      "file": "src/history.ts",
+      "line": 845,
+      "snippet": "panel.innerHTML = \"\";"
+    },
+    {
+      "category": "ANTI_PATTERN",
+      "severity": "HIGH",
+      "message": "innerHTML assignment (use textContent / safe DOM API)",
+      "file": "src/history.ts",
+      "line": 870,
+      "snippet": "panel.innerHTML = `${body}<p class=\"history-preview__caption\">${escapeHtml(item.title)} · ${escapeHtml(historyPreviewCap"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/review.ts",
-      "line": 145,
+      "line": 215,
+      "snippet": "this.#root.innerHTML = `"
+    },
+    {
+      "category": "ANTI_PATTERN",
+      "severity": "HIGH",
+      "message": "innerHTML assignment (use textContent / safe DOM API)",
+      "file": "src/video-overlay.ts",
+      "line": 157,
+      "snippet": "root.innerHTML = videoHudMarkup();"
+    },
+    {
+      "category": "ANTI_PATTERN",
+      "severity": "HIGH",
+      "message": "innerHTML assignment (use textContent / safe DOM API)",
+      "file": "src/video-ready.ts",
+      "line": 151,
       "snippet": "this.#root.innerHTML = `"
     },
     {
       "category": "TODO",
       "severity": "MED",
       "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": "src/editor.ts",
+      "line": 317,
+      "snippet": "<label><span>Texto da anotação</span><input data-role=\"annotation-text\" maxlength=\"120\" placeholder=\"Digite e clique na "
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
       "file": "src/history.ts",
-      "line": 197,
+      "line": 466,
       "snippet": "<label class=\"library-search\"><span>Buscar título ou path</span><input data-role=\"history-query\" value=\"${escapeHtml(thi"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"./native-bridge\" repeated 14x across 8 files (extract a constant)",
-      "file": "src/app.ts",
-      "line": 3,
-      "snippet": "src/app.ts:3, src/capture-overlay.ts:7, src/capture-overlay.ts:8, src/editor.ts:2"
+      "message": "literal \"./native-bridge\" repeated 18x across 10 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 2,
+      "snippet": "src/account.ts:2, src/account.ts:3, src/app.ts:4, src/capture-overlay.ts:9"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"surface surface--editor\" repeated 5x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 206,
+      "snippet": "src/account.ts:206, src/editor.ts:257, src/history.ts:417, src/review.ts:214"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"editor-topbar\" repeated 3x across 3 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 211,
+      "snippet": "src/account.ts:211, src/editor.ts:261, src/history.ts:431"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"brand-lockup\" repeated 6x across 6 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 212,
+      "snippet": "src/account.ts:212, src/app.ts:25, src/editor.ts:262, src/history.ts:432"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"brand-lockup__mark\" repeated 6x across 6 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 212,
+      "snippet": "src/account.ts:212, src/app.ts:26, src/editor.ts:263, src/history.ts:432"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"editor-topbar__actions\" repeated 5x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 213,
+      "snippet": "src/account.ts:213, src/editor.ts:266, src/history.ts:433, src/review.ts:226"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"button button--primary\" repeated 14x across 7 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 214,
+      "snippet": "src/account.ts:214, src/account.ts:283, src/editor.ts:269, src/editor.ts:291"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"editor-statusbar\" repeated 4x across 4 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 225,
+      "snippet": "src/account.ts:225, src/editor.ts:378, src/history.ts:440, src/review.ts:275"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \" autocomplete=\" repeated 6x across 2 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 279,
+      "snippet": "src/account.ts:279, src/account.ts:280, src/editor.ts:367, src/editor.ts:368"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"<button class=\" repeated 15x across 4 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 284,
+      "snippet": "src/account.ts:284, src/account.ts:285, src/account.ts:301, src/chrome.test.ts:57"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \" data-action=\" repeated 22x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 284,
+      "snippet": "src/account.ts:284, src/account.ts:285, src/account.ts:301, src/chrome.test.ts:57"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"button button--secondary\" repeated 10x across 3 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 302,
+      "snippet": "src/account.ts:302, src/editor.ts:356, src/editor.ts:358, src/editor.ts:371"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"[data-action]\" repeated 7x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 323,
+      "snippet": "src/account.ts:323, src/chrome.ts:138, src/editor.ts:1257, src/editor.ts:1358"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"open-hotkeys\" repeated 5x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 337,
+      "snippet": "src/account.ts:337, src/editor.ts:131, src/history.ts:931, src/review.ts:594"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"open-storage\" repeated 5x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 338,
+      "snippet": "src/account.ts:338, src/editor.ts:132, src/history.ts:930, src/review.ts:598"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"open-account\" repeated 5x across 5 files (extract a constant)",
+      "file": "src/account.ts",
+      "line": 339,
+      "snippet": "src/account.ts:339, src/editor.ts:133, src/history.ts:932, src/review.ts:602"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
       "message": "literal \"play-preview\" repeated 4x across 3 files (extract a constant)",
       "file": "src/app.ts",
-      "line": 21,
-      "snippet": "src/app.ts:21, src/app.ts:62, src/models.ts:84, src/native-bridge.ts:118"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"brand-lockup\" repeated 4x across 4 files (extract a constant)",
-      "file": "src/app.ts",
       "line": 23,
-      "snippet": "src/app.ts:23, src/editor.ts:148, src/history.ts:168, src/review.ts:148"
+      "snippet": "src/app.ts:23, src/app.ts:122, src/models.ts:176, src/native-bridge.ts:128"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"brand-lockup__mark\" repeated 4x across 4 files (extract a constant)",
-      "file": "src/app.ts",
-      "line": 24,
-      "snippet": "src/app.ts:24, src/editor.ts:149, src/history.ts:168, src/review.ts:149"
+      "message": "literal \"Vídeo pronto para gravar\" repeated 4x across 2 files (extract a constant)",
+      "file": "src/armed-overlay.test.ts",
+      "line": 57,
+      "snippet": "src/armed-overlay.test.ts:57, src/armed-overlay.test.ts:88, src/armed-overlay.test.ts:128, src/armed-overlay.ts:16"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"surface surface--editor\" repeated 3x across 3 files (extract a constant)",
+      "message": "literal \"Sequência pronta para gravar\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/armed-overlay.test.ts",
+      "line": 58,
+      "snippet": "src/armed-overlay.test.ts:58, src/armed-overlay.test.ts:106, src/armed-overlay.ts:16"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \" aria-hidden=\" repeated 23x across 3 files (extract a constant)",
+      "file": "src/capture-overlay.ts",
+      "line": 203,
+      "snippet": "src/capture-overlay.ts:203, src/capture-overlay.ts:205, src/chrome.ts:11, src/chrome.ts:14"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"data-action=\" repeated 15x across 3 files (extract a constant)",
+      "file": "src/chrome.test.ts",
+      "line": 8,
+      "snippet": "src/chrome.test.ts:8, src/chrome.test.ts:9, src/chrome.test.ts:10, src/chrome.test.ts:23"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"window-minimize\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/chrome.test.ts",
+      "line": 28,
+      "snippet": "src/chrome.test.ts:28, src/chrome.ts:77, src/chrome.ts:150"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"<svg viewBox=\" repeated 19x across 2 files (extract a constant)",
+      "file": "src/chrome.ts",
+      "line": 11,
+      "snippet": "src/chrome.ts:11, src/chrome.ts:20, src/chrome.ts:24, src/chrome.ts:28"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \" aria-label=\" repeated 25x across 5 files (extract a constant)",
+      "file": "src/chrome.ts",
+      "line": 77,
+      "snippet": "src/chrome.ts:77, src/chrome.ts:78, src/chrome.ts:79, src/chrome.ts:89"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"settings-menu\" repeated 6x across 3 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 144,
-      "snippet": "src/editor.ts:144, src/history.ts:154, src/review.ts:144"
+      "line": 128,
+      "snippet": "src/editor.ts:128, src/editor.ts:128, src/editor.ts:140, src/editor.ts:585"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"editor-topbar__actions\" repeated 3x across 3 files (extract a constant)",
+      "message": "literal \"button button--ghost\" repeated 17x across 6 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 152,
-      "snippet": "src/editor.ts:152, src/history.ts:169, src/review.ts:155"
+      "line": 268,
+      "snippet": "src/editor.ts:268, src/editor.ts:360, src/editor.ts:361, src/history.ts:434"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"button button--ghost\" repeated 12x across 4 files (extract a constant)",
+      "message": "literal \"open-history\" repeated 5x across 3 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 153,
-      "snippet": "src/editor.ts:153, src/editor.ts:154, src/editor.ts:155, src/editor.ts:206"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"open-history\" repeated 3x across 2 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 153,
-      "snippet": "src/editor.ts:153, src/review.ts:156, src/review.ts:325"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"button button--primary\" repeated 9x across 4 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 156,
-      "snippet": "src/editor.ts:156, src/editor.ts:177, src/history.ts:172, src/history.ts:225"
+      "line": 268,
+      "snippet": "src/editor.ts:268, src/review.ts:227, src/review.ts:591, src/video-ready.ts:163"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
       "message": "literal \"empty-reticle\" repeated 3x across 3 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 174,
-      "snippet": "src/editor.ts:174, src/history.ts:183, src/review.ts:244"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \" aria-label=\" repeated 6x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 180,
-      "snippet": "src/editor.ts:180, src/editor.ts:186, src/quick-launcher.ts:48, src/quick-launcher.ts:52"
+      "line": 288,
+      "snippet": "src/editor.ts:288, src/history.ts:451, src/review.ts:479"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
       "message": "literal \" aria-pressed=\" repeated 5x across 2 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 181,
-      "snippet": "src/editor.ts:181, src/history.ts:170, src/history.ts:171, src/history.ts:198"
+      "line": 295,
+      "snippet": "src/editor.ts:295, src/editor.ts:350, src/history.ts:434, src/history.ts:467"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \" data-action=\" repeated 5x across 3 files (extract a constant)",
+      "message": "literal \"[data-action=\" repeated 33x across 5 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 183,
-      "snippet": "src/editor.ts:183, src/history.ts:184, src/history.ts:202, src/history.ts:210"
+      "line": 472,
+      "snippet": "src/editor.ts:472, src/editor.ts:503, src/editor.ts:518, src/editor.ts:523"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"button button--secondary\" repeated 6x across 2 files (extract a constant)",
+      "message": "literal \")?.addEventListener(\" repeated 14x across 2 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 204,
-      "snippet": "src/editor.ts:204, src/editor.ts:205, src/editor.ts:215, src/history.ts:226"
+      "line": 503,
+      "snippet": "src/editor.ts:503, src/editor.ts:523, src/editor.ts:526, src/editor.ts:527"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"editor-statusbar\" repeated 3x across 3 files (extract a constant)",
+      "message": "literal \"aria-pressed\" repeated 8x across 3 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 222,
-      "snippet": "src/editor.ts:222, src/history.ts:176, src/review.ts:205"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"[data-action=\" repeated 21x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 300,
-      "snippet": "src/editor.ts:300, src/editor.ts:325, src/editor.ts:326, src/editor.ts:327"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \")?.addEventListener(\" repeated 15x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 325,
-      "snippet": "src/editor.ts:325, src/editor.ts:326, src/editor.ts:327, src/editor.ts:330"
+      "line": 757,
+      "snippet": "src/editor.ts:757, src/editor.ts:1336, src/editor.ts:1340, src/editor.ts:1379"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
       "message": "literal \"A operação não foi concluída.\" repeated 3x across 3 files (extract a constant)",
       "file": "src/editor.ts",
-      "line": 732,
-      "snippet": "src/editor.ts:732, src/history.ts:306, src/review.ts:462"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"new-sequence\" repeated 4x across 2 files (extract a constant)",
-      "file": "src/review.ts",
-      "line": 157,
-      "snippet": "src/review.ts:157, src/review.ts:247, src/review.ts:322, src/styles/workspace.css:366"
+      "line": 1605,
+      "snippet": "src/editor.ts:1605, src/history.ts:1008, src/review.ts:750"
     }
   ]
 }
