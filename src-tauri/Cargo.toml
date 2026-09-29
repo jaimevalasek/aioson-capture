@@ -1,6 +1,6 @@
 [package]
 name = "aioson-capture"
-version = "0.3.0"
+version = "0.3.1"
 description = "Captura visual local-first para contexto de desenvolvimento"
 authors = ["AIOSON"]
 edition = "2024"
