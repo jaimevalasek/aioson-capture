@@ -1,6 +1,6 @@
 export type AppSurface = "editor" | "launcher" | "capture" | "recording";
 export type CaptureMode = "screenshot" | "recording" | "video";
-export type CoordinatorPhase = "idle" | "selecting" | "recording" | "review";
+export type CoordinatorPhase = "idle" | "selecting" | "armed" | "recording" | "review";
 
 export interface PhysicalRect {
   x: number;
@@ -29,6 +29,28 @@ export interface CaptureSelectionContext {
   target: CaptureTarget;
   /** Displays existentes ao abrir a seleção; > 1 habilita a troca por Tab. */
   displayCount: number;
+  /**
+   * Imagem congelada do display, pintada como fundo opaco do overlay. `null`
+   * quando a captura falhou: o overlay volta ao fundo transparente.
+   */
+  backdrop?: BackdropInfo | null;
+}
+
+/** Espelha `shell::BackdropInfo`: os pixels vêm por `read_capture_backdrop`. */
+export interface BackdropInfo {
+  id: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Espelha `shell::ArmedRecording`: região escolhida num modo com duração,
+ * esperando o operador iniciar. `region` está em pixels físicos do desktop.
+ */
+export interface ArmedRecording {
+  mode: Exclude<CaptureMode, "screenshot">;
+  target: CaptureTarget;
+  region: PhysicalRect;
 }
 
 export interface CaptureAsset {
@@ -89,7 +111,10 @@ export interface VideoSession {
   region: PhysicalRect;
   startedAtMs: number;
   path: string;
+  phase: VideoPhase;
 }
+
+export type VideoPhase = "recording" | "pausing" | "paused" | "resuming" | "closing";
 
 /** Espelha `video::AudioSource`. O MVP usa o dispositivo padrão de cada uma. */
 export type AudioSource = "system" | "microphone";
@@ -115,6 +140,7 @@ export interface VideoProgress {
   elapsedMs: number;
   bytesWritten: number;
   diskWarning: boolean;
+  phase: VideoPhase;
   audioSources: AudioSourceState[];
 }
 

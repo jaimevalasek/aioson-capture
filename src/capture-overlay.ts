@@ -1,4 +1,6 @@
 import type {
+  BackdropInfo,
+  CaptureMode,
   CaptureSelectionContext,
   CaptureTarget,
   PhysicalRect,
@@ -27,18 +29,153 @@ export function selectionIsLargeEnough(rect: PhysicalRect): boolean {
   return rect.width >= MIN_SELECTION_EDGE && rect.height >= MIN_SELECTION_EDGE;
 }
 
-export function physicalRectFromCss(rect: PhysicalRect, target: CaptureTarget): PhysicalRect {
-  const localX = Math.max(0, Math.round(rect.x * target.scaleFactor));
-  const localY = Math.max(0, Math.round(rect.y * target.scaleFactor));
+export interface Viewport {
+  width: number;
+  height: number;
+}
+
+/**
+ * Escala CSS → pixel físico em cada eixo.
+ *
+ * Com o viewport real, a escala sai de "quantos pixels do display cabem na
+ * janela", e não do DPI anunciado: ao pular entre monitores com DPI diferente o
+ * WebView2 pode demorar a adotar a nova escala, e o DPI do display apontaria
+ * uma região diferente da que o operador viu. Sem viewport utilizável, vale o
+ * DPI do display.
+ */
+export function cssToPhysicalScale(
+  target: CaptureTarget,
+  viewport?: Viewport,
+): { x: number; y: number } {
+  if (
+    viewport !== undefined &&
+    Number.isFinite(viewport.width) &&
+    Number.isFinite(viewport.height) &&
+    viewport.width > 0 &&
+    viewport.height > 0
+  ) {
+    return { x: target.width / viewport.width, y: target.height / viewport.height };
+  }
+  return { x: target.scaleFactor, y: target.scaleFactor };
+}
+
+export function physicalRectFromCss(
+  rect: PhysicalRect,
+  target: CaptureTarget,
+  viewport?: Viewport,
+): PhysicalRect {
+  const scale = cssToPhysicalScale(target, viewport);
+  const localX = Math.max(0, Math.round(rect.x * scale.x));
+  const localY = Math.max(0, Math.round(rect.y * scale.y));
   const availableWidth = Math.max(0, target.width - localX);
   const availableHeight = Math.max(0, target.height - localY);
 
   return {
     x: target.originX + localX,
     y: target.originY + localY,
-    width: Math.min(availableWidth, Math.round(rect.width * target.scaleFactor)),
-    height: Math.min(availableHeight, Math.round(rect.height * target.scaleFactor)),
+    width: Math.min(availableWidth, Math.round(rect.width * scale.x)),
+    height: Math.min(availableHeight, Math.round(rect.height * scale.y)),
   };
+}
+
+/**
+ * O que a confirmação envia ao backend. Só depende do display e do arraste: a
+ * imagem congelada pode faltar (BR-video-recording-22) sem mudar a região.
+ */
+export function regionSelectionFor(
+  context: CaptureSelectionContext,
+  selection: PhysicalRect,
+  viewport?: Viewport,
+): RegionSelection {
+  return {
+    targetId: context.target.id,
+    rect: physicalRectFromCss(selection, context.target, viewport),
+  };
+}
+
+/**
+ * O fundo congelado só é pintado se a resposta ainda for da seleção corrente e
+ * tiver exatamente os bytes RGBA anunciados — uma resposta atrasada de outro
+ * display nunca aparece por cima do atual.
+ */
+export function backdropMatches(
+  expected: BackdropInfo | null,
+  receivedId: number,
+  byteLength: number,
+): boolean {
+  return (
+    expected !== null &&
+    expected.id === receivedId &&
+    byteLength === expected.width * expected.height * 4
+  );
+}
+
+/** Onde o fundo congelado aparece; em produção, o canvas do overlay. */
+export interface BackdropSurface {
+  /** Tira a imagem da tela; com `release`, também libera o buffer do display. */
+  hide(release: boolean): void;
+  show(pixels: ArrayBuffer, info: BackdropInfo): void;
+}
+
+/**
+ * Pinta o fundo congelado da seleção corrente.
+ *
+ * A imagem anterior sai da tela antes de a nova ser pedida, então o conteúdo de
+ * outro display nunca aparece sobre o atual. Sem imagem, ou se ela não puder
+ * ser lida, a superfície fica escondida e a seleção segue sobre a tela ao vivo
+ * (BR-video-recording-22).
+ */
+export function createBackdropPainter(
+  surface: BackdropSurface,
+  read: (id: number) => Promise<ArrayBuffer>,
+): (next: BackdropInfo | null | undefined) => Promise<void> {
+  let current: BackdropInfo | null = null;
+  return async (next) => {
+    const wanted = next ?? null;
+    if (wanted !== null && current !== null && wanted.id === current.id) {
+      return;
+    }
+    current = wanted;
+    // Largura zero libera o buffer do display inteiro (dezenas de MB em 4K).
+    surface.hide(wanted === null);
+    if (wanted === null) {
+      return;
+    }
+    try {
+      const buffer = await read(wanted.id);
+      if (backdropMatches(current, wanted.id, buffer.byteLength)) {
+        surface.show(buffer, wanted);
+      }
+    } catch {
+      // Sem a imagem a seleção continua funcionando sobre a tela ao vivo.
+    }
+  };
+}
+
+function canvasBackdropSurface(canvas: HTMLCanvasElement): BackdropSurface {
+  return {
+    hide(release) {
+      canvas.hidden = true;
+      if (release) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    },
+    show(pixels, info) {
+      canvas.width = info.width;
+      canvas.height = info.height;
+      canvas
+        .getContext("2d")
+        ?.putImageData(new ImageData(new Uint8ClampedArray(pixels), info.width, info.height), 0, 0);
+      canvas.hidden = false;
+    },
+  };
+}
+
+export function overlayReleaseStatus(mode: CaptureMode): string {
+  return mode === "screenshot"
+    ? "Solte o mouse para abrir o editor."
+    : "Solte o mouse para marcar a região; a gravação começa quando você iniciar.";
 }
 
 function clampPoint(event: PointerEvent): Point {
@@ -63,6 +200,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   root.className = "surface surface--capture";
   root.innerHTML = `
     <section class="capture-overlay" aria-label="Selecionar região da tela">
+      <canvas class="capture-overlay__backdrop" data-role="backdrop" aria-hidden="true" hidden></canvas>
       <div class="capture-overlay__shade" aria-hidden="true"></div>
       <div class="capture-selection" data-role="selection" aria-hidden="true">
         <span class="capture-selection__size" data-role="size"></span>
@@ -84,10 +222,28 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   const statusNode = root.querySelector<HTMLElement>('[data-role="status"]');
   const instructionNode = root.querySelector<HTMLElement>('[data-role="instruction"]');
   const shortcutNode = root.querySelector<HTMLElement>('[data-role="shortcut"]');
+  const backdropNode = root.querySelector<HTMLCanvasElement>('[data-role="backdrop"]');
   let context: CaptureSelectionContext | null = null;
   let start: Point | null = null;
   let selection: PhysicalRect | null = null;
   let busy = false;
+
+  /**
+   * Pinta a imagem congelada do display por baixo da sombra. Com ela o overlay
+   * é opaco: o que aparece não depende mais da transparência da janela, que em
+   * alguns monitores e drivers vira uma tela inteira preta.
+   */
+  const backdropPainter =
+    backdropNode === null
+      ? null
+      : createBackdropPainter(canvasBackdropSurface(backdropNode), (id) =>
+          bridge.readCaptureBackdrop(id),
+        );
+  const paintBackdrop = (next: BackdropInfo | null | undefined): void => {
+    void backdropPainter?.(next);
+  };
+
+  const viewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
 
   const setStatus = (message: string, isError = false): void => {
     if (statusNode !== null) {
@@ -122,34 +278,23 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     }
 
     busy = true;
-    setStatus(
-      context.mode === "recording"
-        ? "Iniciando sequência local…"
-        : context.mode === "video"
-          ? "Preparando o encoder de vídeo…"
-          : "Gravando PNG local…",
-    );
-    const payload: RegionSelection = {
-      targetId: context.target.id,
-      rect: physicalRectFromCss(selection, context.target),
-    };
+    setStatus(context.mode === "screenshot" ? "Gravando PNG local…" : "Marcando a região…");
+    const payload = regionSelectionFor(context, selection, viewport());
 
     try {
-      if (context.mode === "recording") {
-        await bridge.startSequenceRecording(payload);
-        surface?.classList.add("is-recording");
-        setStatus("Gravação iniciada; use o controle flutuante para parar.");
-      } else if (context.mode === "video") {
-        // A preparação do encoder acontece antes de a promessa resolver: se esta
-        // máquina não tiver H.264, o erro chega aqui com a seleção ainda na tela
-        // e nenhum arquivo em disco (BR-video-recording-01).
-        await bridge.startVideoRecording(payload);
-        surface?.classList.add("is-recording");
-        setStatus("Gravando vídeo; o atalho de vídeo encerra.");
-      } else {
+      if (context.mode === "screenshot") {
         await bridge.completeRegionCapture(payload);
         setStatus("Captura salva.");
+      } else {
+        // Soltar o mouse não inicia a gravação: a região fica armada, o overlay
+        // sai da frente e o painel oferece Iniciar (também pelo Enter ou pelo
+        // atalho do modo), para o operador preparar a tela antes.
+        await bridge.armRecording(payload);
+        setStatus("Região pronta; inicie pelo painel ou pelo atalho.");
       }
+      // A janela já saiu da tela; a imagem deste momento não pode reaparecer
+      // na próxima seleção antes da nova chegar.
+      paintBackdrop(null);
     } catch (error: unknown) {
       busy = false;
       const message =
@@ -165,11 +310,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     surface.setPointerCapture(event.pointerId);
     start = clampPoint(event);
     selection = { x: start.x, y: start.y, width: 0, height: 0 };
-    setStatus(
-      context?.mode === "screenshot"
-        ? "Solte o mouse para abrir o editor."
-        : "Solte o mouse para começar a gravar.",
-    );
+    setStatus(overlayReleaseStatus(context?.mode ?? "screenshot"));
     renderSelection();
   });
 
@@ -243,7 +384,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     start = null;
     selection = null;
     busy = false;
-    surface?.classList.remove("is-recording");
+    paintBackdrop(nextContext.backdrop);
     renderSelection();
     if (instructionNode !== null) {
       instructionNode.textContent =
@@ -260,6 +401,8 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   };
 
   void bridge.onCaptureContext(acceptContext);
+  // Cancelamento vindo de fora do overlay (Esc, tray, painel armado).
+  void bridge.onRecordingDisarmed(() => paintBackdrop(null));
   void bridge.activeCaptureContext().then((activeContext) => {
     if (activeContext !== null) {
       acceptContext(activeContext);

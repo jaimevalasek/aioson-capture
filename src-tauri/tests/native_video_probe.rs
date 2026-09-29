@@ -185,11 +185,19 @@ fn native_video_probe_records_the_real_desktop_through_the_session() {
 
     use aioson_capture_lib::{
         capture::geometry::PhysicalRect,
-        shell::{RECORDING_RUNNING, RECORDING_STOP},
+        shell::{RECORDING_RUNNING, RECORDING_STOP, VIDEO_PAUSED, VIDEO_PAUSE_REQUESTED,
+            VIDEO_RESUME_REQUESTED, signal_video_control},
         video::{AudioControl, session},
     };
 
     let seconds = u64::from(extent("AIOSON_PROBE_SECONDS", 5));
+    // AC-video-recording-21/22: AIOSON_PROBE_PAUSE_SECONDS=10 exercita a emenda
+    // pelo mesmo worker nativo; o tempo pausado não entra na duração esperada.
+    let pause_seconds = u64::from(extent("AIOSON_PROBE_PAUSE_SECONDS", 0));
+    let first_segment_seconds = u64::from(extent(
+        "AIOSON_PROBE_FIRST_SEGMENT_SECONDS",
+        (seconds / 2) as u32,
+    )).min(seconds);
     let region = PhysicalRect {
         x: coordinate("AIOSON_PROBE_X", 200),
         y: coordinate("AIOSON_PROBE_Y", 160),
@@ -202,45 +210,72 @@ fn native_video_probe_records_the_real_desktop_through_the_session() {
     let _ = std::fs::remove_file(&path);
 
     let control = Arc::new(AtomicU8::new(RECORDING_RUNNING));
-    let stopper = Arc::clone(&control);
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(seconds));
-        stopper.store(RECORDING_STOP, Ordering::SeqCst);
-    });
-
     let (ready_sender, ready) = mpsc::sync_channel(1);
     let audio = Arc::new(AudioControl::default());
     let probe_audio = Arc::clone(&audio);
-    let started = Instant::now();
-    let report = session::run(region, &path, &control, &audio, &ready_sender, &|tick| {
-        let sources = probe_audio
-            .snapshot()
-            .into_iter()
-            .map(|state| {
-                format!(
-                    "{}: {}",
-                    state.source.label(),
-                    if !state.available {
-                        "indisponível"
-                    } else if state.muted {
-                        "mudo"
-                    } else {
-                        "ativo"
-                    }
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(" · ");
-        println!(
-            "  {:>6} ms · {:>9} bytes · disco em risco: {} · {sources}",
-            tick.elapsed_ms, tick.bytes_written, tick.disk_warning
-        );
+    let session_path = path.clone();
+    let worker_control = Arc::clone(&control);
+    let session_thread = std::thread::spawn(move || {
+        session::run(region, &session_path, &worker_control, &audio, &ready_sender, &|tick| {
+            let sources = probe_audio
+                .snapshot()
+                .into_iter()
+                .map(|state| {
+                    format!(
+                        "{}: {}",
+                        state.source.label(),
+                        if !state.available {
+                            "indisponível"
+                        } else if state.muted {
+                            "mudo"
+                        } else {
+                            "ativo"
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" · ");
+            println!(
+                "  {:>6} ms · {:>9} bytes · disco em risco: {} · {sources}",
+                tick.elapsed_ms, tick.bytes_written, tick.disk_warning
+            );
+        })
     });
     let preparation = ready
         .recv_timeout(Duration::from_secs(30))
         .expect("a preparação precisa responder");
     preparation.expect("duplicação e encoder precisam estar disponíveis");
-    let report = report.expect("a sessão precisa ter iniciado");
+    // A sessão começa depois do ready: contar a preparação no intervalo de
+    // gravação encurtaria o arquivo quando o Media Foundation inicializa frio.
+    let started = Instant::now();
+    if pause_seconds > 0 {
+        let before = first_segment_seconds;
+        std::thread::sleep(Duration::from_secs(before));
+        signal_video_control(&control, VIDEO_PAUSE_REQUESTED).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while control.load(Ordering::SeqCst) != VIDEO_PAUSED && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(control.load(Ordering::SeqCst), VIDEO_PAUSED, "o encoder precisa confirmar a pausa");
+        let paused_bytes = std::fs::metadata(&path).unwrap().len();
+        std::thread::sleep(Duration::from_secs(pause_seconds));
+        // AC-video-recording-21: o arquivo não cresce nos dez segundos omitidos.
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), paused_bytes, "nenhum fragmento entra no arquivo durante a pausa");
+        signal_video_control(&control, VIDEO_RESUME_REQUESTED).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while control.load(Ordering::SeqCst) != RECORDING_RUNNING && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(control.load(Ordering::SeqCst), RECORDING_RUNNING, "a captura precisa retomar");
+        std::thread::sleep(Duration::from_secs(seconds - before));
+    } else {
+        std::thread::sleep(Duration::from_secs(seconds));
+    }
+    signal_video_control(&control, RECORDING_STOP).unwrap();
+    let report = session_thread
+        .join()
+        .expect("a thread da sessão precisa terminar")
+        .expect("a sessão precisa ter iniciado");
     let wall_clock = started.elapsed();
 
     let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
@@ -260,7 +295,8 @@ fn native_video_probe_records_the_real_desktop_through_the_session() {
         "cadência baixa demais: {} quadros em {seconds} s",
         report.frame_count
     );
-    // AC-video-recording-15: a duração acompanha o relógio, com folga de 1 s.
+    // AC-video-recording-15 e AC-video-recording-21: a duração acompanha apenas
+    // os segundos ativos, mesmo quando o relógio de parede inclui a pausa.
     let drift = report.duration_ms.abs_diff(seconds * 1_000);
     assert!(
         drift < 1_000,

@@ -40,8 +40,10 @@ use crate::{
     clipboard, editor, review,
     settings::{self, StorageSettings},
     shell::{
-        self, CaptureMode, CaptureSelectionContext, CaptureTarget, CoordinatorPhase,
-        RECORDING_CANCEL, RECORDING_RUNNING, RECORDING_STOP, RuntimeState,
+        self, ArmedRecording, CaptureMode, CaptureSelectionContext, CaptureTarget,
+        CoordinatorPhase, RECORDING_CANCEL, RECORDING_RUNNING, RECORDING_STOP,
+        VIDEO_PAUSE_REQUESTED, VIDEO_RESUME_REQUESTED, RuntimeState,
+        set_recording_chrome_visible,
     },
     video::{
         self, AudioControl, AudioSource, AudioSourceState, VideoAsset, VideoFinishReason,
@@ -213,7 +215,7 @@ pub async fn complete_region_capture(
         ));
     }
     state.begin_capture_commit()?;
-    let result = materialize_region_capture(&app, selection.rect).await;
+    let result = materialize_region_capture(&app, &state, &target, selection.rect).await;
     state.finish_capture_commit()?;
     let asset = match result {
         Ok(asset) => asset,
@@ -229,6 +231,7 @@ pub async fn complete_region_capture(
     }
     state.coordinator.complete_review()?;
     state.set_active_selection(None)?;
+    state.set_backdrop(None)?;
     state.set_restore_editor(false)?;
     state.set_current_asset(asset.clone())?;
     shell::show_editor(&app)?;
@@ -238,22 +241,59 @@ pub async fn complete_region_capture(
 
 async fn materialize_region_capture(
     app: &AppHandle,
+    state: &RuntimeState,
+    target: &CaptureTarget,
     region: PhysicalRect,
 ) -> AppResult<CaptureAsset> {
     if let Some(window) = app.get_webview_window("capture") {
         window.hide()?;
     }
+    // O PNG sai da mesma imagem congelada em que o operador arrastou: o que foi
+    // visto é o que foi salvo, inclusive menus e tooltips que já fecharam.
+    let backdrop = state.backdrop()?.and_then(|backdrop| {
+        let local_region = backdrop.local_region(target, region)?;
+        Some((backdrop.frame, local_region))
+    });
     let storage = storage_settings(app)?;
     let captures_dir = PathBuf::from(&storage.capture_directory);
     let retention_ms = storage.retention_ms();
     tauri::async_runtime::spawn_blocking(move || {
-        std::thread::sleep(Duration::from_millis(48));
-        let mut asset = capture::capture_and_store(&captures_dir, region)?;
+        let mut asset = match backdrop {
+            Some((frame, local_region)) => {
+                let cropped = capture::geometry::crop_rgba(&frame, local_region)?;
+                capture::store_frame(&captures_dir, &cropped)?
+            }
+            None => {
+                std::thread::sleep(Duration::from_millis(48));
+                capture::capture_and_store(&captures_dir, region)?
+            }
+        };
         asset.expires_at_ms = Some(asset.created_at_ms.saturating_add(retention_ms));
         Ok(asset)
     })
     .await
     .map_err(|_| AppError::capture_unavailable("O worker de captura foi interrompido."))?
+}
+
+/// Pixels RGBA da imagem congelada da seleção ativa, para o overlay pintar como
+/// fundo. O `id` impede que uma resposta atrasada de outro display seja
+/// pintada por cima da seleção atual.
+#[tauri::command]
+pub fn read_capture_backdrop(
+    state: State<'_, RuntimeState>,
+    id: u64,
+) -> AppResult<tauri::ipc::Response> {
+    let backdrop = state
+        .backdrop()?
+        .filter(|backdrop| backdrop.id == id)
+        .ok_or_else(|| {
+            AppError::new(
+                "capture_state_changed",
+                "A imagem da seleção já foi substituída.",
+                true,
+            )
+        })?;
+    Ok(tauri::ipc::Response::new(backdrop.frame.pixels.clone()))
 }
 
 #[tauri::command]
@@ -268,20 +308,25 @@ pub fn cycle_capture_display(app: AppHandle) -> AppResult<CaptureSelectionContex
     shell::cycle_selection_display(&app)
 }
 
+/// Soltar o mouse num modo com duração arma a gravação em vez de iniciá-la.
+///
+/// A região é validada e fixada aqui, a moldura verde aparece e o painel oferece
+/// Iniciar. O worker só nasce em `start_armed_recording`, pelo botão, pelo Enter
+/// ou pelo mesmo atalho global do modo — o operador prepara a tela primeiro.
 #[tauri::command]
-pub fn start_sequence_recording(
+pub fn arm_recording(
     app: AppHandle,
     state: State<'_, RuntimeState>,
     selection: RegionSelection,
-) -> AppResult<SequenceSession> {
+) -> AppResult<ArmedRecording> {
     let context = state.active_selection()?.ok_or_else(|| {
         AppError::new(
             "capture_state_changed",
-            "Não existe uma seleção ativa para iniciar a gravação.",
+            "Não existe uma seleção ativa para preparar a gravação.",
             true,
         )
     })?;
-    if context.mode != CaptureMode::Recording {
+    if context.mode == CaptureMode::Screenshot {
         return Err(AppError::new(
             "invalid_mode",
             "A seleção atual foi iniciada para um screenshot.",
@@ -294,40 +339,123 @@ pub fn start_sequence_recording(
         ));
     }
     validate_selection(selection.rect, context.target.bounds())?;
-    if state.coordinator.phase()? != CoordinatorPhase::Selecting {
+    // AC-video-recording-17: uma região de lado ímpar grava sem erro; NV12 exige
+    // blocos pares e o ajuste sai daqui, não de uma faixa preta no encoder.
+    let region = if context.mode == CaptureMode::Video {
+        video::frame::even_region(selection.rect)?
+    } else {
+        selection.rect
+    };
+    let armed = ArmedRecording {
+        mode: context.mode,
+        target: context.target,
+        region,
+    };
+
+    state.coordinator.arm_recording()?;
+    state.set_armed(Some(armed.clone()))?;
+    // A imagem congelada só servia para escolher a região; daqui em diante a
+    // tela fica livre e viva.
+    state.set_backdrop(None)?;
+    if let Err(error) = shell::show_armed_surfaces(&app, &armed) {
+        let _ = shell::cancel_selection(&app);
+        return Err(error);
+    }
+    app.emit("recording-armed", &armed)?;
+    Ok(armed)
+}
+
+#[tauri::command]
+pub fn active_armed_recording(
+    state: State<'_, RuntimeState>,
+) -> AppResult<Option<ArmedRecording>> {
+    if state.coordinator.phase()? != CoordinatorPhase::Armed {
+        return Ok(None);
+    }
+    state.armed()
+}
+
+#[tauri::command]
+pub async fn start_armed_recording(app: AppHandle) -> AppResult<()> {
+    start_armed(&app).await
+}
+
+/// Início pelo atalho global: não há promessa esperando a resposta, então o
+/// motivo de uma falha vai ao painel por evento.
+pub fn spawn_start_armed(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = start_armed(&app).await {
+            let _ = app.emit("recording-start-failed", &error);
+        }
+    });
+}
+
+pub async fn start_armed(app: &AppHandle) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    if state.coordinator.phase()? != CoordinatorPhase::Armed {
         return Err(AppError::new(
-            "capture_state_changed",
-            "A seleção deixou de ser a operação ativa.",
+            "recording_not_armed",
+            "Nenhuma região está pronta para gravar.",
             true,
         ));
     }
+    let armed = state.take_armed()?.ok_or_else(|| {
+        AppError::new(
+            "recording_not_armed",
+            "A gravação já está sendo iniciada.",
+            true,
+        )
+    })?;
+    // A região já saiu de `armed`: um `?` aqui a perderia e deixaria o painel
+    // sem Iniciar possível. O evento só antecipa o "Iniciando…" no painel.
+    let _ = app.emit("recording-starting", &armed);
+    let started = match armed.mode {
+        CaptureMode::Recording => start_sequence(app, &armed).map(|_| ()),
+        CaptureMode::Video => start_video(app, &armed).await.map(|_| ()),
+        CaptureMode::Screenshot => Err(AppError::new(
+            "invalid_mode",
+            "Screenshots não têm gravação para iniciar.",
+            true,
+        )),
+    };
+    if started.is_err() && state.coordinator.phase()? == CoordinatorPhase::Armed {
+        // A região continua armada: o operador tenta de novo ou cancela.
+        state.set_armed(Some(armed))?;
+    }
+    started
+}
 
-    let session = SequenceSession::new(context.target.id.clone(), selection.rect, now_ms()?);
+fn start_sequence(app: &AppHandle, armed: &ArmedRecording) -> AppResult<SequenceSession> {
+    let state = app.state::<RuntimeState>();
+    // Tudo que pode falhar vem antes de a sessão existir: depois dela, só a
+    // troca de superfícies ainda devolve a região armada.
+    let storage = storage_settings(app)?;
+    // AC-video-recording-25: a sessão nasce no Iniciar, então a janela de 30 s
+    // e o primeiro PNG contam a partir dele, não de quando a região foi armada.
+    let session = SequenceSession::new(armed.target.id.clone(), armed.region, now_ms()?);
     let control = Arc::new(AtomicU8::new(RECORDING_RUNNING));
     state.coordinator.start_recording()?;
     if let Err(error) = state.begin_sequence(session.clone(), Arc::clone(&control)) {
-        let _ = state.coordinator.cancel_recording();
+        let _ = state.coordinator.return_to_armed();
         return Err(error);
     }
-    if let Err(error) = shell::show_recording_surfaces(&app, &context.target, selection.rect) {
+    if let Err(error) = shell::show_recording_surfaces(app, &armed.target, armed.region) {
         let _ = state.clear_sequence();
-        let _ = state.coordinator.cancel_recording();
-        let _ = state.set_active_selection(None);
-        let _ = shell::hide_recording_surfaces(&app);
-        if state.take_restore_editor().unwrap_or(false) {
-            let _ = shell::show_editor(&app);
-        }
+        let _ = state.coordinator.return_to_armed();
+        let _ = shell::show_armed_surfaces(app, armed);
         return Err(error);
     }
 
-    app.emit_to("capture", "sequence-started", &session)?;
-    app.emit_to("recording", "sequence-started", &session)?;
+    // A sessão já existe e o worker nasce em seguida: um evento perdido não
+    // pode fazer o painel anunciar falha de uma gravação que está rodando.
+    let _ = app.emit_to("recording", "sequence-started", &session);
     spawn_sequence_worker(
         app.clone(),
         session.clone(),
-        selection.rect,
+        armed.region,
         Arc::clone(&control),
-    )?;
+        &storage,
+    );
     Ok(session)
 }
 
@@ -431,58 +559,24 @@ pub fn activate_sequence_frame(
     Ok(asset)
 }
 
-/// Inicia a gravação de vídeo.
+/// Inicia a gravação de vídeo de uma região armada.
 ///
 /// É `async` de propósito. A preparação — device D3D11, duplicação persistente e
-/// sink writer — acontece nas threads da gravação e este comando espera o
+/// sink writer — acontece nas threads da gravação e este início espera o
 /// veredito delas: é isso que faz "esta máquina não oferece o encoder" chegar
-/// como mensagem, com a seleção ainda na tela e nenhum arquivo em disco
+/// como mensagem, com a região ainda armada e nenhum arquivo em disco
 /// (BR-video-recording-01). Um comando síncrono bloquearia a thread principal
 /// nesse intervalo.
-#[tauri::command]
-pub async fn start_video_recording(
-    app: AppHandle,
-    state: State<'_, RuntimeState>,
-    selection: RegionSelection,
-) -> AppResult<VideoSession> {
-    let context = state.active_selection()?.ok_or_else(|| {
-        AppError::new(
-            "capture_state_changed",
-            "Não existe uma seleção ativa para iniciar a gravação.",
-            true,
-        )
-    })?;
-    if context.mode != CaptureMode::Video {
-        return Err(AppError::new(
-            "invalid_mode",
-            "A seleção atual não foi iniciada para gravar vídeo.",
-            true,
-        ));
-    }
-    if context.target.id != selection.target_id {
-        return Err(AppError::invalid_selection(
-            "A região pertence a outro display ou a uma seleção antiga.",
-        ));
-    }
-    validate_selection(selection.rect, context.target.bounds())?;
-    if state.coordinator.phase()? != CoordinatorPhase::Selecting {
-        return Err(AppError::new(
-            "capture_state_changed",
-            "A seleção deixou de ser a operação ativa.",
-            true,
-        ));
-    }
-
-    // AC-video-recording-17: uma região de lado ímpar grava sem erro; NV12 exige
-    // blocos pares e o ajuste sai daqui, não de uma faixa preta no encoder.
-    let region = video::frame::even_region(selection.rect)?;
-    let storage = storage_settings(&app)?;
+async fn start_video(app: &AppHandle, armed: &ArmedRecording) -> AppResult<VideoSession> {
+    let state = app.state::<RuntimeState>();
+    let region = armed.region;
+    let storage = storage_settings(app)?;
     let captures_dir = PathBuf::from(&storage.capture_directory);
     let retention_ms = storage.retention_ms();
     let (asset_id, path, created_at_ms) = video::reserve_video_file(&captures_dir)?;
 
     let session = VideoSession::new(
-        context.target.id.clone(),
+        armed.target.id.clone(),
         region,
         created_at_ms,
         assets::user_visible_path(&path),
@@ -493,7 +587,7 @@ pub async fn start_video_recording(
     if let Err(error) =
         state.begin_video(session.clone(), Arc::clone(&control), Arc::clone(&audio_control))
     {
-        let _ = state.coordinator.cancel_recording();
+        let _ = state.coordinator.return_to_armed();
         let _ = fs::remove_file(&path);
         return Err(error);
     }
@@ -511,7 +605,7 @@ pub async fn start_video_recording(
         retention_ms,
     );
     let _ = record_video(
-        &app,
+        app,
         &catalog_asset,
         CatalogVideoMetadata {
             region,
@@ -525,7 +619,7 @@ pub async fn start_video_recording(
 
     // RULE-video-recording-07: a interface do app sai da captura antes do
     // primeiro frame, não a cada frame — a gravação é contínua.
-    let chrome_excluded = shell::exclude_chrome_from_capture(&app, &["capture", "recording"]);
+    let chrome_excluded = shell::exclude_chrome_from_capture(app, &["capture", "recording"]);
 
     let (ready_sender, ready_receiver) = mpsc::sync_channel::<AppResult<()>>(1);
     let worker_app = app.clone();
@@ -551,6 +645,7 @@ pub async fn start_video_recording(
                         elapsed_ms: tick.elapsed_ms,
                         bytes_written: tick.bytes_written,
                         disk_warning: tick.disk_warning,
+                        phase: tick.phase,
                         audio_sources: progress_audio.snapshot(),
                     };
                     let _ = progress_app.emit_to("recording", "video-progress", &progress);
@@ -574,13 +669,24 @@ pub async fn start_video_recording(
     let abandoned_item = catalog_asset.id.clone();
     let abandon = |state: &RuntimeState, error: AppError| -> AppError {
         let _ = state.clear_video();
+        let _ = state.coordinator.return_to_armed();
+        // A gravação não chegou a produzir arquivo; o item reservado sai junto.
+        forget_video(app, &abandoned_item);
+        // A região continua armada e o painel mostra o motivo, em vez de a
+        // seleção inteira sumir junto com a mensagem.
+        let _ = shell::show_armed_surfaces(app, armed);
+        error
+    };
+    // Com o worker vivo e já sinalizado para cancelar, é o `finalize_video` dele
+    // que fecha a sessão; a região não pode voltar a ficar armada por baixo.
+    let teardown = |state: &RuntimeState, error: AppError| -> AppError {
+        let _ = state.clear_video();
         let _ = state.coordinator.cancel_recording();
         let _ = state.set_active_selection(None);
-        // A gravação não chegou a produzir arquivo; o item reservado sai junto.
-        forget_video(&app, &abandoned_item);
-        let _ = shell::hide_recording_surfaces(&app);
+        forget_video(app, &abandoned_item);
+        let _ = shell::hide_recording_surfaces(app);
         if state.take_restore_editor().unwrap_or(false) {
-            let _ = shell::show_editor(&app);
+            let _ = shell::show_editor(app);
         }
         error
     };
@@ -596,32 +702,50 @@ pub async fn start_video_recording(
     let ready = tauri::async_runtime::spawn_blocking(move || {
         ready_receiver.recv_timeout(Duration::from_secs(30))
     })
-    .await
-    .map_err(|_| AppError::internal("O worker de gravação foi interrompido."))?;
+    .await;
     match ready {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => return Err(abandon(&state, error)),
+        Ok(Ok(Ok(()))) => {}
+        Ok(Ok(Err(error))) => return Err(abandon(&state, error)),
         Err(_) => {
             let _ = state.signal_video(RECORDING_CANCEL);
-            return Err(abandon(
+            return Err(teardown(
+                &state,
+                AppError::internal("O worker de gravação foi interrompido."),
+            ));
+        }
+        Ok(Err(_)) => {
+            let _ = state.signal_video(RECORDING_CANCEL);
+            return Err(teardown(
                 &state,
                 AppError::capture_unavailable("A gravação de vídeo não iniciou a tempo."),
             ));
         }
     }
 
-    if let Err(error) = shell::show_video_surfaces(&app, chrome_excluded, &context.target, region) {
+    if let Err(error) = shell::show_video_surfaces(app, chrome_excluded, &armed.target, region) {
         let _ = state.signal_video(RECORDING_CANCEL);
-        return Err(abandon(&state, error));
+        return Err(teardown(&state, error));
     }
-    app.emit_to("capture", "video-started", &session)?;
-    app.emit_to("recording", "video-started", &session)?;
+    // A gravação já está rodando: um evento perdido não pode fazer o painel
+    // anunciar falha de uma sessão que o atalho ainda consegue parar.
+    let _ = app.emit_to("capture", "video-started", &session);
+    let _ = app.emit_to("recording", "video-started", &session);
     Ok(session)
 }
 
 #[tauri::command]
 pub fn stop_video_recording(state: State<'_, RuntimeState>) -> AppResult<()> {
     state.signal_video(RECORDING_STOP)
+}
+
+#[tauri::command]
+pub fn pause_video_recording(state: State<'_, RuntimeState>) -> AppResult<()> {
+    state.signal_video(VIDEO_PAUSE_REQUESTED)
+}
+
+#[tauri::command]
+pub fn resume_video_recording(state: State<'_, RuntimeState>) -> AppResult<()> {
+    state.signal_video(VIDEO_RESUME_REQUESTED)
 }
 
 #[tauri::command]
@@ -838,8 +962,8 @@ fn spawn_sequence_worker(
     session: SequenceSession,
     region: PhysicalRect,
     control: Arc<AtomicU8>,
-) -> AppResult<()> {
-    let storage = storage_settings(&app)?;
+    storage: &StorageSettings,
+) {
     let captures_root = PathBuf::from(&storage.capture_directory);
     let retention_ms = storage.retention_ms();
     let sequence_dir = captures_root.join(format!("sequence-{}", session.id));
@@ -868,7 +992,6 @@ fn spawn_sequence_worker(
         });
         let _ = finalize_sequence(&app, outcome, &sequence_dir);
     });
-    Ok(())
 }
 
 fn run_sequence_worker<R: Runtime>(
@@ -1019,18 +1142,6 @@ fn run_sequence_worker<R: Runtime>(
     }
 
     accumulator.finish(SequenceFinishReason::LimitReached, elapsed_ms(started))
-}
-
-fn set_recording_chrome_visible<R: Runtime>(app: &AppHandle<R>, visible: bool) {
-    for label in ["capture", "recording"] {
-        if let Some(window) = app.get_webview_window(label) {
-            if visible {
-                let _ = window.show();
-            } else {
-                let _ = window.hide();
-            }
-        }
-    }
 }
 
 fn sequence_target_available<R: Runtime>(

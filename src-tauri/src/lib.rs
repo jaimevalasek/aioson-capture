@@ -9,6 +9,7 @@ pub mod commands;
 pub mod diagnostics;
 pub mod editor;
 pub mod error;
+pub mod region_frame;
 pub mod review;
 pub mod settings;
 pub mod shell;

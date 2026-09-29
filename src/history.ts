@@ -324,6 +324,10 @@ export class HistoryView {
         async () => { await this.#bridge.beginRecording(); },
         "Selecione a região que será gravada.",
       ),
+      onVideo: () => void this.#run(
+        async () => { await this.#bridge.beginVideoRecording(); },
+        "Selecione a região do vídeo.",
+      ),
     }, signal);
     window.addEventListener("keydown", (event) => {
       // O visualizador é modal: enquanto está aberto ele fica com as setas e com

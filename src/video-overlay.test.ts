@@ -10,6 +10,8 @@ import {
   videoDiskLabel,
   videoDiskWarningCopy,
   videoHudMarkup,
+  videoPauseAction,
+  videoPauseStatus,
 } from "./video-overlay";
 import { recordingHudMarkup } from "./recording-overlay";
 import type { AudioSourceState } from "./models";
@@ -30,6 +32,22 @@ function source(overrides: Partial<AudioSourceState> = {}): AudioSourceState {
 }
 
 describe("video hud", () => {
+  /** AC-video-recording-20: o comando fica pendente até o worker confirmar. */
+  it("names pause, pending and resume states without claiming early success", () => {
+    const markup = videoHudMarkup();
+    expect(markup).toContain('data-action="pause"');
+    expect(markup).toContain('data-action="stop"');
+    expect(markup).toContain('data-action="cancel"');
+    expect(markup).toContain('aria-live="polite"');
+    expect(videoPauseAction("recording")).toBe("Pausar");
+    expect(videoPauseAction("pausing")).toBe("Pausando…");
+    expect(videoPauseStatus("pausing")).toBe("Pausando…");
+    expect(videoPauseAction("paused")).toBe("Continuar");
+    expect(videoPauseStatus("paused")).toContain("congelado");
+    expect(videoPauseStatus("resuming")).toBe("Continuando…");
+    expect(videoPauseStatus("closing")).toContain("Encerrando");
+    expect(videoPauseStatus("recording")).toBeNull();
+  });
   /**
    * AC-video-recording-09 / RULE-video-recording-08: o relógio cresce e não tem
    * denominador. Um "00:12 / 05:00" prometeria um teto que não existe.

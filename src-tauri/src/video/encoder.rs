@@ -15,9 +15,9 @@ use std::path::Path;
 
 use crate::{AppError, AppResult};
 
-/// Cadência alvo. Trinta quadros por segundo é o que faz uma transição de UI
-/// parecer transição em vez de sequência de fotos.
-pub const VIDEO_FRAMES_PER_SECOND: u32 = 30;
+/// Cadência alvo. Vinte quadros por segundo preservam o movimento de UI com
+/// menos quadros para codificar e guardar em cada segundo.
+pub const VIDEO_FRAMES_PER_SECOND: u32 = 20;
 /// Um fragmento por keyframe: a cada dois segundos o arquivo em disco ganha mais
 /// um trecho reproduzível por conta própria.
 pub const VIDEO_KEYFRAME_SECONDS: u32 = 2;
@@ -551,9 +551,8 @@ mod tests {
     fn the_bitrate_follows_the_recorded_area_inside_a_shipping_envelope() {
         // Região pequena: o piso protege a legibilidade do texto.
         assert_eq!(target_bitrate(320, 240, VIDEO_FRAMES_PER_SECOND), 600_000);
-        // 720p: perto de 690 kbps, que dá um minuto bem abaixo dos 10 MB de
-        // AC-video-recording-07 quando a tela é de trabalho.
-        assert_eq!(target_bitrate(1_280, 720, VIDEO_FRAMES_PER_SECOND), 691_200);
+        // O piso preserva a legibilidade mesmo com a cadência reduzida.
+        assert_eq!(target_bitrate(1_280, 720, VIDEO_FRAMES_PER_SECOND), 600_000);
         // Região enorme: o teto evita pedir mais banda do que os mensageiros
         // reproduzem.
         assert_eq!(target_bitrate(3_840, 2_160, VIDEO_FRAMES_PER_SECOND), 4_000_000);

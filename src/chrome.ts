@@ -3,8 +3,8 @@ import type { NativeBridge } from "./native-bridge";
 /**
  * Barra de título desenhada pelo app. A janela principal sobe com
  * `decorations(false)` (ver `src-tauri/src/shell.rs`), então minimizar,
- * maximizar, fechar e arrastar são responsabilidade daqui — e "Nova captura" e
- * "Gravar 30 s" ficam visíveis em todas as telas, que era o ponto.
+ * maximizar, fechar e arrastar são responsabilidade daqui — as três ações de
+ * captura ficam visíveis em todas as telas.
  */
 
 const MINIMIZE_ICON =
@@ -26,6 +26,9 @@ const CAPTURE_ICON =
 /** Câmera de vídeo: a gravação produz uma sequência, não um print. */
 const RECORD_ICON =
   '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="4" width="9.5" height="8" rx="2" /><path d="M10.5 7.2l4.5-2.6v6.8l-4.5-2.6z" /></svg>';
+
+const VIDEO_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="4" width="9.5" height="8" rx="2" /><path d="M10.5 7.2l4.5-2.6v6.8l-4.5-2.6z" /><circle cx="5.7" cy="8" r="1.5" class="chrome-button__record-dot" /></svg>';
 
 export interface WindowControlCopy {
   label: string;
@@ -85,6 +88,7 @@ export function appChromeMarkup(options: AppChromeOptions): string {
       <div class="app-chrome__actions">
         <button class="chrome-button" data-action="chrome-capture" type="button" aria-label="Nova captura" title="Nova captura — selecionar uma região e capturar">${CAPTURE_ICON}</button>
         <button class="chrome-button" data-action="chrome-recording" type="button" aria-label="Gravar 30 s" title="Gravar 30 s — selecionar uma região e gravar a sequência">${RECORD_ICON}</button>
+        <button class="chrome-button chrome-button--video" data-action="chrome-video" type="button" aria-label="Gravar vídeo" title="Gravar vídeo MP4 — selecionar uma região">${VIDEO_ICON}<span>Gravar vídeo</span></button>
       </div>
       ${controls}
     </div>
@@ -94,6 +98,7 @@ export function appChromeMarkup(options: AppChromeOptions): string {
 export interface AppChromeHandlers {
   onCapture: () => void;
   onRecord: () => void;
+  onVideo: () => void;
 }
 
 /**
@@ -138,6 +143,9 @@ export function wireAppChrome(
         return;
       case "chrome-recording":
         handlers.onRecord();
+        return;
+      case "chrome-video":
+        handlers.onVideo();
         return;
       case "window-minimize":
         void bridge.windowMinimize().catch(() => undefined);

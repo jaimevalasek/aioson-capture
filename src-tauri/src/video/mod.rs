@@ -44,6 +44,7 @@ pub struct VideoSession {
     pub region: PhysicalRect,
     pub started_at_ms: u64,
     pub path: String,
+    pub phase: VideoPhase,
 }
 
 impl VideoSession {
@@ -59,6 +60,29 @@ impl VideoSession {
             region,
             started_at_ms,
             path,
+            phase: VideoPhase::Recording,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoPhase {
+    Recording,
+    Pausing,
+    Paused,
+    Resuming,
+    Closing,
+}
+
+impl VideoPhase {
+    pub fn from_control(signal: u8) -> Self {
+        match signal {
+            crate::shell::VIDEO_PAUSE_REQUESTED => Self::Pausing,
+            crate::shell::VIDEO_PAUSED => Self::Paused,
+            crate::shell::VIDEO_RESUME_REQUESTED => Self::Resuming,
+            crate::shell::RECORDING_STOP | crate::shell::RECORDING_CANCEL => Self::Closing,
+            _ => Self::Recording,
         }
     }
 }
@@ -173,6 +197,7 @@ pub struct VideoTick {
     pub elapsed_ms: u64,
     pub bytes_written: u64,
     pub disk_warning: bool,
+    pub phase: VideoPhase,
 }
 
 /// Custo da gravação ao vivo. Sem teto de duração, é este o feedback que
@@ -186,6 +211,7 @@ pub struct VideoProgress {
     pub bytes_written: u64,
     /// Disco entrando na faixa de risco; a gravação continua até o piso.
     pub disk_warning: bool,
+    pub phase: VideoPhase,
     /// Fontes de áudio ativas, indisponíveis ou silenciadas
     /// (AC-video-recording-05 e AC-video-recording-09).
     pub audio_sources: Vec<AudioSourceState>,

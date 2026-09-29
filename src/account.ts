@@ -161,6 +161,7 @@ export class AccountView {
     wireAppChrome(this.#root, this.#bridge, {
       onCapture: () => void this.#bridge.beginRegionCapture().catch(() => undefined),
       onRecord: () => void this.#bridge.beginRecording().catch(() => undefined),
+      onVideo: () => void this.#bridge.beginVideoRecording().catch(() => undefined),
     }, signal);
     if (initial !== null) {
       this.#state = initial;

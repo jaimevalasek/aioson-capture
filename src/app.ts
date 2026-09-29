@@ -1,4 +1,5 @@
 import type { AppSurface } from "./models";
+import { mountArmedHud } from "./armed-overlay";
 import { mountCaptureOverlay } from "./capture-overlay";
 import { isNativeRuntime, nativeBridge, type NativeBridge } from "./native-bridge";
 import { mountQuickLauncher } from "./quick-launcher";
@@ -65,31 +66,51 @@ function renderPlayPreview(root: HTMLElement): void {
  * pré-aquecida muito antes de qualquer gravação começar — e desmontar e remontar
  * a cada gravação recriaria os listeners a cada ciclo.
  */
+export type RecordingPanel = "armed" | "sequence" | "video";
+
 export function mountRecordingSurface(root: HTMLElement, bridge: NativeBridge): void {
   root.replaceChildren();
+  const armedHost = document.createElement("div");
   const sequenceHost = document.createElement("div");
   const videoHost = document.createElement("div");
+  armedHost.hidden = true;
   videoHost.hidden = true;
-  root.append(sequenceHost, videoHost);
+  root.append(armedHost, sequenceHost, videoHost);
 
+  // O painel armado vem antes dos HUDs de gravação: a região é marcada, e só
+  // o Iniciar (botão, Enter ou atalho do modo) troca para o HUD do modo.
+  const armedHud = mountArmedHud(armedHost, bridge);
   mountRecordingHud(sequenceHost, bridge);
   mountVideoHud(videoHost, bridge);
 
-  const show = (video: boolean): void => {
-    sequenceHost.hidden = video;
-    videoHost.hidden = !video;
+  const show = (panel: RecordingPanel): void => {
+    armedHost.hidden = panel !== "armed";
+    sequenceHost.hidden = panel !== "sequence";
+    videoHost.hidden = panel !== "video";
+    armedHud.setActive(panel === "armed");
   };
 
-  void bridge.onSequenceStarted(() => show(false));
-  void bridge.onVideoStarted(() => show(true));
+  void bridge.onRecordingArmed((armed) => {
+    show("armed");
+    armedHud.arm(armed);
+  });
+  void bridge.onRecordingDisarmed(() => show("sequence"));
+  void bridge.onSequenceStarted(() => show("sequence"));
+  void bridge.onVideoStarted(() => show("video"));
   // Depois de encerrar, a janela volta ao HUD de sequência: é o estado neutro,
   // e a janela é escondida pelo backend logo em seguida de qualquer forma.
-  void bridge.onVideoFinished(() => show(false));
+  void bridge.onVideoFinished(() => show("sequence"));
 
-  // A janela pode ser reaberta com uma gravação já em curso.
-  void bridge
-    .activeVideoSession()
-    .then((session) => show(session !== null))
+  // A janela pode ser reaberta com uma região armada ou uma gravação em curso.
+  void Promise.all([bridge.activeArmedRecording(), bridge.activeVideoSession()])
+    .then(([armed, session]) => {
+      if (armed !== null) {
+        show("armed");
+        armedHud.arm(armed);
+      } else {
+        show(session !== null ? "video" : "sequence");
+      }
+    })
     .catch(() => undefined);
 }
 

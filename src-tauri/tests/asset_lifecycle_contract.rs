@@ -449,7 +449,8 @@ fn the_configured_retention_treats_video_and_png_identically() {
     assert!(!PathBuf::from(&video.path).exists());
 }
 
-/// BR-video-recording-11: o app cai durante a gravação. Ao reabrir, o parcial
+/// AC-video-recording-23 / BR-video-recording-11: o app cai durante a gravação
+/// ou pausa. Ao reabrir, o parcial
 /// continua no histórico, dizendo o que aconteceu — e uma gravação que não
 /// chegou a produzir arquivo simplesmente some.
 #[test]

@@ -117,6 +117,8 @@ export class VideoReadyView {
           void this.#bridge.beginRegionCapture().catch((error: unknown) => this.#report(error)),
         onRecord: () =>
           void this.#bridge.beginRecording().catch((error: unknown) => this.#report(error)),
+        onVideo: () =>
+          void this.#bridge.beginVideoRecording().catch((error: unknown) => this.#report(error)),
       },
       signal,
     );

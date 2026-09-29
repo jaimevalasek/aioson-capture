@@ -1,4 +1,4 @@
-import type { AudioSource, AudioSourceState, VideoProgress, VideoSession } from "./models";
+import type { AudioSource, AudioSourceState, VideoPhase, VideoProgress, VideoSession } from "./models";
 import type { NativeBridge } from "./native-bridge";
 import { NativeBridgeError } from "./native-bridge";
 
@@ -87,6 +87,20 @@ export function videoClosingCopy(closing: VideoClosing): string {
     : "Parando… fechando o arquivo de vídeo.";
 }
 
+export function videoPauseAction(phase: VideoPhase): string {
+  if (phase === "paused" || phase === "resuming") return "Continuar";
+  if (phase === "pausing") return "Pausando…";
+  return "Pausar";
+}
+
+export function videoPauseStatus(phase: VideoPhase): string | null {
+  if (phase === "pausing") return "Pausando…";
+  if (phase === "resuming") return "Continuando…";
+  if (phase === "paused") return "Pausado · tempo gravado congelado";
+  if (phase === "closing") return "Encerrando a gravação…";
+  return null;
+}
+
 /**
  * Aviso de disco. Aparece antes de o disco encher, porque a gravação encerra
  * sozinha no piso e o operador precisa da chance de agir antes disso
@@ -113,6 +127,7 @@ export function videoHudMarkup(): string {
       </div>
       <div class="recording-actions">
         <button class="button button--ghost" data-action="cancel" type="button">Cancelar</button>
+        <button class="button button--ghost" data-action="pause" type="button">Pausar</button>
         <button class="button button--primary" data-action="stop" type="button">Parar</button>
       </div>
       <p data-role="status" aria-live="polite"></p>
@@ -132,6 +147,7 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
   let sources: AudioSourceState[] = [];
   let stopHotkey: string | null = null;
   let closing: VideoClosing | null = null;
+  let phase: VideoPhase = "recording";
   let failure: string | null = null;
 
   // Mesma disciplina do HUD de sequência: a estrutura é montada uma vez e o
@@ -147,6 +163,7 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
   const statusNode = root.querySelector<HTMLElement>('[data-role="status"]');
   const stopButton = root.querySelector<HTMLButtonElement>('[data-action="stop"]');
   const cancelButton = root.querySelector<HTMLButtonElement>('[data-action="cancel"]');
+  const pauseButton = root.querySelector<HTMLButtonElement>('[data-action="pause"]');
 
   const paintAudio = (): void => {
     if (audioNode === null) return;
@@ -191,6 +208,12 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
       statusNode.textContent = videoClosingCopy(closing);
       return;
     }
+    const pauseStatus = videoPauseStatus(phase);
+    if (pauseStatus !== null) {
+      statusNode.dataset.tone = "neutral";
+      statusNode.textContent = pauseStatus;
+      return;
+    }
     if (diskWarning) {
       statusNode.dataset.tone = "warning";
       statusNode.textContent = videoDiskWarningCopy();
@@ -207,7 +230,8 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
 
   const paint = (): void => {
     if (hud !== null) {
-      hud.dataset.state = closing === null ? "recording" : "closing";
+      hud.dataset.state = closing === null ? phase : "closing";
+      hud.setAttribute("aria-label", phase === "paused" ? "Gravação de vídeo pausada" : "Gravação de vídeo em andamento");
       hud.dataset.disk = diskWarning ? "warning" : "ok";
     }
     if (clockNode !== null) {
@@ -217,11 +241,16 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
       diskNode.textContent = videoDiskLabel(bytesWritten);
     }
     if (stopButton !== null) {
-      stopButton.disabled = closing !== null;
+      stopButton.disabled = closing !== null || phase === "closing";
       stopButton.textContent = closing === null ? "Parar" : "Parando…";
     }
     if (cancelButton !== null) {
-      cancelButton.disabled = closing !== null;
+      cancelButton.disabled = closing !== null || phase === "closing";
+    }
+    if (pauseButton !== null) {
+      pauseButton.disabled = closing !== null || phase === "pausing" || phase === "resuming" || phase === "closing";
+      pauseButton.textContent = videoPauseAction(phase);
+      pauseButton.setAttribute("aria-label", pauseButton.textContent);
     }
     paintAudio();
     paintStatus();
@@ -249,9 +278,26 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
     paint();
     void bridge.cancelVideoRecording().catch(report);
   });
+  pauseButton?.addEventListener("click", () => {
+    if (closing !== null || phase === "pausing" || phase === "resuming") return;
+    const resume = phase === "paused";
+    phase = resume ? "resuming" : "pausing";
+    failure = null;
+    paint();
+    void (resume ? bridge.resumeVideoRecording() : bridge.pauseVideoRecording())
+      .catch(async (error: unknown) => {
+        try {
+          phase = (await bridge.activeVideoSession())?.phase ?? "closing";
+        } catch {
+          phase = "closing";
+        }
+        report(error);
+      });
+  });
 
   void bridge.onVideoStarted((nextSession) => {
     session = nextSession;
+    phase = nextSession.phase;
     elapsedMs = 0;
     bytesWritten = 0;
     diskWarning = false;
@@ -268,11 +314,16 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
     bytesWritten = progress.bytesWritten;
     diskWarning = progress.diskWarning;
     sources = progress.audioSources;
+    if (closing === null && !(phase === "pausing" && progress.phase === "recording")
+      && !(phase === "resuming" && progress.phase === "paused")) {
+      phase = progress.phase;
+    }
     paint();
   });
 
   void bridge.onVideoFinished(() => {
     session = null;
+    phase = "recording";
     elapsedMs = 0;
     bytesWritten = 0;
     diskWarning = false;
@@ -293,6 +344,7 @@ export function mountVideoHud(root: HTMLElement, bridge: NativeBridge): void {
     .then((activeSession) => {
       if (activeSession !== null && session === null) {
         session = activeSession;
+        phase = activeSession.phase;
         paint();
       }
     })

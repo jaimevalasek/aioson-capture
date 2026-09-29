@@ -53,10 +53,11 @@ use crate::{
         geometry::{DisplayRotation, PhysicalRect},
         windows_dxgi,
     },
-    shell::{RECORDING_CANCEL, RECORDING_RUNNING},
+    shell::{RECORDING_CANCEL, RECORDING_RUNNING, RECORDING_STOP, VIDEO_PAUSED,
+        VIDEO_PAUSE_REQUESTED, VIDEO_RESUME_REQUESTED},
     video::{
         AudioControl, PosterFrame, VIDEO_DISK_FLOOR_BYTES, VIDEO_DISK_WARNING_BYTES,
-        VideoFinishReason, VideoRunReport, VideoTick,
+        VideoFinishReason, VideoPhase, VideoRunReport, VideoTick,
         audio::AudioCapture,
         cursor::{CursorShape, CursorShapeKind, CursorState, composite_cursor},
         encoder::{
@@ -89,6 +90,8 @@ enum EncoderCommand {
         timestamp_100ns: i64,
         duration_100ns: i64,
     },
+    Pause(mpsc::Sender<()>),
+    Resume(mpsc::Sender<()>),
 }
 
 enum AcquireOutcome {
@@ -394,8 +397,41 @@ fn free_disk_bytes(path: &Path) -> Option<u64> {
     Some(free)
 }
 
-fn elapsed_100ns(started: Instant) -> i64 {
-    i64::try_from(started.elapsed().as_nanos() / 100).unwrap_or(i64::MAX)
+struct ActiveClock {
+    started: Instant,
+    paused_total: Duration,
+    paused_at: Option<Instant>,
+}
+
+impl ActiveClock {
+    fn new() -> Self {
+        Self { started: Instant::now(), paused_total: Duration::ZERO, paused_at: None }
+    }
+
+    fn pause_at(&mut self, now: Instant) {
+        self.paused_at = Some(now);
+    }
+
+    fn resume_at(&mut self, now: Instant) {
+        if let Some(paused_at) = self.paused_at.take() {
+            self.paused_total += now.duration_since(paused_at);
+        }
+    }
+
+    fn elapsed_at(&self, now: Instant) -> Duration {
+        self.paused_at.unwrap_or(now).duration_since(self.started)
+            .saturating_sub(self.paused_total)
+    }
+
+    fn elapsed(&self) -> Duration { self.elapsed_at(Instant::now()) }
+
+    fn elapsed_100ns(&self) -> i64 {
+        i64::try_from(self.elapsed().as_nanos() / 100).unwrap_or(i64::MAX)
+    }
+
+    fn elapsed_ms(&self) -> u64 {
+        u64::try_from(self.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
 }
 
 /// Loop do encoder. É o dono exclusivo do sink writer **e das fontes de áudio**:
@@ -435,16 +471,27 @@ fn encode_loop(
 
     // As fontes abrem depois do `ready`: uma fonte ausente nunca pode atrasar
     // nem impedir o início da gravação (RULE-video-recording-03).
-    let mut sources = AudioCapture::start(&audio_control);
+    let mut sources = Some(AudioCapture::start(&audio_control));
 
     let mut audio_frames_written = 0_u64;
     let mut failure = None;
-    while let Ok(EncoderCommand::Frame {
-        nv12,
-        timestamp_100ns,
-        duration_100ns,
-    }) = commands.recv()
-    {
+    while let Ok(command) = commands.recv() {
+        let (nv12, timestamp_100ns, duration_100ns) = match command {
+            EncoderCommand::Pause(ack) => {
+                // A fila ordenada garante que todos os quadros anteriores já
+                // consumiram o áudio correspondente antes de fechar o WASAPI.
+                drop(sources.take());
+                let _ = ack.send(());
+                continue;
+            }
+            EncoderCommand::Resume(ack) => {
+                sources = Some(AudioCapture::start(&audio_control));
+                let _ = ack.send(());
+                continue;
+            }
+            EncoderCommand::Frame { nv12, timestamp_100ns, duration_100ns } =>
+                (nv12, timestamp_100ns, duration_100ns),
+        };
         if let Err(error) = encoder.write_video(&nv12, timestamp_100ns, duration_100ns) {
             failure = Some(error);
             break;
@@ -452,7 +499,8 @@ fn encode_loop(
         let target = audio_frames_until(timestamp_100ns.saturating_add(duration_100ns));
         if target > audio_frames_written {
             let count = target - audio_frames_written;
-            let pcm = sources.take_pcm(usize::try_from(count).unwrap_or(0), &audio_control);
+            let pcm = sources.as_mut().expect("audio source open while recording")
+                .take_pcm(usize::try_from(count).unwrap_or(0), &audio_control);
             debug_assert_eq!(pcm.len(), pcm_len_for_frames(count));
             let start = i64::try_from(
                 audio_frames_written * (HUNDRED_NANOS_PER_SECOND as u64)
@@ -552,7 +600,7 @@ pub fn run(
         return None;
     }
 
-    let started = Instant::now();
+    let mut clock = ActiveClock::new();
     // Último desktop conhecido. Entre duas mudanças de tela ele é reaproveitado:
     // é o que mantém a linha do tempo contínua quando nada se mexe e durante um
     // prompt de UAC, em vez de abrir um buraco no vídeo.
@@ -566,6 +614,7 @@ pub fn run(
         }
     };
     let mut pending: Option<(Vec<u8>, i64)> = None;
+    let mut resume_boundary: Option<i64> = None;
     let mut last_slot: i64 = -1;
     let mut frame_count = 0_u64;
     let mut reason = VideoFinishReason::Stopped;
@@ -580,16 +629,94 @@ pub fn run(
             reason = VideoFinishReason::Cancelled;
             break;
         }
-        if signal != RECORDING_RUNNING {
-            // Só resta `RECORDING_STOP`; parar preserva o arquivo.
+        if signal == RECORDING_STOP {
             break;
         }
 
-        let slot = timeline_slot(elapsed_100ns(started), VIDEO_FRAMES_PER_SECOND);
+        if signal == VIDEO_PAUSE_REQUESTED {
+            clock.pause_at(Instant::now());
+            let boundary = clock.elapsed_100ns();
+            if let Some((buffer, buffered_at)) = pending.take() {
+                // Uma pausa antes do primeiro quadro completo não publica um
+                // MP4 vazio. Com conteúdo anterior, a última fração fecha o trecho.
+                if frame_count > 0 || boundary >= HUNDRED_NANOS_PER_SECOND / i64::from(VIDEO_FRAMES_PER_SECOND) {
+                    if frames.send(EncoderCommand::Frame {
+                        nv12: buffer,
+                        timestamp_100ns: buffered_at,
+                        duration_100ns: frame_duration(buffered_at, boundary),
+                    }).is_err() {
+                        reason = VideoFinishReason::Interrupted("O encoder encerrou durante a pausa.".to_string());
+                        break;
+                    }
+                    frame_count += 1;
+                }
+            }
+            let (ack_sender, ack_receiver) = mpsc::channel();
+            if frames.send(EncoderCommand::Pause(ack_sender)).is_err() || ack_receiver.recv().is_err() {
+                reason = VideoFinishReason::Interrupted("O encoder não confirmou a pausa.".to_string());
+                break;
+            }
+            let _ = control.compare_exchange(VIDEO_PAUSE_REQUESTED, VIDEO_PAUSED, Ordering::SeqCst, Ordering::SeqCst);
+            on_tick(VideoTick {
+                elapsed_ms: clock.elapsed_ms(),
+                bytes_written: std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
+                disk_warning,
+                phase: VideoPhase::from_control(control.load(Ordering::SeqCst)),
+            });
+            continue;
+        }
+        if signal == VIDEO_PAUSED {
+            if last_progress.elapsed() >= PROGRESS_INTERVAL {
+                last_progress = Instant::now();
+                on_tick(VideoTick {
+                    elapsed_ms: clock.elapsed_ms(),
+                    bytes_written: std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
+                    disk_warning,
+                    phase: VideoPhase::Paused,
+                });
+            }
+            thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+        if signal == VIDEO_RESUME_REQUESTED {
+            match duplication.prime(region) {
+                Ok((next_local, next_desktop, next_cursor)) => {
+                    local = next_local;
+                    desktop = Some(next_desktop);
+                    cursor = next_cursor;
+                }
+                Err(error) => {
+                    reason = VideoFinishReason::TargetLost(error.message);
+                    break;
+                }
+            }
+            let (ack_sender, ack_receiver) = mpsc::channel();
+            if frames.send(EncoderCommand::Resume(ack_sender)).is_err() || ack_receiver.recv().is_err() {
+                reason = VideoFinishReason::Interrupted("O encoder não confirmou a retomada.".to_string());
+                break;
+            }
+            if control.compare_exchange(VIDEO_RESUME_REQUESTED, RECORDING_RUNNING, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                clock.resume_at(Instant::now());
+                // Um desktop novo precisa substituir o quadro anterior mesmo
+                // quando nenhum pixel mudar depois da retomada.
+                resume_boundary = Some(clock.elapsed_100ns());
+                last_slot = timeline_slot(clock.elapsed_100ns(), VIDEO_FRAMES_PER_SECOND) - 1;
+            }
+            on_tick(VideoTick {
+                elapsed_ms: clock.elapsed_ms(),
+                bytes_written: std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
+                disk_warning,
+                phase: VideoPhase::from_control(control.load(Ordering::SeqCst)),
+            });
+            continue;
+        }
+
+        let slot = timeline_slot(clock.elapsed_100ns(), VIDEO_FRAMES_PER_SECOND);
 
         if slot > last_slot {
             last_slot = slot;
-            let timestamp = slot_timestamp(slot, VIDEO_FRAMES_PER_SECOND);
+            let timestamp = resume_boundary.take()
+                .map_or_else(|| slot_timestamp(slot, VIDEO_FRAMES_PER_SECOND), |boundary| boundary);
             if let Some((buffer, buffered_at)) = pending.take() {
                 let command = EncoderCommand::Frame {
                     nv12: buffer,
@@ -601,9 +728,10 @@ pub fn run(
                     // Encoder atrasado: o quadro deste slot é descartado e o
                     // anterior segue pendente, ganhando a duração do buraco. O
                     // vídeo perde suavidade e não perde tempo.
-                    Err(TrySendError::Full(EncoderCommand::Frame { nv12, .. })) => {
-                        pending = Some((nv12, buffered_at));
-                    }
+                    Err(TrySendError::Full(command)) => match command {
+                        EncoderCommand::Frame { nv12, .. } => pending = Some((nv12, buffered_at)),
+                        _ => unreachable!("the capture worker only tries to send frames here"),
+                    },
                     Err(TrySendError::Disconnected(_)) => {
                         reason = VideoFinishReason::Interrupted(
                             "O encoder encerrou durante a gravação.".to_string(),
@@ -627,7 +755,7 @@ pub fn run(
         }
 
         let next_slot_at = slot_timestamp(last_slot + 1, VIDEO_FRAMES_PER_SECOND);
-        let wait_100ns = next_slot_at.saturating_sub(elapsed_100ns(started)).max(0);
+        let wait_100ns = next_slot_at.saturating_sub(clock.elapsed_100ns()).max(0);
         let timeout_ms =
             u32::try_from(wait_100ns / 10_000).unwrap_or(0).min(ACQUIRE_TIMEOUT_CEILING_MS);
 
@@ -671,14 +799,15 @@ pub fn run(
         if last_progress.elapsed() >= PROGRESS_INTERVAL {
             last_progress = Instant::now();
             on_tick(VideoTick {
-                elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                elapsed_ms: clock.elapsed_ms(),
                 bytes_written: std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
                 disk_warning,
+                phase: VideoPhase::from_control(control.load(Ordering::SeqCst)),
             });
         }
     }
 
-    let final_100ns = elapsed_100ns(started);
+    let final_100ns = clock.elapsed_100ns();
     if reason != VideoFinishReason::Cancelled
         && let Some((buffer, buffered_at)) = pending.take()
     {
@@ -715,9 +844,29 @@ pub fn run(
     });
 
     Some(VideoRunReport {
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        duration_ms: clock.elapsed_ms(),
         frame_count,
         reason,
         poster,
     })
+}
+
+#[cfg(test)]
+mod pause_tests {
+    use super::*;
+
+    /// AC-video-recording-21: duas pausas longas não entram no PTS nem no
+    /// relatório usado pelo HUD, pelo resultado e pelo catálogo.
+    #[test]
+    fn active_clock_joins_recorded_segments_without_paused_wall_time() {
+        let start = Instant::now();
+        let mut clock = ActiveClock { started: start, paused_total: Duration::ZERO, paused_at: None };
+        clock.pause_at(start + Duration::from_secs(5));
+        assert_eq!(clock.elapsed_at(start + Duration::from_secs(15)), Duration::from_secs(5));
+        clock.resume_at(start + Duration::from_secs(15));
+        clock.pause_at(start + Duration::from_secs(18));
+        assert_eq!(clock.elapsed_at(start + Duration::from_secs(28)), Duration::from_secs(8));
+        clock.resume_at(start + Duration::from_secs(28));
+        assert_eq!(clock.elapsed_at(start + Duration::from_secs(33)), Duration::from_secs(13));
+    }
 }

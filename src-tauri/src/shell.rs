@@ -18,11 +18,12 @@ use crate::{
     account::{self, AccountRuntime, SessionState},
     assets::HotkeySettings,
     capture::{
-        CaptureAsset,
-        geometry::PhysicalRect,
+        self, CaptureAsset,
+        geometry::{PhysicalRect, RgbaFrame},
         sequence::{SequenceReview, SequenceSession},
     },
     commands,
+    region_frame::{self, FrameTone},
     video::{AudioControl, VideoResult, VideoSession},
 };
 
@@ -31,6 +32,10 @@ use crate::{
 pub enum CoordinatorPhase {
     Idle,
     Selecting,
+    /// Região escolhida para gravar, esperando o operador iniciar. A gravação
+    /// não começa sozinha ao soltar o mouse: o operador prepara a tela e só
+    /// então inicia pelo atalho do modo, pelo Enter ou pelo botão do painel.
+    Armed,
     Recording,
     Review,
 }
@@ -52,6 +57,58 @@ pub struct CaptureSelectionContext {
     /// Tab quando existe outro display para onde ir.
     #[serde(default = "single_display")]
     pub display_count: usize,
+    /// Imagem congelada do display, capturada antes de o overlay aparecer. O
+    /// overlay a pinta como fundo opaco: a seleção deixa de depender da
+    /// transparência da janela, que em alguns monitores vira tela preta.
+    #[serde(default)]
+    pub backdrop: Option<BackdropInfo>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackdropInfo {
+    pub id: u64,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Imagem congelada da seleção ativa. Também é a fonte do screenshot: o PNG sai
+/// exatamente do que o operador viu ao arrastar.
+#[derive(Debug, Clone)]
+pub struct SelectionBackdrop {
+    pub id: u64,
+    pub target_id: String,
+    pub frame: Arc<RgbaFrame>,
+}
+
+impl SelectionBackdrop {
+    /// Onde `region` (coordenadas de desktop) cai dentro desta imagem.
+    ///
+    /// `None` quando a imagem não é do display da seleção ou não o cobre
+    /// inteiro: aí o screenshot volta a ser capturado da tela ao vivo.
+    pub fn local_region(&self, target: &CaptureTarget, region: PhysicalRect) -> Option<PhysicalRect> {
+        if self.target_id != target.id
+            || self.frame.width != target.width
+            || self.frame.height != target.height
+        {
+            return None;
+        }
+        Some(PhysicalRect {
+            x: region.x.checked_sub(target.origin_x)?,
+            y: region.y.checked_sub(target.origin_y)?,
+            width: region.width,
+            height: region.height,
+        })
+    }
+}
+
+/// Gravação armada: região e display definidos, worker ainda não iniciado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArmedRecording {
+    pub mode: CaptureMode,
+    pub target: CaptureTarget,
+    pub region: PhysicalRect,
 }
 
 fn single_display() -> usize {
@@ -61,6 +118,9 @@ fn single_display() -> usize {
 pub const RECORDING_RUNNING: u8 = 0;
 pub const RECORDING_STOP: u8 = 1;
 pub const RECORDING_CANCEL: u8 = 2;
+pub const VIDEO_PAUSE_REQUESTED: u8 = 3;
+pub const VIDEO_PAUSED: u8 = 4;
+pub const VIDEO_RESUME_REQUESTED: u8 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartDecision {
@@ -112,7 +172,7 @@ impl CaptureCoordinator {
     pub fn request_selection(&self) -> AppResult<StartDecision> {
         let mut phase = lock(&self.phase)?;
         match *phase {
-            CoordinatorPhase::Selecting | CoordinatorPhase::Recording => {
+            CoordinatorPhase::Selecting | CoordinatorPhase::Armed | CoordinatorPhase::Recording => {
                 Ok(StartDecision::FocusExisting(*phase))
             }
             CoordinatorPhase::Idle | CoordinatorPhase::Review => {
@@ -135,7 +195,9 @@ impl CaptureCoordinator {
         Ok(())
     }
 
-    pub fn start_recording(&self) -> AppResult<()> {
+    /// Seleção concluída para um modo com duração: a região fica marcada na tela
+    /// e o worker só nasce quando o operador iniciar.
+    pub fn arm_recording(&self) -> AppResult<()> {
         let mut phase = lock(&self.phase)?;
         if *phase != CoordinatorPhase::Selecting {
             return Err(AppError::new(
@@ -144,7 +206,30 @@ impl CaptureCoordinator {
                 true,
             ));
         }
+        *phase = CoordinatorPhase::Armed;
+        Ok(())
+    }
+
+    pub fn start_recording(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if !matches!(*phase, CoordinatorPhase::Selecting | CoordinatorPhase::Armed) {
+            return Err(AppError::new(
+                "capture_state_changed",
+                "A seleção deixou de ser a operação ativa.",
+                true,
+            ));
+        }
         *phase = CoordinatorPhase::Recording;
+        Ok(())
+    }
+
+    /// O início falhou antes de existir gravação: a região continua armada para
+    /// o operador tentar de novo ou cancelar.
+    pub fn return_to_armed(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase == CoordinatorPhase::Recording {
+            *phase = CoordinatorPhase::Armed;
+        }
         Ok(())
     }
 
@@ -171,7 +256,7 @@ impl CaptureCoordinator {
 
     pub fn cancel_selection(&self) -> AppResult<()> {
         let mut phase = lock(&self.phase)?;
-        if *phase == CoordinatorPhase::Selecting {
+        if matches!(*phase, CoordinatorPhase::Selecting | CoordinatorPhase::Armed) {
             *phase = CoordinatorPhase::Idle;
         }
         Ok(())
@@ -199,9 +284,40 @@ pub struct RuntimeState {
     /// Geração da seleção ativa: o thread que segue o cursor entre displays
     /// termina quando outra seleção assume, evitando dois seguidores vivos.
     selection_epoch: AtomicU64,
+    backdrop: Mutex<Option<SelectionBackdrop>>,
+    backdrop_counter: AtomicU64,
+    armed: Mutex<Option<ArmedRecording>>,
 }
 
 impl RuntimeState {
+    pub fn backdrop(&self) -> AppResult<Option<SelectionBackdrop>> {
+        Ok(lock(&self.backdrop)?.clone())
+    }
+
+    pub fn set_backdrop(&self, backdrop: Option<SelectionBackdrop>) -> AppResult<()> {
+        *lock(&self.backdrop)? = backdrop;
+        Ok(())
+    }
+
+    pub fn next_backdrop_id(&self) -> u64 {
+        self.backdrop_counter.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn armed(&self) -> AppResult<Option<ArmedRecording>> {
+        Ok(lock(&self.armed)?.clone())
+    }
+
+    pub fn set_armed(&self, armed: Option<ArmedRecording>) -> AppResult<()> {
+        *lock(&self.armed)? = armed;
+        Ok(())
+    }
+
+    /// Retira a gravação armada de uma vez: atalho e botão apertados quase
+    /// juntos não disparam dois workers.
+    pub fn take_armed(&self) -> AppResult<Option<ArmedRecording>> {
+        Ok(lock(&self.armed)?.take())
+    }
+
     pub fn active_selection(&self) -> AppResult<Option<CaptureSelectionContext>> {
         Ok(lock(&self.active_selection)?.clone())
     }
@@ -282,7 +398,13 @@ impl RuntimeState {
     }
 
     pub fn active_video(&self) -> AppResult<Option<VideoSession>> {
-        Ok(lock(&self.active_video)?.clone())
+        let mut session = lock(&self.active_video)?.clone();
+        if let Some(active) = session.as_mut() {
+            if let Some(phase) = self.video_phase()? {
+                active.phase = phase;
+            }
+        }
+        Ok(session)
     }
 
     pub fn begin_sequence(
@@ -335,7 +457,16 @@ impl RuntimeState {
     }
 
     pub fn signal_video(&self, signal: u8) -> AppResult<()> {
-        signal_control(&self.video_control, signal)
+        let control = lock(&self.video_control)?.clone().ok_or_else(|| {
+            AppError::new("recording_not_active", "Não existe uma gravação ativa.", true)
+        })?;
+        signal_video_control(&control, signal)
+    }
+
+    pub fn video_phase(&self) -> AppResult<Option<crate::video::VideoPhase>> {
+        Ok(lock(&self.video_control)?.as_ref().map(|control| {
+            crate::video::VideoPhase::from_control(control.load(Ordering::SeqCst))
+        }))
     }
 
     /// Encerra a gravação ativa, seja ela qual for. O fechamento da janela e o
@@ -439,6 +570,24 @@ fn signal_control(slot: &Mutex<Option<Arc<AtomicU8>>>, signal: u8) -> AppResult<
     Ok(())
 }
 
+pub fn signal_video_control(control: &AtomicU8, signal: u8) -> AppResult<()> {
+    loop {
+        let current = control.load(Ordering::SeqCst);
+        let allowed = match signal {
+            VIDEO_PAUSE_REQUESTED => current == RECORDING_RUNNING,
+            VIDEO_RESUME_REQUESTED => current == VIDEO_PAUSED,
+            RECORDING_STOP | RECORDING_CANCEL => !matches!(current, RECORDING_STOP | RECORDING_CANCEL),
+            _ => false,
+        };
+        if !allowed {
+            return Err(AppError::new("recording_transition_unavailable", "A gravação já mudou de estado. Aguarde a atualização do painel.", true));
+        }
+        if control.compare_exchange(current, signal, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            return Ok(());
+        }
+    }
+}
+
 /// Marca o HUD de gravação como invisível para as APIs de captura, mantendo-o visível
 /// para o usuário. É o que permite parar de esconder/mostrar a janela a cada sondagem.
 /// Retorna `false` quando o sistema não aceita a exclusão (Windows anterior ao 10 2004),
@@ -493,22 +642,27 @@ pub fn run() {
                 let _ = show_launcher(app, "screenshot");
             } else if shortcut == &screenshot {
                 let _ = begin_selection(app, CaptureMode::Screenshot);
-            } else if shortcut == &recording {
-                // A mesma tecla para a gravação: durante a captura o HUD pode estar
-                // atrás de outra janela e o botão Parar fora de alcance.
-                if state.active_sequence().ok().flatten().is_some() {
-                    let _ = state.signal_sequence(RECORDING_STOP);
+            } else if shortcut == &recording || shortcut == &video {
+                let mode = if shortcut == &video {
+                    CaptureMode::Video
                 } else {
-                    let _ = begin_selection(app, CaptureMode::Recording);
-                }
-            } else if shortcut == &video {
-                // BR-video-recording-09: o atalho de vídeo encerra a gravação em
-                // curso, como o de sequência já faz. Sem teto de duração é o
-                // gesto de parar mais confiável que existe.
-                if state.active_video().ok().flatten().is_some() {
-                    let _ = state.signal_video(RECORDING_STOP);
-                } else {
-                    let _ = begin_selection(app, CaptureMode::Video);
+                    CaptureMode::Recording
+                };
+                let recording_active = match mode {
+                    CaptureMode::Video => state.active_video().ok().flatten().is_some(),
+                    _ => state.active_sequence().ok().flatten().is_some(),
+                };
+                match duration_hotkey_action(mode, recording_active, armed_mode(&state)) {
+                    DurationHotkeyAction::Stop if mode == CaptureMode::Video => {
+                        let _ = state.signal_video(RECORDING_STOP);
+                    }
+                    DurationHotkeyAction::Stop => {
+                        let _ = state.signal_sequence(RECORDING_STOP);
+                    }
+                    DurationHotkeyAction::StartArmed => commands::spawn_start_armed(app.clone()),
+                    DurationHotkeyAction::BeginSelection => {
+                        let _ = begin_selection(app, mode);
+                    }
                 }
             }
         })
@@ -548,7 +702,10 @@ pub fn run() {
             commands::complete_region_capture,
             commands::cancel_region_capture,
             commands::cycle_capture_display,
-            commands::start_sequence_recording,
+            commands::arm_recording,
+            commands::start_armed_recording,
+            commands::active_armed_recording,
+            commands::read_capture_backdrop,
             commands::stop_sequence_recording,
             commands::cancel_sequence_recording,
             commands::active_sequence_session,
@@ -557,8 +714,9 @@ pub fn run() {
             commands::set_sequence_frame_removed,
             commands::copy_selected_frame_paths,
             commands::activate_sequence_frame,
-            commands::start_video_recording,
             commands::stop_video_recording,
+            commands::pause_video_recording,
+            commands::resume_video_recording,
             commands::cancel_video_recording,
             commands::active_video_session,
             commands::set_video_audio_muted,
@@ -626,9 +784,16 @@ pub fn run() {
                         let _ = cancel_selection(window.app_handle());
                     }
                 } else if window.label() == "recording" {
-                    window
-                        .state::<RuntimeState>()
-                        .signal_active_recording(RECORDING_STOP);
+                    let state = window.state::<RuntimeState>();
+                    let phase = state.coordinator.phase().unwrap_or(CoordinatorPhase::Idle);
+                    match recording_close_action(phase) {
+                        RecordingCloseAction::Disarm => {
+                            let _ = cancel_selection(window.app_handle());
+                        }
+                        RecordingCloseAction::Stop => {
+                            state.signal_active_recording(RECORDING_STOP);
+                        }
+                    }
                 } else {
                     let _ = window.hide();
                 }
@@ -649,7 +814,7 @@ fn create_prewarmed_windows(app: &App) -> tauri::Result<()> {
     .min_inner_size(500.0, 640.0)
     .resizable(true)
     // A janela principal desenha a propria barra de titulo (`src/chrome.ts`) para
-    // que "Nova captura" e "Gravar 30 s" fiquem sempre visiveis ao lado dos
+    // que captura, sequencia e video fiquem sempre visiveis ao lado dos
     // controles de janela. Decisao consciente do dono do produto: o Snap Layouts
     // do Windows 11 vive no botao maximizar nativo e nao sobrevive a isso.
     // Arrastar, duplo clique e os tres controles passam a ser nossos —
@@ -684,6 +849,10 @@ fn create_prewarmed_windows(app: &App) -> tauri::Result<()> {
     .inner_size(800.0, 600.0)
     .resizable(false)
     .decorations(false)
+    // Sem sombra: com ela o Windows recua a área cliente de uma janela sem
+    // decoração (8 px dos lados, 1 px em cima) e o overlay ficava deslocado do
+    // display, invadindo o monitor vizinho e desalinhando a região selecionada.
+    .shadow(false)
     .always_on_top(true)
     .skip_taskbar(true)
     .transparent(true)
@@ -829,7 +998,7 @@ pub fn refresh_tray<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
 pub fn show_launcher<R: Runtime>(app: &AppHandle<R>, preferred_mode: &str) -> AppResult<()> {
     let state = app.state::<RuntimeState>();
     match state.coordinator.phase()? {
-        CoordinatorPhase::Selecting | CoordinatorPhase::Recording => {
+        CoordinatorPhase::Selecting | CoordinatorPhase::Armed | CoordinatorPhase::Recording => {
             return focus_active(app);
         }
         CoordinatorPhase::Idle | CoordinatorPhase::Review => {}
@@ -883,10 +1052,14 @@ pub fn begin_selection<R: Runtime>(
         let display_count = enumerate_display_targets(app)
             .map(|targets| targets.len().max(1))
             .unwrap_or(1);
+        // Antes de qualquer janela mudar de foco: menus e tooltips abertos ainda
+        // estão na tela e entram na imagem congelada.
+        let backdrop = capture_backdrop(app, &target);
         let selection = CaptureSelectionContext {
             mode,
             target: target.clone(),
             display_count,
+            backdrop,
         };
         let editor = required_window(app, "editor")?;
         state.set_restore_editor(editor.is_visible().unwrap_or(false))?;
@@ -895,12 +1068,12 @@ pub fn begin_selection<R: Runtime>(
         state.set_active_selection(Some(selection.clone()))?;
 
         let capture = required_window(app, "capture")?;
-        capture.set_ignore_cursor_events(false)?;
-        capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
-        capture.set_size(PhysicalSize::new(target.width, target.height))?;
+        place_capture_window(&capture, &target)?;
+        // O contexto sai antes de a janela aparecer: o overlay já troca a imagem
+        // congelada anterior pela nova enquanto o Windows a exibe.
+        capture.emit("capture-context", &selection)?;
         capture.show()?;
         capture.set_focus()?;
-        capture.emit("capture-context", &selection)?;
         prewarm_capture_target(target.bounds());
         Ok(selection)
     })();
@@ -918,6 +1091,7 @@ pub fn begin_selection<R: Runtime>(
                 Ok(())
             });
             let _ = state.set_active_selection(None);
+            let _ = state.set_backdrop(None);
             let _ = state.coordinator.cancel_selection();
             if state.take_restore_editor().unwrap_or(false) {
                 let _ = show_editor(app);
@@ -925,6 +1099,120 @@ pub fn begin_selection<R: Runtime>(
             Err(error)
         }
     }
+}
+
+/// O que o atalho global de um modo com duração faz no estado atual.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DurationHotkeyAction {
+    Stop,
+    StartArmed,
+    /// Abre a seleção do modo. Com outra operação ativa, `begin_selection` só
+    /// traz o painel dela para a frente (BR-video-recording-21).
+    BeginSelection,
+}
+
+/// A mesma tecla seleciona, inicia e para a gravação do seu modo: durante a
+/// captura o painel pode estar atrás de outra janela e os botões fora de
+/// alcance (BR-video-recording-09 e BR-video-recording-19). A tecla de um
+/// modo nunca inicia nem para a região ou a gravação do outro.
+pub fn duration_hotkey_action(
+    mode: CaptureMode,
+    recording_active: bool,
+    armed_mode: Option<CaptureMode>,
+) -> DurationHotkeyAction {
+    if recording_active {
+        DurationHotkeyAction::Stop
+    } else if armed_mode == Some(mode) {
+        DurationHotkeyAction::StartArmed
+    } else {
+        DurationHotkeyAction::BeginSelection
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordingCloseAction {
+    Disarm,
+    Stop,
+}
+
+/// Fechar o painel (Alt+F4) com a região armada desarma como Esc, sem arquivo
+/// (AC-video-recording-26); durante a gravação, para e entrega o que já foi
+/// gravado.
+pub fn recording_close_action(phase: CoordinatorPhase) -> RecordingCloseAction {
+    if phase == CoordinatorPhase::Armed {
+        RecordingCloseAction::Disarm
+    } else {
+        RecordingCloseAction::Stop
+    }
+}
+
+fn armed_mode(state: &RuntimeState) -> Option<CaptureMode> {
+    if state.coordinator.phase().ok()? != CoordinatorPhase::Armed {
+        return None;
+    }
+    state.armed().ok().flatten().map(|armed| armed.mode)
+}
+
+/// Captura o display inteiro para servir de fundo opaco ao overlay.
+///
+/// Falhar aqui não impede a seleção: o overlay volta ao fundo transparente de
+/// antes e o screenshot volta a ser capturado ao confirmar.
+fn capture_backdrop<R: Runtime>(app: &AppHandle<R>, target: &CaptureTarget) -> Option<BackdropInfo> {
+    let state = app.state::<RuntimeState>();
+    let Ok(mut frame) = capture::capture_frame(target.bounds()) else {
+        let _ = state.set_backdrop(None);
+        return None;
+    };
+    if frame.width != target.width || frame.height != target.height {
+        let _ = state.set_backdrop(None);
+        return None;
+    }
+    // O alfa do Desktop Duplication não é garantido; um pixel com alfa zero
+    // deixaria o fundo vazado justamente onde ele precisa ser opaco.
+    for pixel in frame.pixels.chunks_exact_mut(4) {
+        pixel[3] = u8::MAX;
+    }
+    let info = BackdropInfo {
+        id: state.next_backdrop_id(),
+        width: frame.width,
+        height: frame.height,
+    };
+    let _ = state.set_backdrop(Some(SelectionBackdrop {
+        id: info.id,
+        target_id: target.id.clone(),
+        frame: Arc::new(frame),
+    }));
+    Some(info)
+}
+
+/// Posiciona o overlay para que a **área cliente** cubra exatamente o display.
+///
+/// Repetido de propósito: ao cruzar para um monitor com outro DPI, o Windows
+/// redimensiona a janela no meio do movimento (`WM_DPICHANGED`), e só a segunda
+/// aplicação — já no monitor de destino — garante o tamanho físico exato. Depois
+/// a posição da área cliente é conferida: qualquer borda que o Windows ainda
+/// reserve em volta dela é compensada, porque cada pixel do overlay precisa cair
+/// sobre o pixel do display que ele representa.
+fn place_capture_window<R: Runtime>(capture: &WebviewWindow<R>, target: &CaptureTarget) -> AppResult<()> {
+    for _ in 0..2 {
+        capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
+        capture.set_size(PhysicalSize::new(target.width, target.height))?;
+    }
+    if let (Ok(inner), Ok(outer)) = (capture.inner_position(), capture.outer_position()) {
+        let (dx, dy) = client_offset(inner.x, inner.y, target);
+        if dx != 0 || dy != 0 {
+            capture.set_position(PhysicalPosition::new(outer.x - dx, outer.y - dy))?;
+        }
+    }
+    Ok(())
+}
+
+/// Quanto a área cliente está deslocada da origem do display.
+pub fn client_offset(inner_x: i32, inner_y: i32, target: &CaptureTarget) -> (i32, i32) {
+    (
+        inner_x.saturating_sub(target.origin_x),
+        inner_y.saturating_sub(target.origin_y),
+    )
 }
 
 pub fn cancel_selection<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
@@ -938,8 +1226,12 @@ pub fn cancel_selection<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     }
     required_window(app, "capture")?.hide()?;
     required_window(app, "recording")?.hide()?;
+    region_frame::hide(app);
     state.coordinator.cancel_selection()?;
     state.set_active_selection(None)?;
+    state.set_backdrop(None)?;
+    state.set_armed(None)?;
+    app.emit("recording-disarmed", serde_json::json!({}))?;
     if state.take_restore_editor()? {
         show_editor(app)?;
     }
@@ -953,12 +1245,31 @@ pub fn restore_selection_window<R: Runtime>(app: &AppHandle<R>) -> AppResult<()>
         .ok_or_else(|| AppError::internal("A seleção ativa perdeu a referência do display."))?;
     let target = &selection.target;
     let capture = required_window(app, "capture")?;
-    capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
-    capture.set_size(PhysicalSize::new(target.width, target.height))?;
+    place_capture_window(&capture, target)?;
+    capture.emit("capture-context", &selection)?;
     capture.show()?;
     capture.set_focus()?;
-    capture.set_ignore_cursor_events(false)?;
-    capture.emit("capture-context", &selection)?;
+    Ok(())
+}
+
+/// Região armada: o overlay de seleção sai, a moldura verde marca a região e o
+/// painel oferece Iniciar. Nada cobre a tela, então o operador pode clicar e
+/// preparar o conteúdo antes de começar a gravar.
+pub fn show_armed_surfaces<R: Runtime>(app: &AppHandle<R>, armed: &ArmedRecording) -> AppResult<()> {
+    required_window(app, "capture")?.hide()?;
+    region_frame::show(
+        app,
+        armed.region,
+        armed.target.bounds(),
+        armed.target.scale_factor,
+        FrameTone::Armed,
+    );
+    let recording = required_window(app, "recording")?;
+    if !recording.is_visible().unwrap_or(false) {
+        position_recording_hud(&recording, &armed.target, armed.region)?;
+    }
+    recording.show()?;
+    recording.set_focus()?;
     Ok(())
 }
 
@@ -967,15 +1278,30 @@ pub fn show_recording_surfaces<R: Runtime>(
     target: &CaptureTarget,
     region: PhysicalRect,
 ) -> AppResult<()> {
-    let capture = required_window(app, "capture")?;
-    capture.set_ignore_cursor_events(true)?;
-    capture.show()?;
+    required_window(app, "capture")?.hide()?;
+    region_frame::show(app, region, target.bounds(), target.scale_factor, FrameTone::Recording);
 
+    // O painel já está na tela desde a região armada; se o operador o arrastou
+    // para longe, ele fica onde foi deixado.
     let recording = required_window(app, "recording")?;
-    position_recording_hud(&recording, target, region)?;
+    if !recording.is_visible().unwrap_or(false) {
+        position_recording_hud(&recording, target, region)?;
+    }
     recording.show()?;
-    recording.set_focus()?;
     Ok(())
+}
+
+/// Esconde ou volta a mostrar o que é do app durante a sondagem, quando o
+/// sistema não aceita excluir as janelas da captura.
+pub fn set_recording_chrome_visible<R: Runtime>(app: &AppHandle<R>, visible: bool) {
+    if let Some(window) = app.get_webview_window("recording") {
+        if visible {
+            let _ = window.show();
+        } else {
+            let _ = window.hide();
+        }
+    }
+    region_frame::set_visible(app, visible);
 }
 
 /// Superfícies da gravação de vídeo: a moldura da região e o HUD.
@@ -991,17 +1317,19 @@ pub fn show_video_surfaces<R: Runtime>(
     target: &CaptureTarget,
     region: PhysicalRect,
 ) -> AppResult<()> {
-    let capture = required_window(app, "capture")?;
-    capture.set_ignore_cursor_events(true)?;
+    required_window(app, "capture")?.hide()?;
+    let recording = required_window(app, "recording")?;
     if !chrome_excluded {
-        capture.hide()?;
+        // Sem exclusão o painel e a moldura sairiam no vídeo; resta o atalho.
+        recording.hide()?;
+        region_frame::hide(app);
         return Ok(());
     }
-    capture.show()?;
-    let recording = required_window(app, "recording")?;
-    position_recording_hud(&recording, target, region)?;
+    region_frame::show(app, region, target.bounds(), target.scale_factor, FrameTone::Recording);
+    if !recording.is_visible().unwrap_or(false) {
+        position_recording_hud(&recording, target, region)?;
+    }
     recording.show()?;
-    recording.set_focus()?;
     Ok(())
 }
 
@@ -1010,7 +1338,7 @@ pub fn hide_recording_surfaces<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> 
     let capture = required_window(app, "capture")?;
     recording.hide()?;
     capture.hide()?;
-    capture.set_ignore_cursor_events(false)?;
+    region_frame::hide(app);
     Ok(())
 }
 
@@ -1038,9 +1366,23 @@ pub fn relaunch_target<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
 pub fn focus_active_or_launcher<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     let phase = app.state::<RuntimeState>().coordinator.phase()?;
     match phase {
-        CoordinatorPhase::Selecting | CoordinatorPhase::Recording => focus_active(app),
+        CoordinatorPhase::Selecting | CoordinatorPhase::Armed | CoordinatorPhase::Recording => {
+            focus_active(app)
+        }
         CoordinatorPhase::Review => show_editor(app),
         CoordinatorPhase::Idle => show_launcher(app, "screenshot"),
+    }
+}
+
+/// Janela que representa a operação ativa. Com a região armada é o painel com
+/// Iniciar: outra entrada de captura o traz para a frente em vez de abrir uma
+/// seleção por cima (BR-video-recording-21).
+pub fn active_surface(phase: CoordinatorPhase) -> &'static str {
+    match phase {
+        CoordinatorPhase::Selecting => "capture",
+        CoordinatorPhase::Armed | CoordinatorPhase::Recording => "recording",
+        CoordinatorPhase::Review => "editor",
+        CoordinatorPhase::Idle => "launcher",
     }
 }
 
@@ -1050,13 +1392,7 @@ fn focus_active<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     if phase == CoordinatorPhase::Selecting && state.capture_in_flight()? {
         return Ok(());
     }
-    let label = match phase {
-        CoordinatorPhase::Selecting => "capture",
-        CoordinatorPhase::Recording => "recording",
-        CoordinatorPhase::Review => "editor",
-        CoordinatorPhase::Idle => "launcher",
-    };
-    let window = required_window(app, label)?;
+    let window = required_window(app, active_surface(phase))?;
     window.show()?;
     window.set_focus()?;
     Ok(())
@@ -1299,13 +1635,15 @@ pub fn retarget_selection<R: Runtime>(
         return Ok(selection);
     }
     selection.target = target.clone();
+    // O overlay é excluído da captura, então o display de destino é fotografado
+    // limpo mesmo com o overlay aberto no display de origem.
+    selection.backdrop = capture_backdrop(app, &target);
 
     let capture = required_window(app, "capture")?;
-    capture.set_position(PhysicalPosition::new(target.origin_x, target.origin_y))?;
-    capture.set_size(PhysicalSize::new(target.width, target.height))?;
-    capture.set_focus()?;
     state.set_active_selection(Some(selection.clone()))?;
     capture.emit("capture-context", &selection)?;
+    place_capture_window(&capture, &target)?;
+    capture.set_focus()?;
     prewarm_capture_target(target.bounds());
     Ok(selection)
 }
@@ -1521,6 +1859,19 @@ mod tests {
             next_display_target(&targets, "unplugged").map(|t| t.id),
             Some("a".into())
         );
+    }
+
+    /// Medido no Windows 11 com a sombra de janela sem decoração: a área cliente
+    /// começava em (8, 1) de um display em (0, 0). O deslocamento é o que a
+    /// janela precisa recuar para cada pixel do overlay cair no pixel certo.
+    #[test]
+    fn the_overlay_client_offset_is_measured_against_the_display_origin() {
+        let primary = display("primary", 0, 0);
+        let left = display("left", -1920, 0);
+
+        assert_eq!(client_offset(8, 1, &primary), (8, 1));
+        assert_eq!(client_offset(0, 0, &primary), (0, 0));
+        assert_eq!(client_offset(-1912, 1, &left), (8, 1));
     }
 
     #[test]

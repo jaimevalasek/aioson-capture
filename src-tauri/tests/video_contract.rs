@@ -6,7 +6,7 @@
 //! mídia e a mixagem das duas fontes de áudio. O caminho nativo tem seu próprio
 //! probe manual em `native_video_probe.rs`.
 
-use std::fs;
+use std::{fs, sync::atomic::{AtomicU8, Ordering}};
 
 use aioson_capture_lib::{
     assets::{
@@ -14,8 +14,10 @@ use aioson_capture_lib::{
         validate_exact_png, validate_exact_video,
     },
     capture::geometry::{MIN_SELECTION_EDGE, PhysicalRect},
+    shell::{RECORDING_CANCEL, RECORDING_RUNNING, RECORDING_STOP,
+        VIDEO_PAUSED, VIDEO_PAUSE_REQUESTED, VIDEO_RESUME_REQUESTED, signal_video_control},
     video::{
-        AudioControl, AudioSource, VideoFinishReason, VideoStatus,
+        AudioControl, AudioSource, VideoFinishReason, VideoPhase, VideoStatus,
         audio::{MAX_BUFFERED_FRAMES, SourceBuffer, mix, unavailable_message},
         classify_finish,
         cursor::{CursorShape, CursorShapeKind, CursorState, composite_cursor},
@@ -27,6 +29,36 @@ use aioson_capture_lib::{
         reserve_video_file,
     },
 };
+
+/// AC-video-recording-20/22: comandos duplicados não atravessam a transição,
+/// e Parar/Cancelar encerram a partir de qualquer lado da pausa.
+#[test]
+fn video_pause_transitions_have_one_winner_and_terminal_commands_work_while_paused() {
+    let control = AtomicU8::new(RECORDING_RUNNING);
+    signal_video_control(&control, VIDEO_PAUSE_REQUESTED).unwrap();
+    assert!(signal_video_control(&control, VIDEO_PAUSE_REQUESTED).is_err());
+    assert!(signal_video_control(&control, VIDEO_RESUME_REQUESTED).is_err());
+    assert_eq!(VideoPhase::from_control(control.load(Ordering::SeqCst)), VideoPhase::Pausing);
+    control.store(VIDEO_PAUSED, Ordering::SeqCst);
+    signal_video_control(&control, VIDEO_RESUME_REQUESTED).unwrap();
+    assert!(signal_video_control(&control, VIDEO_RESUME_REQUESTED).is_err());
+    control.store(VIDEO_PAUSED, Ordering::SeqCst);
+    signal_video_control(&control, RECORDING_STOP).unwrap();
+    assert!(signal_video_control(&control, RECORDING_CANCEL).is_err());
+
+    control.store(VIDEO_PAUSE_REQUESTED, Ordering::SeqCst);
+    signal_video_control(&control, RECORDING_CANCEL).unwrap();
+    assert_eq!(control.load(Ordering::SeqCst), RECORDING_CANCEL);
+}
+
+/// AC-video-recording-22/23: sem quadro não há ativo, após quadros a mesma
+/// classificação conserva o parcial independentemente da fase anterior.
+#[test]
+fn stopping_or_losing_the_target_from_a_pause_preserves_only_real_frames() {
+    assert_eq!(classify_finish(&VideoFinishReason::Stopped, 0).0, VideoStatus::Empty);
+    assert_eq!(classify_finish(&VideoFinishReason::Stopped, 50).0, VideoStatus::Ready);
+    assert_eq!(classify_finish(&VideoFinishReason::TargetLost("Monitor removido".into()), 50).0, VideoStatus::Partial);
+}
 
 /// Cabeçalho mínimo de um MP4: o tamanho da primeira box e depois `ftyp`.
 fn minimal_mp4() -> Vec<u8> {
@@ -162,10 +194,10 @@ fn a_dropped_slot_stretches_the_previous_frame_instead_of_shortening_the_video()
     let start = slot_timestamp(0, VIDEO_FRAMES_PER_SECOND);
     let resumed = slot_timestamp(3, VIDEO_FRAMES_PER_SECOND);
     assert_eq!(start + frame_duration(start, resumed), resumed);
-    // Três slots de cadência, exatos na grade: 3/30 s = 1 000 000 unidades de
+    // Três slots de cadência, exatos na grade: 3/20 s = 1 500 000 unidades de
     // 100 ns. A grade trunca, então quadros vizinhos podem diferir de uma
     // unidade entre si — o que não pode variar é onde cada slot cai.
-    assert_eq!(frame_duration(start, resumed), 1_000_000);
+    assert_eq!(frame_duration(start, resumed), 1_500_000);
 }
 
 #[test]
@@ -178,8 +210,8 @@ fn ten_minutes_of_recording_stay_within_a_second_of_the_wall_clock() {
         drift < 10_000_000,
         "a grade de apresentação já desviou {drift} unidades de 100 ns em dez minutos"
     );
-    // A contagem de slots nunca acelera: dez minutos a 30 fps são 18 000 slots.
-    assert_eq!(slot, 18_000);
+    // A contagem de slots nunca acelera: dez minutos a 20 fps são 12 000 slots.
+    assert_eq!(slot, 12_000);
 }
 
 #[test]
@@ -196,12 +228,12 @@ fn a_machine_under_load_never_produces_a_faster_video_than_the_clock() {
         .sum();
     let last = *emitted.last().unwrap();
     assert_eq!(total, last, "a soma das durações precisa fechar no relógio");
-    // 300 quadros entregues, mas o arquivo dura os ~19,93 s do slot 598 — e não
-    // os ~10 s que um contador de quadros produziria. É a diferença entre um
+    // 300 quadros entregues, mas o arquivo dura os ~29,9 s do slot 598 — e não
+    // os ~15 s que um contador de quadros produziria. É a diferença entre um
     // vídeo com menos suavidade e um vídeo acelerado.
     assert_eq!(last, slot_timestamp(598, VIDEO_FRAMES_PER_SECOND));
     assert!(
-        (last - 199_333_333).abs() <= 1,
+        (last - 299_000_000).abs() <= 1,
         "o instante final encolheu porque quadros foram descartados: {last}"
     );
     assert_eq!(emitted.len(), 300);

@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AccountState,
   AppFailure,
+  ArmedRecording,
   AudioSource,
   AudioSourceState,
   AutostartState,
@@ -194,8 +195,25 @@ export const nativeBridge = {
     return callNative<CaptureSelectionContext>("cycle_capture_display");
   },
 
-  startSequenceRecording(selection: RegionSelection): Promise<SequenceSession> {
-    return callNative<SequenceSession>("start_sequence_recording", { selection });
+  /** Pixels RGBA da imagem congelada da seleção ativa (`backdrop.id`). */
+  readCaptureBackdrop(id: number): Promise<ArrayBuffer> {
+    return callNative<ArrayBuffer>("read_capture_backdrop", { id });
+  },
+
+  /**
+   * Fixa a região de uma gravação sem iniciá-la. O worker só nasce em
+   * `startArmedRecording`, pelo botão, pelo Enter ou pelo atalho do modo.
+   */
+  armRecording(selection: RegionSelection): Promise<ArmedRecording> {
+    return callNative<ArmedRecording>("arm_recording", { selection });
+  },
+
+  startArmedRecording(): Promise<void> {
+    return callNative<void>("start_armed_recording");
+  },
+
+  activeArmedRecording(): Promise<ArmedRecording | null> {
+    return callNative<ArmedRecording | null>("active_armed_recording");
   },
 
   stopSequenceRecording(): Promise<void> {
@@ -235,12 +253,16 @@ export const nativeBridge = {
    * `sequence-*`: o HUD de sequência interpretaria o payload alheio como se
    * fosse dele.
    */
-  startVideoRecording(selection: RegionSelection): Promise<VideoSession> {
-    return callNative<VideoSession>("start_video_recording", { selection });
-  },
-
   stopVideoRecording(): Promise<void> {
     return callNative<void>("stop_video_recording");
+  },
+
+  pauseVideoRecording(): Promise<void> {
+    return callNative<void>("pause_video_recording");
+  },
+
+  resumeVideoRecording(): Promise<void> {
+    return callNative<void>("resume_video_recording");
   },
 
   cancelVideoRecording(): Promise<void> {
@@ -422,6 +444,24 @@ export const nativeBridge = {
 
   onCaptureReady(handler: (asset: CaptureAsset) => void): Promise<UnlistenFn> {
     return subscribe("capture-ready", handler);
+  },
+
+  onRecordingArmed(handler: (armed: ArmedRecording) => void): Promise<UnlistenFn> {
+    return subscribe("recording-armed", handler);
+  },
+
+  /** O início foi pedido (botão, Enter ou atalho) e o worker está subindo. */
+  onRecordingStarting(handler: (armed: ArmedRecording) => void): Promise<UnlistenFn> {
+    return subscribe("recording-starting", handler);
+  },
+
+  /** Falha de um início pedido pelo atalho global, que não tem promessa esperando. */
+  onRecordingStartFailed(handler: (failure: AppFailure) => void): Promise<UnlistenFn> {
+    return subscribe("recording-start-failed", handler);
+  },
+
+  onRecordingDisarmed(handler: () => void): Promise<UnlistenFn> {
+    return subscribe("recording-disarmed", handler);
   },
 
   onSequenceStarted(handler: (session: SequenceSession) => void): Promise<UnlistenFn> {

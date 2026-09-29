@@ -497,15 +497,18 @@ export class CaptureEditor {
     const record = (): void => {
       safeNavigate(() => void this.#bridge.beginRecording().catch((error: unknown) => this.#report(error)));
     };
+    const video = (): void => {
+      safeNavigate(() => void this.#bridge.beginVideoRecording().catch((error: unknown) => this.#report(error)));
+    };
     this.#root.querySelector('[data-action="empty-capture"]')?.addEventListener("click", capture);
-    // As duas ações de captura moraram na topbar do editor; agora vivem na barra
+    // As ações de captura moraram na topbar do editor; agora vivem na barra
     // de título, que aparece nas quatro telas. Aqui elas ganham a mesma proteção
     // de sempre: qualquer anotação pendente é gravada antes de sair da tela.
     if (this.#abortController !== null) {
       wireAppChrome(
         this.#root,
         this.#bridge,
-        { onCapture: capture, onRecord: record },
+        { onCapture: capture, onRecord: record, onVideo: video },
         this.#abortController.signal,
       );
     }

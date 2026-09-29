@@ -1,4 +1,4 @@
-use std::fs;
+use std::{fs, sync::Arc};
 
 use aioson_capture_lib::{
     AppResult,
@@ -13,6 +13,7 @@ use aioson_capture_lib::{
         },
     },
     clipboard::{decode_png_for_clipboard, quote_absolute_path},
+    shell::{CaptureTarget, SelectionBackdrop},
 };
 use tempfile::tempdir;
 
@@ -235,4 +236,116 @@ fn clipboard_decoder_accepts_the_bounded_generated_png() {
 
     assert_eq!((width, height), (16, 12));
     assert_eq!(pixels.len(), 16 * 12 * 4);
+}
+
+/// Imagem congelada de um display em que cada pixel guarda a própria posição
+/// local: R/G = x (baixo/alto), B = y, A = 255.
+fn positional_backdrop(width: u32, height: u32) -> RgbaFrame {
+    let mut pixels = Vec::with_capacity(usize::try_from(width * height * 4).expect("size"));
+    for y in 0..height {
+        for x in 0..width {
+            pixels.extend_from_slice(&[(x & 0xFF) as u8, (x >> 8) as u8, y as u8, 0xFF]);
+        }
+    }
+    RgbaFrame {
+        pixels,
+        width,
+        height,
+    }
+}
+
+fn pixel_at(frame: &RgbaFrame, x: u32, y: u32) -> (u32, u32) {
+    let offset = usize::try_from((y * frame.width + x) * 4).expect("offset");
+    let pixel = &frame.pixels[offset..offset + 4];
+    (u32::from(pixel[0]) | (u32::from(pixel[1]) << 8), u32::from(pixel[2]))
+}
+
+/// Monitor à esquerda do principal, 125%: origem negativa em pixels físicos.
+fn left_display() -> CaptureTarget {
+    CaptureTarget {
+        id: "display-left".to_string(),
+        name: "Display 2".to_string(),
+        origin_x: -320,
+        origin_y: -40,
+        width: 320,
+        height: 200,
+        scale_factor: 1.25,
+    }
+}
+
+#[test]
+fn the_screenshot_is_cut_from_the_image_the_operator_dragged_over() {
+    // AC-video-recording-28 / RULE-video-recording-17: mesma área física, sem
+    // deslocamento de origem, num display de origem negativa e escala 1,25.
+    let target = left_display();
+    let backdrop = SelectionBackdrop {
+        id: 9,
+        target_id: target.id.clone(),
+        frame: Arc::new(positional_backdrop(target.width, target.height)),
+    };
+    let dragged = PhysicalRect {
+        x: -270,
+        y: -15,
+        width: 101,
+        height: 51,
+    };
+
+    let local = backdrop.local_region(&target, dragged).expect("same display");
+    assert_eq!(
+        local,
+        PhysicalRect {
+            x: 50,
+            y: 25,
+            width: 101,
+            height: 51,
+        }
+    );
+
+    let png = crop_rgba(&backdrop.frame, local).expect("crop");
+    assert_eq!((png.width, png.height), (101, 51));
+    assert_eq!(pixel_at(&png, 0, 0), (50, 25));
+    assert_eq!(pixel_at(&png, 100, 50), (150, 75));
+}
+
+#[test]
+fn a_region_touching_the_display_edges_is_cut_whole() {
+    // AC-video-recording-28: a borda do display entra inteira, sem faixa perdida.
+    let target = left_display();
+    let backdrop = SelectionBackdrop {
+        id: 1,
+        target_id: target.id.clone(),
+        frame: Arc::new(positional_backdrop(target.width, target.height)),
+    };
+
+    let whole = backdrop.local_region(&target, target.bounds()).expect("whole display");
+    let png = crop_rgba(&backdrop.frame, whole).expect("crop");
+
+    assert_eq!((png.width, png.height), (320, 200));
+    assert_eq!(pixel_at(&png, 319, 199), (319, 199));
+}
+
+#[test]
+fn an_image_from_another_display_falls_back_to_the_live_screen() {
+    // AC-video-recording-27 / BR-video-recording-22: sem imagem utilizável o
+    // screenshot é capturado ao confirmar, nunca recortado de outro monitor.
+    let target = left_display();
+    let region = PhysicalRect {
+        x: -270,
+        y: -15,
+        width: 100,
+        height: 50,
+    };
+    let other_display = SelectionBackdrop {
+        id: 2,
+        target_id: "display-primary".to_string(),
+        frame: Arc::new(positional_backdrop(target.width, target.height)),
+    };
+    let stale_resolution = SelectionBackdrop {
+        id: 3,
+        target_id: target.id.clone(),
+        frame: Arc::new(positional_backdrop(target.width / 2, target.height)),
+    };
+
+    assert_eq!(other_display.local_region(&target, region), None);
+    assert_eq!(stale_resolution.local_region(&target, region), None);
 }

@@ -3,15 +3,19 @@ import { describe, expect, it } from "vitest";
 import { CHROME_NO_DRAG_SELECTOR, appChromeMarkup, maximizeControlCopy } from "./chrome";
 
 describe("barra de título do app", () => {
-  it("mantém as duas ações de captura na barra, com rótulo acessível no ícone", () => {
+  it("mantém as três ações de captura na barra, com rótulo acessível no ícone", () => {
     const markup = appChromeMarkup({ windowControls: true });
     expect(markup).toContain('data-action="chrome-capture"');
     expect(markup).toContain('data-action="chrome-recording"');
+    expect(markup).toContain('data-action="chrome-video"');
     // Só ícone: sem `aria-label` o botão não teria nome nenhum.
     expect(markup).toContain('aria-label="Nova captura"');
     expect(markup).toContain('aria-label="Gravar 30 s"');
+    expect(markup).toContain('aria-label="Gravar vídeo"');
     expect(markup).toContain('title="Nova captura');
     expect(markup).toContain('title="Gravar 30 s');
+    expect(markup).toContain('title="Gravar vídeo MP4');
+    expect(markup).toContain('<span>Gravar vídeo</span>');
   });
 
   it("desenha os três controles de janela só no runtime nativo", () => {
@@ -24,6 +28,7 @@ describe("barra de título do app", () => {
     expect(browser).not.toContain("window-minimize");
     // As ações de captura ficam: elas não dependem da janela nativa.
     expect(browser).toContain('data-action="chrome-capture"');
+    expect(browser).toContain('data-action="chrome-video"');
   });
 
   it("descreve a ação do botão do meio, não o estado da janela", () => {
@@ -51,5 +56,6 @@ describe("área de arrasto da barra", () => {
     const markup = appChromeMarkup({ windowControls: true });
     expect(markup).toContain('<button class="chrome-button" data-action="chrome-capture"');
     expect(markup).toContain('<button class="chrome-button" data-action="chrome-recording"');
+    expect(markup).toContain('<button class="chrome-button chrome-button--video" data-action="chrome-video"');
   });
 });
