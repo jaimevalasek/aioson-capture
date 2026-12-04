@@ -36,6 +36,7 @@ use crate::{
     AppError, AppResult,
     capture::{
         backend::CaptureBackend,
+        protection,
         geometry::{
             DisplayRotation, PhysicalRect, RgbaFrame, crop_rgba, rotate_bgra_to_rgba,
             validate_selection,
@@ -51,25 +52,49 @@ pub struct WindowsDxgiBackend;
 
 impl CaptureBackend for WindowsDxgiBackend {
     fn capture_region(&self, region: PhysicalRect) -> AppResult<RgbaFrame> {
+        self.capture_region_with_recovery(region)
+            .map(|(frame, _)| frame)
+    }
+}
+
+impl WindowsDxgiBackend {
+    /// Captura pelo Desktop Duplication e, se o quadro tem pixels pretos, mescla
+    /// os do GDI nessas posições (CAP-adjustable-selection-protected). Devolve
+    /// também os blocos recuperados, relativos à origem de `region`.
+    ///
+    /// Sem nenhum pixel com conteúdo, o quadro do DXGI não serve: uma falha do
+    /// GDI aí vira erro, como antes da mescla. Com conteúdo parcial, a falha do
+    /// GDI só deixa o quadro como o DXGI o entregou.
+    pub fn capture_region_with_recovery(
+        &self,
+        region: PhysicalRect,
+    ) -> AppResult<(RgbaFrame, Vec<PhysicalRect>)> {
         let dxgi_result = match capture_once(region) {
             Err(NativeFailure::AccessLost) => capture_once(region),
             result => result,
         };
-        match dxgi_result {
-            Ok(frame) if frame_contains_desktop_pixels(&frame) => Ok(frame),
-            Ok(_)
-            | Err(NativeFailure::AccessLost | NativeFailure::Timeout)
-            | Err(NativeFailure::Windows(_)) => WindowsGdiBackend.capture_region(region),
-            Err(error) => Err(error.into_app()),
+        let mut frame = match dxgi_result {
+            Ok(frame) => frame,
+            Err(NativeFailure::AccessLost | NativeFailure::Timeout)
+            | Err(NativeFailure::Windows(_)) => {
+                return WindowsGdiBackend
+                    .capture_region(region)
+                    .map(|frame| (frame, Vec::new()));
+            }
+            Err(error) => return Err(error.into_app()),
+        };
+        if !protection::has_black_pixels(&frame) {
+            return Ok((frame, Vec::new()));
+        }
+        match WindowsGdiBackend.capture_region(region) {
+            Ok(fallback) => {
+                let recovered = protection::merge_black_pixels(&mut frame, &fallback);
+                Ok((frame, recovered))
+            }
+            Err(error) if protection::is_fully_black(&frame) => Err(error),
+            Err(_) => Ok((frame, Vec::new())),
         }
     }
-}
-
-fn frame_contains_desktop_pixels(frame: &RgbaFrame) -> bool {
-    frame
-        .pixels
-        .chunks_exact(4)
-        .any(|pixel| pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0)
 }
 
 pub struct LocatedOutput {
@@ -392,13 +417,10 @@ unsafe fn acquire_rgba_frame(
     }
 
     let result = (|| -> Result<RgbaFrame, NativeFailure> {
-        if frame_info.ProtectedContentMaskedOut.as_bool() {
-            return Err(NativeFailure::App(AppError::new(
-                "protected_content",
-                "O Windows protegeu parte desta região; nenhuma captura incompleta foi salva.",
-                true,
-            )));
-        }
+        // `ProtectedContentMaskedOut` não interrompe mais a captura: os pixels
+        // mascarados chegam pretos e `capture_region_with_recovery` tenta o GDI
+        // neles. O que nenhum caminho entregar fica preto, e a barra avisa quando
+        // o Windows declara a janela protegida (AC-adjustable-selection-17).
         let resource = desktop_resource.take().ok_or_else(|| {
             NativeFailure::App(AppError::capture_unavailable(
                 "Desktop Duplication não retornou o frame adquirido.",

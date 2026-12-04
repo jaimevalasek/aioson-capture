@@ -1,10 +1,11 @@
 [package]
 name = "aioson-capture"
-version = "0.3.1"
+version = "0.4.0"
 description = "Captura visual local-first para contexto de desenvolvimento"
 authors = ["AIOSON"]
 edition = "2024"
 rust-version = "1.85"
+license = "MIT"
 
 [lib]
 name = "aioson_capture_lib"
@@ -52,6 +53,9 @@ windows = { version = "0.62.2", features = [
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
+  # Janelas encobertas (outra área de trabalho) e limites visíveis no aviso de
+  # área protegida (`capture::protection`).
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
   "Win32_Media_MediaFoundation",
@@ -61,6 +65,10 @@ windows = { version = "0.62.2", features = [
   # `IMMDevice::Activate` (WASAPI) só existe com as duas abaixo: sua assinatura
   # carrega um `PROPVARIANT`, ainda que passemos `None`.
   "Win32_System_Com_StructuredStorage",
+  # Clipboard com imagem e caminho numa só sessão (`clipboard::copy_png_and_path`).
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
   "Win32_System_Registry",
   "Win32_System_Variant",
   "Win32_UI_HiDpi",

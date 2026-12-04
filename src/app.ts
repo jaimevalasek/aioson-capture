@@ -1,6 +1,7 @@
 import type { AppSurface } from "./models";
 import { mountArmedHud } from "./armed-overlay";
 import { mountCaptureOverlay } from "./capture-overlay";
+import { mountCopiedToast } from "./copied-toast";
 import { isNativeRuntime, nativeBridge, type NativeBridge } from "./native-bridge";
 import { mountQuickLauncher } from "./quick-launcher";
 import { mountRecordingHud } from "./recording-overlay";
@@ -66,29 +67,42 @@ function renderPlayPreview(root: HTMLElement): void {
  * pré-aquecida muito antes de qualquer gravação começar — e desmontar e remontar
  * a cada gravação recriaria os listeners a cada ciclo.
  */
-export type RecordingPanel = "armed" | "sequence" | "video";
+export type RecordingPanel = "armed" | "sequence" | "video" | "copied";
 
 export function mountRecordingSurface(root: HTMLElement, bridge: NativeBridge): void {
   root.replaceChildren();
   const armedHost = document.createElement("div");
   const sequenceHost = document.createElement("div");
   const videoHost = document.createElement("div");
+  const copiedHost = document.createElement("div");
   armedHost.hidden = true;
   videoHost.hidden = true;
-  root.append(armedHost, sequenceHost, videoHost);
+  copiedHost.hidden = true;
+  root.append(armedHost, sequenceHost, videoHost, copiedHost);
 
   // O painel armado vem antes dos HUDs de gravação: a região é marcada, e só
   // o Iniciar (botão, Enter ou atalho do modo) troca para o HUD do modo.
   const armedHud = mountArmedHud(armedHost, bridge);
   mountRecordingHud(sequenceHost, bridge);
   mountVideoHud(videoHost, bridge);
+  // O "Copiado" usa esta janela porque ela já fica fora das capturas.
+  const copiedToast = mountCopiedToast(copiedHost);
 
   const show = (panel: RecordingPanel): void => {
     armedHost.hidden = panel !== "armed";
     sequenceHost.hidden = panel !== "sequence";
     videoHost.hidden = panel !== "video";
+    copiedHost.hidden = panel !== "copied";
     armedHud.setActive(panel === "armed");
+    if (panel !== "copied") {
+      copiedToast.hide();
+    }
   };
+
+  void bridge.onCaptureCopied((copied) => {
+    show("copied");
+    copiedToast.show(copied);
+  });
 
   void bridge.onRecordingArmed((armed) => {
     show("armed");

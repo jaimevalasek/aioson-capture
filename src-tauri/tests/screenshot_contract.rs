@@ -11,8 +11,11 @@ use aioson_capture_lib::{
             DisplayRotation, PhysicalPoint, PhysicalRect, RgbaFrame, bounded_rgba_len, crop_rgba,
             normalize_drag, rotate_bgra_to_rgba, validate_selection,
         },
+        protection::{RECOVERY_TILE, blocked_regions, has_black_pixels, merge_black_pixels},
     },
-    clipboard::{decode_png_for_clipboard, quote_absolute_path},
+    clipboard::{
+        clipboard_text_utf16, decode_png_for_clipboard, dib_from_rgba, quote_absolute_path,
+    },
     shell::{CaptureTarget, SelectionBackdrop},
 };
 use tempfile::tempdir;
@@ -238,6 +241,49 @@ fn clipboard_decoder_accepts_the_bounded_generated_png() {
     assert_eq!(pixels.len(), 16 * 12 * 4);
 }
 
+#[test]
+fn copied_png_becomes_a_bottom_up_bgra_dib_for_image_paste() {
+    // AC-adjustable-selection-09: Paint cola a imagem a partir do CF_DIB.
+    // Pixel (0,0) vermelho e (1,1) azul numa imagem 2 × 2.
+    let rgba = [
+        255, 0, 0, 255, /**/ 0, 255, 0, 255, //
+        0, 0, 0, 255, /**/ 0, 0, 255, 255,
+    ];
+    let dib = dib_from_rgba(&rgba, 2, 2).expect("dib");
+
+    let le_u32 = |offset: usize| u32::from_le_bytes(dib[offset..offset + 4].try_into().unwrap());
+    let le_i32 = |offset: usize| i32::from_le_bytes(dib[offset..offset + 4].try_into().unwrap());
+    let le_u16 = |offset: usize| u16::from_le_bytes(dib[offset..offset + 2].try_into().unwrap());
+    assert_eq!(le_u32(0), 40, "BITMAPINFOHEADER");
+    assert_eq!((le_i32(4), le_i32(8)), (2, 2), "positive height = bottom-up");
+    assert_eq!((le_u16(12), le_u16(14)), (1, 32));
+    assert_eq!(le_u32(16), 0, "BI_RGB");
+    assert_eq!(le_u32(20), 16);
+    assert_eq!(dib.len(), 40 + 16);
+    // A primeira linha do DIB é a de baixo da imagem: preto, depois azul em BGRA.
+    assert_eq!(&dib[40..48], &[0, 0, 0, 255, 255, 0, 0, 255]);
+    // A última é a de cima: vermelho, depois verde em BGRA.
+    assert_eq!(&dib[48..56], &[0, 0, 255, 255, 0, 255, 0, 255]);
+}
+
+#[test]
+fn copied_image_must_match_its_declared_size() {
+    assert!(dib_from_rgba(&[0; 12], 2, 2).is_err());
+    assert!(dib_from_rgba(&[], 0, 0).is_err());
+}
+
+#[test]
+fn copied_path_text_is_the_quoted_path_terminated_for_the_clipboard() {
+    // AC-adjustable-selection-09: o terminal cola o caminho entre aspas.
+    let directory = tempdir().expect("tempdir");
+    let quoted = quote_absolute_path(&directory.path().join("capture.png")).expect("quoted");
+    let text = clipboard_text_utf16(&quoted);
+
+    assert_eq!(text.last(), Some(&0));
+    assert_eq!(String::from_utf16(&text[..text.len() - 1]).unwrap(), quoted);
+    assert!(quoted.starts_with('"') && quoted.ends_with("capture.png\""));
+}
+
 /// Imagem congelada de um display em que cada pixel guarda a própria posição
 /// local: R/G = x (baixo/alto), B = y, A = 255.
 fn positional_backdrop(width: u32, height: u32) -> RgbaFrame {
@@ -348,4 +394,154 @@ fn an_image_from_another_display_falls_back_to_the_live_screen() {
 
     assert_eq!(other_display.local_region(&target, region), None);
     assert_eq!(stale_resolution.local_region(&target, region), None);
+}
+
+// --- Área protegida (CAP-adjustable-selection-protected) -------------------
+
+fn solid_frame(width: u32, height: u32, rgb: [u8; 3]) -> RgbaFrame {
+    let pixel = [rgb[0], rgb[1], rgb[2], u8::MAX];
+    RgbaFrame {
+        pixels: pixel.repeat(usize::try_from(width * height).expect("size")),
+        width,
+        height,
+    }
+}
+
+fn paint(frame: &mut RgbaFrame, rect: PhysicalRect, rgb: [u8; 3]) {
+    for y in rect.y..rect.y + rect.height as i32 {
+        for x in rect.x..rect.x + rect.width as i32 {
+            let index = (usize::try_from(y).unwrap() * frame.width as usize
+                + usize::try_from(x).unwrap())
+                * 4;
+            frame.pixels[index..index + 3].copy_from_slice(&rgb);
+        }
+    }
+}
+
+fn rgb_at(frame: &RgbaFrame, x: u32, y: u32) -> [u8; 3] {
+    let index = ((y * frame.width + x) * 4) as usize;
+    [frame.pixels[index], frame.pixels[index + 1], frame.pixels[index + 2]]
+}
+
+fn area_rect(x: i32, y: i32, width: u32, height: u32) -> PhysicalRect {
+    PhysicalRect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+#[test]
+fn black_area_in_dxgi_takes_the_gdi_pixels_and_is_reported_as_recovered() {
+    // AC-adjustable-selection-16: janela preta no primeiro caminho, com pixels no
+    // alternativo, sai com os pixels do alternativo.
+    let window = area_rect(64, 32, 96, 64);
+    let mut dxgi = solid_frame(256, 128, [40, 50, 60]);
+    paint(&mut dxgi, window, [0, 0, 0]);
+    let mut gdi = solid_frame(256, 128, [40, 50, 60]);
+    paint(&mut gdi, window, [200, 10, 90]);
+
+    assert!(has_black_pixels(&dxgi));
+    let recovered = merge_black_pixels(&mut dxgi, &gdi);
+
+    assert_eq!(rgb_at(&dxgi, 64, 32), [200, 10, 90]);
+    assert_eq!(rgb_at(&dxgi, 159, 95), [200, 10, 90]);
+    assert_eq!(rgb_at(&dxgi, 10, 10), [40, 50, 60]);
+    assert!(!has_black_pixels(&dxgi));
+    // Os blocos de 32 px cobrem exatamente a janela, agrupados num retângulo.
+    assert_eq!(RECOVERY_TILE, 32);
+    assert_eq!(recovered, vec![window]);
+}
+
+#[test]
+fn a_valid_recovered_region_crossing_tiles_is_reported() {
+    // AC-adjustable-selection-16: the notice follows recovered pixels across
+    // tile boundaries, including at the minimum selectable size.
+    for (origin, size) in [(20, 24), (26, 12)] {
+        let recovered_area = area_rect(origin, origin, size, size);
+        let mut dxgi = solid_frame(64, 64, [45, 45, 45]);
+        let mut gdi = dxgi.clone();
+        paint(&mut dxgi, recovered_area, [0, 0, 0]);
+        paint(&mut gdi, recovered_area, [200, 10, 90]);
+
+        let recovered = merge_black_pixels(&mut dxgi, &gdi);
+
+        assert_eq!(dxgi.pixels, gdi.pixels);
+        assert_eq!(recovered, vec![recovered_area]);
+    }
+}
+
+#[test]
+fn black_in_both_paths_stays_black_and_reports_nothing() {
+    // AC-adjustable-selection-16 / RULE-adjustable-selection-06: preto igual nos
+    // dois caminhos (terminal escuro, janela WDA_MONITOR) fica como está.
+    let dark = area_rect(0, 0, 128, 64);
+    let mut dxgi = solid_frame(256, 64, [90, 90, 90]);
+    paint(&mut dxgi, dark, [0, 0, 0]);
+    let gdi = dxgi.clone();
+
+    let recovered = merge_black_pixels(&mut dxgi, &gdi);
+
+    assert_eq!(rgb_at(&dxgi, 5, 5), [0, 0, 0]);
+    assert_eq!(dxgi.pixels, gdi.pixels);
+    assert!(recovered.is_empty());
+}
+
+#[test]
+fn a_few_differing_pixels_are_merged_but_do_not_count_as_a_recovered_area() {
+    // Um cursor piscando entre as duas capturas num terminal escuro não pode
+    // virar nota de caminho alternativo.
+    let mut dxgi = solid_frame(64, 64, [0, 0, 0]);
+    let mut gdi = dxgi.clone();
+    let caret = area_rect(10, 10, 2, 16);
+    paint(&mut gdi, caret, [230, 230, 230]);
+
+    let recovered = merge_black_pixels(&mut dxgi, &gdi);
+
+    assert_eq!(rgb_at(&dxgi, 10, 10), [230, 230, 230]);
+    assert!(recovered.is_empty());
+}
+
+#[test]
+fn frames_of_different_sizes_are_not_merged() {
+    let mut dxgi = solid_frame(32, 32, [0, 0, 0]);
+    let gdi = solid_frame(64, 32, [255, 255, 255]);
+    assert!(merge_black_pixels(&mut dxgi, &gdi).is_empty());
+    assert_eq!(rgb_at(&dxgi, 0, 0), [0, 0, 0]);
+}
+
+#[test]
+fn recovered_blocks_at_the_frame_edge_are_clipped_to_the_frame() {
+    let mut dxgi = solid_frame(70, 40, [0, 0, 0]);
+    let gdi = solid_frame(70, 40, [1, 2, 3]);
+    let recovered = merge_black_pixels(&mut dxgi, &gdi);
+    assert_eq!(recovered, vec![area_rect(0, 0, 70, 40)]);
+}
+
+#[test]
+fn declared_protected_window_without_pixels_is_blocked_in_display_coordinates() {
+    // AC-adjustable-selection-17: a janela declarada que nenhum caminho entregou
+    // vira um retângulo bloqueado, local ao display e recortado nele.
+    let display = area_rect(1920, 0, 1920, 1080);
+    let declared = [area_rect(3700, 100, 400, 300)];
+    assert_eq!(
+        blocked_regions(&declared, &[], display),
+        vec![area_rect(1780, 100, 140, 300)]
+    );
+}
+
+#[test]
+fn declared_window_recovered_by_the_merge_is_not_blocked() {
+    let display = area_rect(0, 0, 1920, 1080);
+    let declared = [area_rect(100, 100, 320, 160)];
+    let recovered = [area_rect(96, 96, 320, 160)];
+    assert!(blocked_regions(&declared, &recovered, display).is_empty());
+}
+
+#[test]
+fn declared_windows_outside_the_display_are_ignored() {
+    let display = area_rect(0, 0, 1920, 1080);
+    let declared = [area_rect(1920, 0, 800, 600), area_rect(-900, 0, 800, 600)];
+    assert!(blocked_regions(&declared, &[], display).is_empty());
 }

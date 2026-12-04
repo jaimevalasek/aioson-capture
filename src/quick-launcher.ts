@@ -36,6 +36,29 @@ export function optionForMode(mode: CaptureMode): LauncherOption {
   return LAUNCHER_OPTIONS.find((option) => option.mode === mode) ?? LAUNCHER_OPTIONS[0]!;
 }
 
+export type LauncherCaptureBridge = Pick<
+  NativeBridge,
+  "beginRegionCapture" | "beginRecording" | "beginVideoRecording"
+>;
+
+/**
+ * Abre a seleção do modo escolhido. O print usa o mesmo comando do atalho e da
+ * bandeja (`begin_region_capture` → `begin_selection(Screenshot)`), então a
+ * região ajustável é a mesma nas três entradas (AC-adjustable-selection-02).
+ */
+export async function beginLauncherMode(
+  bridge: LauncherCaptureBridge,
+  mode: CaptureMode,
+): Promise<void> {
+  if (mode === "screenshot") {
+    await bridge.beginRegionCapture();
+  } else if (mode === "recording") {
+    await bridge.beginRecording();
+  } else {
+    await bridge.beginVideoRecording();
+  }
+}
+
 function cameraIcon(): string {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7.5h3l1.3-2h7.4l1.3 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';
 }
@@ -125,13 +148,7 @@ export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): voi
   const chooseMode = async (mode: CaptureMode): Promise<void> => {
     setStatus(mode === "screenshot" ? "Abrindo seleção…" : "Preparando gravação…");
     try {
-      if (mode === "screenshot") {
-        await bridge.beginRegionCapture();
-      } else if (mode === "recording") {
-        await bridge.beginRecording();
-      } else {
-        await bridge.beginVideoRecording();
-      }
+      await beginLauncherMode(bridge, mode);
     } catch (error: unknown) {
       const message =
         error instanceof NativeBridgeError

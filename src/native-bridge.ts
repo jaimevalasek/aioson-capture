@@ -12,6 +12,7 @@ import type {
   CaptureMode,
   CaptureSelectionContext,
   CatalogItem,
+  CopiedCapture,
   HotkeySettings,
   NativeEnvironment,
   RegionSelection,
@@ -186,8 +187,21 @@ export const nativeBridge = {
     return callNative<CaptureAsset>("complete_region_capture", { selection });
   },
 
+  /** Copiar: PNG, imagem e caminho no clipboard e item no histórico, sem editor. */
+  copyRegionCapture(selection: RegionSelection): Promise<CaptureAsset> {
+    return callNative<CaptureAsset>("copy_region_capture", { selection });
+  },
+
   cancelRegionCapture(): Promise<void> {
     return callNative<void>("cancel_region_capture");
+  },
+
+  /**
+   * Região marcada no modo print: com `true`, o cursor em outro monitor não
+   * leva mais a seleção embora; só o Tab troca de display.
+   */
+  setSelectionPinned(pinned: boolean): Promise<void> {
+    return callNative<void>("set_selection_pinned", { pinned });
   },
 
   /** Tab no overlay: move a seleção para o próximo display na ordem visual. */
@@ -444,6 +458,11 @@ export const nativeBridge = {
 
   onCaptureReady(handler: (asset: CaptureAsset) => void): Promise<UnlistenFn> {
     return subscribe("capture-ready", handler);
+  },
+
+  /** A janela `recording` mostra "Copiado" com o caminho que foi para o clipboard. */
+  onCaptureCopied(handler: (copied: CopiedCapture) => void): Promise<UnlistenFn> {
+    return subscribe("capture-copied", handler);
   },
 
   onRecordingArmed(handler: (armed: ArmedRecording) => void): Promise<UnlistenFn> {

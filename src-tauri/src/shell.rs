@@ -1,11 +1,11 @@
 use std::sync::{
     Arc, Mutex, MutexGuard,
-    atomic::{AtomicU8, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
 };
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    App, AppHandle, Emitter, Listener, Manager, PhysicalPosition, PhysicalSize, Runtime,
+    App, AppHandle, Emitter, Listener, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Runtime,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -20,6 +20,7 @@ use crate::{
     capture::{
         self, CaptureAsset,
         geometry::{PhysicalRect, RgbaFrame},
+        protection::CaptureNotes,
         sequence::{SequenceReview, SequenceSession},
     },
     commands,
@@ -62,6 +63,12 @@ pub struct CaptureSelectionContext {
     /// transparência da janela, que em alguns monitores vira tela preta.
     #[serde(default)]
     pub backdrop: Option<BackdropInfo>,
+    /// Áreas da imagem congelada que vieram do caminho alternativo e janelas
+    /// protegidas que nenhum caminho entregou, em pixels físicos locais ao
+    /// display. O overlay as cruza com a região marcada para a nota ou o aviso
+    /// da barra (AC-adjustable-selection-16/17).
+    #[serde(default)]
+    pub capture_notes: CaptureNotes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +202,20 @@ impl CaptureCoordinator {
         Ok(())
     }
 
+    /// Copiar fecha a seleção sem abrir o editor: não há revisão pendente.
+    pub fn complete_copy(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase != CoordinatorPhase::Selecting {
+            return Err(AppError::new(
+                "capture_state_changed",
+                "A seleção deixou de ser a operação ativa.",
+                true,
+            ));
+        }
+        *phase = CoordinatorPhase::Idle;
+        Ok(())
+    }
+
     /// Seleção concluída para um modo com duração: a região fica marcada na tela
     /// e o worker só nasce quando o operador iniciar.
     pub fn arm_recording(&self) -> AppResult<()> {
@@ -284,6 +305,9 @@ pub struct RuntimeState {
     /// Geração da seleção ativa: o thread que segue o cursor entre displays
     /// termina quando outra seleção assume, evitando dois seguidores vivos.
     selection_epoch: AtomicU64,
+    /// Região marcada no modo print: o seguidor de cursor não troca mais o
+    /// display da seleção (RULE-adjustable-selection-03). Só o Tab troca.
+    selection_pinned: AtomicBool,
     backdrop: Mutex<Option<SelectionBackdrop>>,
     backdrop_counter: AtomicU64,
     armed: Mutex<Option<ArmedRecording>>,
@@ -334,12 +358,22 @@ impl RuntimeState {
         Ok(self.active_selection()?.map(|selection| selection.target))
     }
 
+    /// Nova seleção: outra geração para o seguidor, e a região começa solta.
     pub fn bump_selection_epoch(&self) -> u64 {
+        self.selection_pinned.store(false, Ordering::SeqCst);
         self.selection_epoch.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     pub fn selection_epoch(&self) -> u64 {
         self.selection_epoch.load(Ordering::SeqCst)
+    }
+
+    pub fn set_selection_pinned(&self, pinned: bool) {
+        self.selection_pinned.store(pinned, Ordering::SeqCst);
+    }
+
+    pub fn selection_pinned(&self) -> bool {
+        self.selection_pinned.load(Ordering::SeqCst)
     }
 
     pub fn current_asset(&self) -> AppResult<Option<CaptureAsset>> {
@@ -700,8 +734,10 @@ pub fn run() {
             commands::begin_video_recording,
             commands::active_capture_context,
             commands::complete_region_capture,
+            commands::copy_region_capture,
             commands::cancel_region_capture,
             commands::cycle_capture_display,
+            commands::set_selection_pinned,
             commands::arm_recording,
             commands::start_armed_recording,
             commands::active_armed_recording,
@@ -936,10 +972,8 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         .tooltip(&presentation.tooltip)
         .menu(&tray_menu(app.handle(), &presentation)?)
         .on_menu_event(|app, event| {
-            if event.id() == "capture" {
-                let _ = begin_selection(app, CaptureMode::Screenshot);
-            } else if event.id() == "recording" {
-                let _ = begin_selection(app, CaptureMode::Recording);
+            if let Some(mode) = tray_capture_mode(event.id().as_ref()) {
+                let _ = begin_selection(app, mode);
             } else if event.id() == "open" {
                 let _ = show_editor(app);
             } else if event.id() == "exit" {
@@ -968,6 +1002,17 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         let _ = refresh_tray(&handle);
     });
     Ok(())
+}
+
+/// Modo de captura aberto por um item do menu da bandeja. "Capturar região" usa
+/// o mesmo `begin_selection(Screenshot)` do atalho e do launcher, então a região
+/// ajustável é a mesma nas três entradas (AC-adjustable-selection-02).
+fn tray_capture_mode(item_id: &str) -> Option<CaptureMode> {
+    match item_id {
+        "capture" => Some(CaptureMode::Screenshot),
+        "recording" => Some(CaptureMode::Recording),
+        _ => None,
+    }
 }
 
 fn tray_menu<R: Runtime>(
@@ -1054,17 +1099,20 @@ pub fn begin_selection<R: Runtime>(
             .unwrap_or(1);
         // Antes de qualquer janela mudar de foco: menus e tooltips abertos ainda
         // estão na tela e entram na imagem congelada.
-        let backdrop = capture_backdrop(app, &target);
+        let (backdrop, capture_notes) = capture_backdrop(app, &target);
         let selection = CaptureSelectionContext {
             mode,
             target: target.clone(),
             display_count,
             backdrop,
+            capture_notes,
         };
         let editor = required_window(app, "editor")?;
         state.set_restore_editor(editor.is_visible().unwrap_or(false))?;
         editor.hide()?;
         required_window(app, "launcher")?.hide()?;
+        // Um "Copiado" ainda na tela sairia por cima do novo overlay.
+        required_window(app, "recording")?.hide()?;
         state.set_active_selection(Some(selection.clone()))?;
 
         let capture = required_window(app, "capture")?;
@@ -1156,16 +1204,20 @@ fn armed_mode(state: &RuntimeState) -> Option<CaptureMode> {
 /// Captura o display inteiro para servir de fundo opaco ao overlay.
 ///
 /// Falhar aqui não impede a seleção: o overlay volta ao fundo transparente de
-/// antes e o screenshot volta a ser capturado ao confirmar.
-fn capture_backdrop<R: Runtime>(app: &AppHandle<R>, target: &CaptureTarget) -> Option<BackdropInfo> {
+/// antes e o screenshot volta a ser capturado ao confirmar. As notas de área
+/// protegida só existem junto da imagem: sem ela, não há onde mostrá-las.
+fn capture_backdrop<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &CaptureTarget,
+) -> (Option<BackdropInfo>, CaptureNotes) {
     let state = app.state::<RuntimeState>();
-    let Ok(mut frame) = capture::capture_frame(target.bounds()) else {
+    let Ok((mut frame, notes)) = capture::capture_frame_with_notes(target.bounds()) else {
         let _ = state.set_backdrop(None);
-        return None;
+        return (None, CaptureNotes::default());
     };
     if frame.width != target.width || frame.height != target.height {
         let _ = state.set_backdrop(None);
-        return None;
+        return (None, CaptureNotes::default());
     }
     // O alfa do Desktop Duplication não é garantido; um pixel com alfa zero
     // deixaria o fundo vazado justamente onde ele precisa ser opaco.
@@ -1182,7 +1234,7 @@ fn capture_backdrop<R: Runtime>(app: &AppHandle<R>, target: &CaptureTarget) -> O
         target_id: target.id.clone(),
         frame: Arc::new(frame),
     }));
-    Some(info)
+    (Some(info), notes)
 }
 
 /// Posiciona o overlay para que a **área cliente** cubra exatamente o display.
@@ -1228,6 +1280,7 @@ pub fn cancel_selection<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     required_window(app, "recording")?.hide()?;
     region_frame::hide(app);
     state.coordinator.cancel_selection()?;
+    state.set_selection_pinned(false);
     state.set_active_selection(None)?;
     state.set_backdrop(None)?;
     state.set_armed(None)?;
@@ -1246,9 +1299,97 @@ pub fn restore_selection_window<R: Runtime>(app: &AppHandle<R>) -> AppResult<()>
     let target = &selection.target;
     let capture = required_window(app, "capture")?;
     place_capture_window(&capture, target)?;
-    capture.emit("capture-context", &selection)?;
+    // Sem reemitir `capture-context`: o overlay já tem este contexto, e um
+    // contexto novo descartaria a região marcada que falhou ao salvar
+    // (AC-adjustable-selection-15).
     capture.show()?;
     capture.set_focus()?;
+    Ok(())
+}
+
+/// Tamanho com que a janela `recording` nasce, o dos HUDs de gravação.
+const RECORDING_HUD_SIZE: LogicalSize<f64> = LogicalSize::new(620.0, 92.0);
+/// O "Copiado" mostra o caminho inteiro e as duas dicas de colar.
+const COPIED_TOAST_SIZE: LogicalSize<f64> = LogicalSize::new(400.0, 148.0);
+/// Mesmo tempo do protótipo (`#/copiado`).
+const COPIED_TOAST_DURATION: std::time::Duration = std::time::Duration::from_millis(4_500);
+
+/// Copiar terminou: a seleção fecha como no cancelamento (o editor volta se
+/// estava aberto) e o "Copiado" aparece perto da região.
+pub fn finish_copied_selection<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &CaptureTarget,
+    region: PhysicalRect,
+    asset: &CaptureAsset,
+) -> AppResult<()> {
+    let state = app.state::<RuntimeState>();
+    required_window(app, "capture")?.hide()?;
+    if state.take_restore_editor()? {
+        show_editor(app)?;
+    }
+    let quoted = crate::clipboard::quote_absolute_path(std::path::Path::new(&asset.path))?;
+    show_copied_toast(app, target, region, &quoted)
+}
+
+/// Painel "Copiado" na janela `recording`, que já é excluída das capturas.
+/// Aparece sem tomar o foco: o Ctrl+V seguinte vai para o terminal ou chat em
+/// que o operador estava, não para o painel.
+pub fn show_copied_toast<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &CaptureTarget,
+    region: PhysicalRect,
+    quoted_path: &str,
+) -> AppResult<()> {
+    let recording = required_window(app, "recording")?;
+    place_recording_window(&recording, target, region, COPIED_TOAST_SIZE)?;
+    app.emit_to(
+        "recording",
+        "capture-copied",
+        serde_json::json!({ "quotedPath": quoted_path }),
+    )?;
+    show_without_focus(app, &recording)?;
+
+    // Some sozinho, a menos que outra seleção ou gravação já tenha assumido a
+    // janela nesse meio-tempo.
+    let epoch = app.state::<RuntimeState>().selection_epoch();
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(COPIED_TOAST_DURATION);
+        let state = handle.state::<RuntimeState>();
+        let idle = matches!(
+            state.coordinator.phase(),
+            Ok(CoordinatorPhase::Idle | CoordinatorPhase::Review)
+        );
+        if idle && state.selection_epoch() == epoch {
+            if let Some(window) = handle.get_webview_window("recording") {
+                let _ = window.hide();
+            }
+        }
+    });
+    Ok(())
+}
+
+fn show_without_focus<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> AppResult<()> {
+    // Na thread principal, depois do tamanho e da posição já enfileirados: a
+    // janela aparece no lugar certo e sem ativar.
+    #[cfg(target_os = "windows")]
+    if let Ok(handle) = window.hwnd() {
+        let raw = handle.0 as isize;
+        app.run_on_main_thread(move || {
+            use windows::Win32::{
+                Foundation::HWND,
+                UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow},
+            };
+            // SAFETY: a janela `recording` vive enquanto o app vive.
+            let _ = unsafe { ShowWindow(HWND(raw as _), SW_SHOWNOACTIVATE) };
+        })?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
+    // O tao guarda a visibilidade num flag próprio: sem este `show()` um
+    // `hide()` posterior seria ignorado. Com a janela já visível, o SW_SHOW
+    // dele não faz nada e o foco fica onde estava.
+    window.show()?;
     Ok(())
 }
 
@@ -1266,7 +1407,7 @@ pub fn show_armed_surfaces<R: Runtime>(app: &AppHandle<R>, armed: &ArmedRecordin
     );
     let recording = required_window(app, "recording")?;
     if !recording.is_visible().unwrap_or(false) {
-        position_recording_hud(&recording, &armed.target, armed.region)?;
+        place_recording_window(&recording, &armed.target, armed.region, RECORDING_HUD_SIZE)?;
     }
     recording.show()?;
     recording.set_focus()?;
@@ -1285,7 +1426,7 @@ pub fn show_recording_surfaces<R: Runtime>(
     // para longe, ele fica onde foi deixado.
     let recording = required_window(app, "recording")?;
     if !recording.is_visible().unwrap_or(false) {
-        position_recording_hud(&recording, target, region)?;
+        place_recording_window(&recording, target, region, RECORDING_HUD_SIZE)?;
     }
     recording.show()?;
     Ok(())
@@ -1327,7 +1468,7 @@ pub fn show_video_surfaces<R: Runtime>(
     }
     region_frame::show(app, region, target.bounds(), target.scale_factor, FrameTone::Recording);
     if !recording.is_visible().unwrap_or(false) {
-        position_recording_hud(&recording, target, region)?;
+        place_recording_window(&recording, target, region, RECORDING_HUD_SIZE)?;
     }
     recording.show()?;
     Ok(())
@@ -1635,9 +1776,11 @@ pub fn retarget_selection<R: Runtime>(
         return Ok(selection);
     }
     selection.target = target.clone();
+    // Outro display descarta a região marcada (AC-adjustable-selection-11).
+    state.set_selection_pinned(false);
     // O overlay é excluído da captura, então o display de destino é fotografado
     // limpo mesmo com o overlay aberto no display de origem.
-    selection.backdrop = capture_backdrop(app, &target);
+    (selection.backdrop, selection.capture_notes) = capture_backdrop(app, &target);
 
     let capture = required_window(app, "capture")?;
     state.set_active_selection(Some(selection.clone()))?;
@@ -1699,7 +1842,7 @@ fn spawn_display_follow<R: Runtime>(app: &AppHandle<R>, epoch: u64) {
                 continue;
             };
             let previous = cursor_display.replace(under_cursor.id.clone());
-            if previous.is_some_and(|id| id != under_cursor.id) {
+            if should_follow_cursor(previous.as_deref(), &under_cursor.id, state.selection_pinned()) {
                 let _ = retarget_selection(&app, under_cursor);
             }
         }
@@ -1708,6 +1851,13 @@ fn spawn_display_follow<R: Runtime>(app: &AppHandle<R>, epoch: u64) {
 
 #[cfg(not(target_os = "windows"))]
 fn spawn_display_follow<R: Runtime>(_app: &AppHandle<R>, _epoch: u64) {}
+
+/// O seguidor só troca de display quando o cursor *cruza* para outro monitor
+/// e não há região marcada. O display sob o cursor continua sendo anotado com
+/// a região marcada, então soltá-la não provoca um salto atrasado.
+pub fn should_follow_cursor(previous: Option<&str>, under_cursor: &str, pinned: bool) -> bool {
+    !pinned && previous.is_some_and(|id| id != under_cursor)
+}
 
 fn position_launcher_under_cursor<R: Runtime>(launcher: &WebviewWindow<R>) -> AppResult<()> {
     let target = cursor_monitor_target(launcher.app_handle())?;
@@ -1720,6 +1870,16 @@ fn position_launcher_under_cursor<R: Runtime>(launcher: &WebviewWindow<R>) -> Ap
     let y = target.origin_y + (monitor_height - height) / 3;
     launcher.set_position(PhysicalPosition::new(x, y))?;
     Ok(())
+}
+
+fn place_recording_window<R: Runtime>(
+    recording: &WebviewWindow<R>,
+    target: &CaptureTarget,
+    region: PhysicalRect,
+    size: LogicalSize<f64>,
+) -> AppResult<()> {
+    recording.set_size(size)?;
+    position_recording_hud(recording, target, region)
 }
 
 fn position_recording_hud<R: Runtime>(
@@ -1886,5 +2046,61 @@ mod tests {
         sort_display_targets(&mut targets);
         let order: Vec<&str> = targets.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(order, ["upper-left", "lower-left", "primary", "right"]);
+    }
+
+    /// AC-adjustable-selection-11 / RULE-adjustable-selection-03: com a região
+    /// marcada, o cursor cruzando para outro monitor não leva a seleção junto.
+    #[test]
+    fn a_marked_region_ignores_the_cursor_crossing_displays() {
+        assert!(should_follow_cursor(Some("left"), "right", false));
+        assert!(!should_follow_cursor(Some("left"), "right", true));
+        assert!(!should_follow_cursor(Some("left"), "left", false));
+        assert!(!should_follow_cursor(None, "right", false));
+    }
+
+    #[test]
+    fn the_pinned_flag_starts_released_and_toggles() {
+        let state = RuntimeState::default();
+        assert!(!state.selection_pinned());
+        state.set_selection_pinned(true);
+        assert!(state.selection_pinned());
+        state.set_selection_pinned(false);
+        assert!(!state.selection_pinned());
+
+        // Uma seleção nova nunca herda a região fixada da anterior.
+        state.set_selection_pinned(true);
+        state.bump_selection_epoch();
+        assert!(!state.selection_pinned());
+    }
+
+    /// AC-adjustable-selection-22: com a região marcada, outra entrada do modo
+    /// print traz a mesma seleção para a frente em vez de abrir uma segunda, e
+    /// a região continua fixada.
+    #[test]
+    fn another_screenshot_trigger_focuses_the_marked_region() {
+        let state = RuntimeState::default();
+        assert_eq!(
+            state.coordinator.request_selection().expect("first selection"),
+            StartDecision::Started
+        );
+        state.set_selection_pinned(true);
+
+        assert_eq!(
+            state.coordinator.request_selection().expect("second trigger"),
+            StartDecision::FocusExisting(CoordinatorPhase::Selecting)
+        );
+        assert!(state.selection_pinned());
+        assert_eq!(active_surface(CoordinatorPhase::Selecting), "capture");
+    }
+
+    /// AC-adjustable-selection-02: "Capturar região" na bandeja abre o modo
+    /// print, o mesmo que o atalho e o launcher passam a `begin_selection`; o
+    /// item de 30 s continua no seu modo e os demais itens não abrem seleção.
+    #[test]
+    fn tray_capture_item_opens_the_screenshot_selection() {
+        assert_eq!(tray_capture_mode("capture"), Some(CaptureMode::Screenshot));
+        assert_eq!(tray_capture_mode("recording"), Some(CaptureMode::Recording));
+        assert_eq!(tray_capture_mode("open"), None);
+        assert_eq!(tray_capture_mode("exit"), None);
     }
 }

@@ -83,6 +83,283 @@
   border-radius: var(--radius-sm);
 }
 
+/* ---------- modo print: região ajustável (adjustable-selection) ---------- */
+
+.capture-overlay[data-flow="screenshot"] .capture-selection::before,
+.capture-overlay[data-flow="screenshot"] .capture-selection::after,
+.capture-overlay[data-flow="screenshot"] .capture-selection__size {
+  display: none;
+}
+
+.capture-overlay[data-mode="adjusting"] .capture-selection {
+  cursor: move;
+}
+
+.capture-selection.is-small {
+  border-color: var(--color-warning);
+}
+
+.capture-handle {
+  position: absolute;
+  display: none;
+  width: 10px;
+  height: 10px;
+  background: var(--color-accent);
+  border: 1px solid var(--color-accent-ink);
+  border-radius: 2px;
+}
+
+/* Área de toque de 28 px em volta da alça de 10 px. */
+.capture-handle::after {
+  position: absolute;
+  inset: -9px;
+  content: "";
+}
+
+.capture-overlay[data-flow="screenshot"][data-mode="adjusting"] .capture-handle {
+  display: block;
+}
+
+.capture-handle--nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.capture-handle--n { top: -6px; left: calc(50% - 5px); cursor: ns-resize; }
+.capture-handle--ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.capture-handle--e { top: calc(50% - 5px); right: -6px; cursor: ew-resize; }
+.capture-handle--se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.capture-handle--s { bottom: -6px; left: calc(50% - 5px); cursor: ns-resize; }
+.capture-handle--sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.capture-handle--w { top: calc(50% - 5px); left: -6px; cursor: ew-resize; }
+
+/* Régua de pixels físicos: os mesmos números do PNG. */
+.capture-ruler {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-ink);
+  font: 500 var(--text-xs) / 1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgba(11, 15, 18, 0.95);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.capture-ruler[hidden] {
+  display: none;
+}
+
+.capture-ruler__pos {
+  color: var(--color-muted);
+}
+
+.capture-ruler.is-pulsing {
+  animation: capture-ruler-tick var(--motion-fast) ease-out;
+}
+
+@keyframes capture-ruler-tick {
+  from {
+    border-color: var(--color-accent);
+    transform: translateY(-1px);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+/* Barra Copiar / Salvar / Cancelar ancorada à região. */
+.capture-actions {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(420px, calc(100% - 8px));
+  cursor: default;
+  background: rgba(16, 22, 26, 0.98);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  animation: capture-actions-in var(--motion-normal) ease-out;
+}
+
+.capture-actions[hidden] {
+  display: none;
+}
+
+@keyframes capture-actions-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.capture-actions__row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1);
+}
+
+.capture-action {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transition:
+    background var(--motion-fast) ease-out,
+    border-color var(--motion-fast) ease-out;
+}
+
+.capture-action:hover {
+  background: var(--color-elevated);
+  border-color: var(--border-strong);
+}
+
+.capture-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.capture-action svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.capture-action__key {
+  color: var(--color-muted);
+  font: var(--text-xs) var(--font-mono);
+}
+
+.capture-action--save {
+  color: var(--color-accent-ink);
+  font-weight: 600;
+  background: var(--color-accent);
+}
+
+.capture-action--save .capture-action__key {
+  color: rgba(12, 22, 8, 0.7);
+}
+
+.capture-action--save:hover {
+  background: color-mix(in srgb, var(--color-accent) 88%, white);
+  border-color: transparent;
+}
+
+.capture-action--cancel {
+  justify-content: center;
+  width: var(--control-height);
+  padding: 0;
+  color: var(--color-muted);
+}
+
+.capture-action:disabled,
+.capture-action[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.capture-actions__sep {
+  align-self: stretch;
+  width: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border-subtle);
+}
+
+.capture-actions__note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  max-width: 400px;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.capture-actions__note[hidden] {
+  display: none;
+}
+
+.capture-actions__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: var(--space-1);
+  border-radius: 50%;
+}
+
+.capture-actions__note[data-tone="error"] {
+  color: #ffd0d4;
+}
+
+.capture-actions__note[data-tone="error"] .capture-actions__dot {
+  background: var(--color-danger);
+}
+
+.capture-actions__note[data-tone="warning"] {
+  color: #ffe3b0;
+}
+
+.capture-actions__note[data-tone="warning"] .capture-actions__dot {
+  background: var(--color-warning);
+}
+
+.capture-actions__note[data-tone="info"] .capture-actions__dot {
+  background: #69c7dd;
+}
+
+.capture-actions__note[data-tone="loading"] .capture-actions__dot {
+  background: var(--color-accent);
+  animation: capture-note-blink 700ms steps(2) infinite;
+}
+
+@keyframes capture-note-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.capture-overlay[data-flow="screenshot"][data-mode="adjusting"] .capture-hud,
+.capture-overlay[data-flow="screenshot"][data-mode="saving"] .capture-hud {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture-ruler.is-pulsing,
+  .capture-actions,
+  .capture-actions__note[data-tone="loading"] .capture-actions__dot {
+    animation: none;
+  }
+
+  .capture-action {
+    transition: none;
+  }
+}
+
 .capture-hud {
   position: absolute;
   top: 18px;
@@ -344,4 +621,78 @@
 
 .recording-hud--video[data-disk="warning"] > p[data-tone="warning"] {
   color: var(--color-warning);
+}
+
+/* "Copiado" (protótipo `#/copiado`): mesma janela `recording`, fora das capturas.
+   O painel ocupa a janela, que o backend dimensiona só para ele. */
+.copied-toast {
+  --copied-path: #69c7dd;
+  display: none;
+  align-content: start;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  overflow: hidden;
+  color: var(--color-ink);
+  background: rgba(21, 28, 33, 0.98);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  user-select: none;
+}
+
+.copied-toast[data-state="success"] {
+  display: grid;
+  animation: copied-toast-in var(--motion-normal) ease-out;
+}
+
+.copied-toast__head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.copied-toast__head svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+
+.copied-toast__path {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--copied-path);
+  font: var(--text-sm) / 1.45 var(--font-mono);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.copied-toast__hints {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.copied-toast__hints b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+@keyframes copied-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copied-toast[data-state="success"] {
+    animation: none;
+  }
 }

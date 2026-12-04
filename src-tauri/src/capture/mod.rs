@@ -1,6 +1,7 @@
 pub mod backend;
 pub mod geometry;
 pub mod motion;
+pub mod protection;
 pub mod sequence;
 #[cfg(target_os = "windows")]
 pub mod windows_dxgi;
@@ -20,6 +21,7 @@ use crate::{
 };
 use backend::CaptureBackend;
 use geometry::{PhysicalRect, RgbaFrame};
+use protection::CaptureNotes;
 
 pub const DEFAULT_RETENTION_MS: u64 = 24 * 60 * 60 * 1_000;
 
@@ -69,6 +71,25 @@ pub fn capture_and_store(captures_dir: &Path, region: PhysicalRect) -> AppResult
 pub fn capture_frame(region: PhysicalRect) -> AppResult<RgbaFrame> {
     let backend = backend::platform_backend();
     capture_frame_with_backend(backend.as_ref(), region)
+}
+
+/// Captura da imagem congelada: os pixels e as notas de área protegida que o
+/// overlay mostra na barra (AC-adjustable-selection-16/17). Os retângulos das
+/// notas são relativos à origem de `region`.
+pub fn capture_frame_with_notes(region: PhysicalRect) -> AppResult<(RgbaFrame, CaptureNotes)> {
+    #[cfg(target_os = "windows")]
+    {
+        let (frame, recovered) =
+            windows_dxgi::WindowsDxgiBackend.capture_region_with_recovery(region)?;
+        validate_rgba_frame(&frame)?;
+        let declared = protection::declared_protected_windows(region);
+        let blocked = protection::blocked_regions(&declared, &recovered, region);
+        Ok((frame, CaptureNotes { recovered, blocked }))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        capture_frame(region).map(|frame| (frame, CaptureNotes::default()))
+    }
 }
 
 pub fn capture_frame_with_backend(

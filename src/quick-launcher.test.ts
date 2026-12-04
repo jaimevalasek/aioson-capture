@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { LAUNCHER_OPTIONS, optionForMode } from "./quick-launcher";
+import {
+  beginLauncherMode,
+  LAUNCHER_OPTIONS,
+  type LauncherCaptureBridge,
+  optionForMode,
+} from "./quick-launcher";
 import { formatHotkey } from "./hotkeys";
 
 describe("quick launcher contract", () => {
@@ -26,8 +31,40 @@ describe("quick launcher contract", () => {
   });
 });
 
-describe("exibição de atalhos", () => {
-  it("formata o acelerador salvo no estilo visual das dicas", () => {
+describe("launcher entry into the adjustable selection", () => {
+  const recordingBridge = (calls: string[]): LauncherCaptureBridge =>
+    ({
+      beginRegionCapture: async () => {
+        calls.push("begin_region_capture");
+      },
+      beginRecording: async () => {
+        calls.push("begin_recording");
+      },
+      beginVideoRecording: async () => {
+        calls.push("begin_video_recording");
+      },
+    }) as unknown as LauncherCaptureBridge;
+
+  // AC-adjustable-selection-02: o launcher abre o print pelo mesmo comando do
+  // atalho (begin_region_capture → begin_selection(Screenshot)), então a seleção
+  // marca a região ajustável como no AC-01.
+  it("AC-adjustable-selection-02 opens the screenshot through begin_region_capture only", async () => {
+    const calls: string[] = [];
+    await beginLauncherMode(recordingBridge(calls), "screenshot");
+    expect(calls).toEqual(["begin_region_capture"]);
+  });
+
+  it("AC-adjustable-selection-21 keeps the duration modes on their own commands", async () => {
+    const calls: string[] = [];
+    const bridge = recordingBridge(calls);
+    await beginLauncherMode(bridge, "recording");
+    await beginLauncherMode(bridge, "video");
+    expect(calls).toEqual(["begin_recording", "begin_video_recording"]);
+  });
+});
+
+describe("hotkey display", () => {
+  it("formats the saved accelerator in the hint style", () => {
     expect(formatHotkey("Ctrl+Shift+4")).toBe("Ctrl Shift 4");
     expect(formatHotkey("CommandOrControl+Shift+7")).toBe("Ctrl Shift 7");
     expect(formatHotkey("Alt+PrintScreen")).toBe("Alt PrintScreen");

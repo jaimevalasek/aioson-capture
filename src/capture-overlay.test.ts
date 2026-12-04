@@ -1,19 +1,36 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
   type BackdropSurface,
   backdropMatches,
+  commitRegionSelection,
   createBackdropPainter,
   cssToPhysicalScale,
   overlayContextStatus,
+  overlayInstruction,
   overlayReleaseStatus,
   overlayShortcutHint,
+  PROTECTED_BLOCKED_NOTE,
+  PROTECTED_RECOVERED_NOTE,
   physicalRectFromCss,
+  protectedAreaNote,
   rectFromPoints,
+  regionAfterDrag,
   regionSelectionFor,
   selectionIsLargeEnough,
 } from "./capture-overlay";
-import type { BackdropInfo, CaptureSelectionContext, CaptureTarget } from "./models";
+import type {
+  BackdropInfo,
+  CaptureAsset,
+  CaptureNotes,
+  CaptureSelectionContext,
+  CaptureTarget,
+  RegionSelection,
+} from "./models";
+import { NativeBridgeError } from "./native-bridge";
+import { regionToolbarView } from "./region-adjust";
 
 const target: CaptureTarget = {
   id: "display-2",
@@ -249,11 +266,36 @@ describe("confirmation without a frozen image", () => {
 
 describe("release behaviour", () => {
   it("never promises that releasing the mouse starts a recording", () => {
-    expect(overlayReleaseStatus("screenshot")).toBe("Solte o mouse para abrir o editor.");
     for (const mode of ["recording", "video"] as const) {
       expect(overlayReleaseStatus(mode)).toContain("quando você iniciar");
       expect(overlayReleaseStatus(mode)).not.toContain("começar a gravar");
     }
+  });
+
+  // AC-adjustable-selection-01 / RULE-adjustable-selection-01
+  it("tells the operator that releasing marks the region and writes nothing", () => {
+    const status = overlayReleaseStatus("screenshot");
+    expect(status).not.toBe("Solte o mouse para abrir o editor.");
+    expect(status).not.toContain("editor");
+    expect(status).toBe("Solte o mouse para marcar a região; nada é gravado até você Copiar ou Salvar.");
+  });
+});
+
+describe("modes with a duration keep arming the region", () => {
+  // AC-adjustable-selection-21: 30 s e Vídeo continuam armando, sem Copiar/Salvar
+  it("keeps the recording copy and the Enter confirmation for 30 s and Video", () => {
+    expect(overlayInstruction("recording")).toBe("Arraste a região para gravar");
+    expect(overlayInstruction("video")).toBe("Arraste a região para gravar em vídeo");
+    expect(overlayShortcutHint(1, "recording")).toBe("Esc cancela · setas posicionam · Enter confirma");
+    expect(overlayShortcutHint(1, "video")).toContain("Enter confirma");
+  });
+
+  it("only the screenshot mode talks about marking an adjustable region", () => {
+    expect(overlayInstruction("screenshot")).toBe("Arraste para marcar a região");
+    expect(overlayShortcutHint(2, "screenshot")).toBe(
+      "Esc cancela · setas marcam a região · Tab troca de display",
+    );
+    expect(overlayShortcutHint(1, "screenshot")).not.toContain("Enter confirma");
   });
 });
 
@@ -271,5 +313,260 @@ describe("multi-display hints", () => {
 
     expect(multi).toBe("Display Display 2 · leve o cursor a outro monitor ou use Tab.");
     expect(single).toBe("Display Display 2 · arraste sem cruzar a borda.");
+  });
+});
+
+describe("Copy and Save from the marked region", () => {
+  const selection: RegionSelection = {
+    targetId: "display-2",
+    rect: { x: -2400, y: 100, width: 640, height: 360 },
+  };
+  const asset: CaptureAsset = {
+    id: "capture-1",
+    path: "C:\captures\capture-1.png",
+    width: 640,
+    height: 360,
+    kept: false,
+    createdAtMs: 1,
+    expiresAtMs: 2,
+  };
+
+  function recordingBridge(failure: NativeBridgeError | null = null) {
+    const calls: string[] = [];
+    const respond = async (name: string): Promise<CaptureAsset> => {
+      calls.push(name);
+      if (failure !== null) throw failure;
+      return asset;
+    };
+    return {
+      calls,
+      bridge: {
+        copyRegionCapture: (payload: RegionSelection) => {
+          expect(payload).toEqual(selection);
+          return respond("copy");
+        },
+        completeRegionCapture: (payload: RegionSelection) => {
+          expect(payload).toEqual(selection);
+          return respond("save");
+        },
+      },
+    };
+  }
+
+  // AC-adjustable-selection-08: Copiar fecha a seleção sem abrir o editor
+  it("Copy sends the region to the clipboard command, never to the editor, and closes", async () => {
+    const { bridge, calls } = recordingBridge();
+    await expect(commitRegionSelection(bridge, "copy", selection)).resolves.toEqual({
+      closed: true,
+      status: "Copiado.",
+    });
+    expect(calls).toEqual(["copy"]);
+  });
+
+  // AC-adjustable-selection-07: Salvar continua indo para o editor
+  it("Save keeps using the editor flow", async () => {
+    const { bridge, calls } = recordingBridge();
+    await expect(commitRegionSelection(bridge, "save", selection)).resolves.toEqual({
+      closed: true,
+      status: "Captura salva.",
+    });
+    expect(calls).toEqual(["save"]);
+  });
+
+  // AC-adjustable-selection-14: o motivo do backend vai para a barra e a região fica
+  it("a refused clipboard keeps the region open with the backend's reason", async () => {
+    const reason =
+      "O clipboard não aceitou a cópia. Nada foi gravado; a região continua marcada. Tente Copiar de novo ou use Salvar.";
+    const { bridge } = recordingBridge(
+      new NativeBridgeError({ code: "clipboard_unavailable", message: reason, recoverable: true }),
+    );
+    await expect(commitRegionSelection(bridge, "copy", selection)).resolves.toEqual({
+      closed: false,
+      error: reason,
+    });
+  });
+
+  it("an unexpected Copy failure still explains itself", async () => {
+    const bridge = {
+      copyRegionCapture: () => Promise.reject(new Error("boom")),
+      completeRegionCapture: () => Promise.resolve(asset),
+    };
+    await expect(commitRegionSelection(bridge, "copy", selection)).resolves.toEqual({
+      closed: false,
+      error: "A cópia não pôde ser concluída.",
+    });
+  });
+});
+
+describe("protected area note on the marked region", () => {
+  // Pixels físicos locais ao display, como a região marcada.
+  const notes: CaptureNotes = {
+    recovered: [{ x: 0, y: 0, width: 640, height: 480 }],
+    blocked: [{ x: 1200, y: 300, width: 400, height: 300 }],
+  };
+
+  it("warns before the action when the region touches a declared protected window without pixels (AC-adjustable-selection-17)", () => {
+    const region = { x: 1100, y: 250, width: 200, height: 120 };
+    expect(protectedAreaNote(region, notes)).toEqual({
+      tone: "warning",
+      text: PROTECTED_BLOCKED_NOTE,
+    });
+    expect(PROTECTED_BLOCKED_NOTE).toContain("preta ou mostrando o que está atrás");
+    // O aviso informa; Copiar e Salvar continuam disponíveis.
+    const view = regionToolbarView(region, {
+      saving: false,
+      error: null,
+      captureNote: protectedAreaNote(region, notes),
+    });
+    expect(view.copyDisabled).toBe(false);
+    expect(view.saveDisabled).toBe(false);
+    expect(view.note.tone).toBe("warning");
+  });
+
+  it("tells the operator the alternative path delivered the black area (AC-adjustable-selection-16)", () => {
+    const region = { x: 600, y: 400, width: 100, height: 100 };
+    expect(protectedAreaNote(region, notes)).toEqual({
+      tone: "info",
+      text: PROTECTED_RECOVERED_NOTE,
+    });
+    expect(PROTECTED_RECOVERED_NOTE).toContain("caminho alternativo");
+  });
+
+  it("the warning wins when the region touches both a recovered and a blocked area", () => {
+    const region = { x: 0, y: 0, width: 1920, height: 1080 };
+    expect(protectedAreaNote(region, notes)?.tone).toBe("warning");
+  });
+
+  it("says nothing for a region outside every noted area, touching edges included (RULE-adjustable-selection-06)", () => {
+    expect(protectedAreaNote({ x: 640, y: 480, width: 560, height: 300 }, notes)).toBeNull();
+    expect(protectedAreaNote({ x: 0, y: 0, width: 100, height: 100 }, { recovered: [], blocked: [] })).toBeNull();
+  });
+
+  it("says nothing without notes, as in contexts without a frozen image", () => {
+    const region = { x: 0, y: 0, width: 100, height: 100 };
+    expect(protectedAreaNote(region, undefined)).toBeNull();
+    expect(protectedAreaNote(region, null)).toBeNull();
+  });
+
+  it("an error from the last action still takes the note slot", () => {
+    const region = { x: 1100, y: 250, width: 200, height: 120 };
+    const view = regionToolbarView(region, {
+      saving: false,
+      error: "Disco cheio.",
+      captureNote: protectedAreaNote(region, notes),
+    });
+    expect(view.note).toEqual({ tone: "error", text: "Disco cheio." });
+  });
+});
+
+interface CssRule {
+  selectors: string[];
+  body: string;
+}
+
+/** Regras de um trecho de CSS sem aninhamento, com comentários removidos. */
+function cssRules(css: string): CssRule[] {
+  const rules: CssRule[] = [];
+  const pattern = /([^{}]+)\{([^{}]*)\}/g;
+  for (const match of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(pattern)) {
+    const selectors = (match[1] ?? "").split(",").map((selector) => selector.trim());
+    rules.push({ selectors, body: match[2] ?? "" });
+  }
+  return rules;
+}
+
+/** Separa o conteúdo dos blocos `@media (prefers-reduced-motion: reduce)` do resto. */
+function splitReducedMotion(css: string): { base: string; reduced: string } {
+  const opener = "@media (prefers-reduced-motion: reduce)";
+  let base = "";
+  let reduced = "";
+  let cursor = 0;
+  for (;;) {
+    const start = css.indexOf(opener, cursor);
+    if (start < 0) {
+      base += css.slice(cursor);
+      return { base, reduced };
+    }
+    base += css.slice(cursor, start);
+    const open = css.indexOf("{", start);
+    let depth = 1;
+    let index = open + 1;
+    while (depth > 0 && index < css.length) {
+      if (css[index] === "{") depth += 1;
+      if (css[index] === "}") depth -= 1;
+      index += 1;
+    }
+    reduced += css.slice(open + 1, index - 1);
+    cursor = index;
+  }
+}
+
+function animationOf(rules: CssRule[], selector: string): string | undefined {
+  const rule = rules.find((candidate) => candidate.selectors.includes(selector));
+  return rule?.body.match(/animation:\s*([^;]+);/)?.[1]?.trim();
+}
+
+describe("reduced motion on the marked region", () => {
+  const captureCss = readFileSync(new URL("./styles/capture.css", import.meta.url), "utf8");
+  const { base, reduced } = splitReducedMotion(captureCss);
+  const baseRules = cssRules(base);
+  const reducedRules = cssRules(reduced);
+
+  // AC-adjustable-selection-20: com prefers-reduced-motion, a entrada da barra e
+  // o pulso da etiqueta não animam.
+  it("AC-adjustable-selection-20 animates the toolbar entry and the ruler pulse by default", () => {
+    expect(animationOf(baseRules, ".capture-actions")).toMatch(/^capture-actions-in\s/);
+    expect(animationOf(baseRules, ".capture-ruler.is-pulsing")).toMatch(/^capture-ruler-tick\s/);
+  });
+
+  it("AC-adjustable-selection-20 turns both animations off under prefers-reduced-motion", () => {
+    expect(animationOf(reducedRules, ".capture-actions")).toBe("none");
+    expect(animationOf(reducedRules, ".capture-ruler.is-pulsing")).toBe("none");
+  });
+});
+
+describe("region follows the pointer up to the release", () => {
+  const bounds = { width: 1920, height: 1080 };
+
+  // AC-adjustable-selection-01 e AC-adjustable-selection-06: a região marcada
+  // vai de onde o arraste começou até onde o mouse foi solto, inclusive quando
+  // o último movimento chega junto com a soltura.
+  it("AC-adjustable-selection-01 draws from the press to the release point", () => {
+    const drag = { kind: "draw", origin: { x: 220, y: 180 } } as const;
+    expect(regionAfterDrag(drag, { x: 860, y: 540 }, bounds)).toEqual({
+      x: 220,
+      y: 180,
+      width: 640,
+      height: 360,
+    });
+  });
+
+  it("AC-adjustable-selection-03 moves by the full distance to the release point", () => {
+    const drag = {
+      kind: "move",
+      start: { x: 100, y: 100, width: 200, height: 100 },
+      press: { x: 150, y: 150 },
+    } as const;
+    expect(regionAfterDrag(drag, { x: 250, y: 190 }, bounds)).toEqual({
+      x: 200,
+      y: 140,
+      width: 200,
+      height: 100,
+    });
+  });
+
+  it("AC-adjustable-selection-04 resizes the dragged edge to the release point", () => {
+    const drag = {
+      kind: "resize",
+      handle: "se",
+      start: { x: 100, y: 100, width: 200, height: 100 },
+      press: { x: 300, y: 200 },
+    } as const;
+    expect(regionAfterDrag(drag, { x: 340, y: 260 }, bounds)).toEqual({
+      x: 100,
+      y: 100,
+      width: 240,
+      height: 160,
+    });
   });
 });

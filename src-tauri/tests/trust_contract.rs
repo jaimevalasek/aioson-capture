@@ -108,9 +108,16 @@ fn rust_sources(directory: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Conteúdo mascarado pelo Windows não aborta mais a captura: os pixels pretos
+/// passam pela mescla com o GDI (AC-adjustable-selection-16), e o que continuar
+/// sem pixels numa janela declarada protegida gera o aviso da barra
+/// (AC-adjustable-selection-17).
 #[test]
-fn dxgi_rejects_masked_protected_content_explicitly() {
+fn dxgi_masked_protected_content_goes_through_gdi_merge() {
     let source = include_str!("../src/capture/windows_dxgi.rs");
     assert!(source.contains("ProtectedContentMaskedOut"));
-    assert!(source.contains("protected_content"));
+    assert!(source.contains("protection::merge_black_pixels"));
+    let notes = include_str!("../src/capture/mod.rs");
+    assert!(notes.contains("protection::declared_protected_windows"));
+    assert!(notes.contains("protection::blocked_regions"));
 }

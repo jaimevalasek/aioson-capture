@@ -34,6 +34,19 @@ export interface CaptureSelectionContext {
    * quando a captura falhou: o overlay volta ao fundo transparente.
    */
   backdrop?: BackdropInfo | null;
+  /**
+   * Notas de área protegida da imagem congelada, em pixels físicos locais ao
+   * display. Ausente em contextos antigos ou sem imagem congelada.
+   */
+  captureNotes?: CaptureNotes | null;
+}
+
+/** Espelha `capture::protection::CaptureNotes`. */
+export interface CaptureNotes {
+  /** Áreas pretas no primeiro caminho cujos pixels vieram do alternativo (GDI). */
+  recovered: PhysicalRect[];
+  /** Janelas declaradas protegidas que nenhum caminho entregou. */
+  blocked: PhysicalRect[];
 }
 
 /** Espelha `shell::BackdropInfo`: os pixels vêm por `read_capture_backdrop`. */
@@ -61,6 +74,11 @@ export interface CaptureAsset {
   kept: boolean;
   createdAtMs: number;
   expiresAtMs: number | null;
+}
+
+/** Payload de `capture-copied`: o caminho exatamente como foi para o clipboard. */
+export interface CopiedCapture {
+  quotedPath: string;
 }
 
 export type SequenceReviewStatus = "ready" | "partial" | "empty";

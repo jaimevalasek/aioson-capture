@@ -180,12 +180,12 @@ pub fn active_capture_context(
     state.active_selection()
 }
 
-#[tauri::command]
-pub async fn complete_region_capture(
-    app: AppHandle,
-    state: State<'_, RuntimeState>,
-    selection: RegionSelection,
-) -> AppResult<CaptureAsset> {
+/// Validação comum de Salvar e Copiar: a região pertence à seleção de print
+/// ativa, neste display, e a seleção ainda é a operação corrente.
+fn screenshot_target_for(
+    state: &RuntimeState,
+    selection: &RegionSelection,
+) -> AppResult<CaptureTarget> {
     let context = state.active_selection()?.ok_or_else(|| {
         AppError::new(
             "capture_state_changed",
@@ -214,6 +214,16 @@ pub async fn complete_region_capture(
             true,
         ));
     }
+    Ok(target)
+}
+
+#[tauri::command]
+pub async fn complete_region_capture(
+    app: AppHandle,
+    state: State<'_, RuntimeState>,
+    selection: RegionSelection,
+) -> AppResult<CaptureAsset> {
+    let target = screenshot_target_for(&state, &selection)?;
     state.begin_capture_commit()?;
     let result = materialize_region_capture(&app, &state, &target, selection.rect).await;
     state.finish_capture_commit()?;
@@ -230,6 +240,7 @@ pub async fn complete_region_capture(
         return Err(error);
     }
     state.coordinator.complete_review()?;
+    state.set_selection_pinned(false);
     state.set_active_selection(None)?;
     state.set_backdrop(None)?;
     state.set_restore_editor(false)?;
@@ -237,6 +248,64 @@ pub async fn complete_region_capture(
     shell::show_editor(&app)?;
     app.emit_to("editor", "capture-ready", &asset)?;
     Ok(asset)
+}
+
+/// Copiar (botão ou Ctrl+C): grava o PNG da região, põe imagem e caminho no
+/// clipboard numa só operação, registra o item e fecha a seleção sem o editor
+/// (AC-adjustable-selection-08). Se o clipboard recusar, nada permanece e a
+/// região continua marcada (AC-adjustable-selection-14).
+#[tauri::command]
+pub async fn copy_region_capture(
+    app: AppHandle,
+    state: State<'_, RuntimeState>,
+    selection: RegionSelection,
+) -> AppResult<CaptureAsset> {
+    let target = screenshot_target_for(&state, &selection)?;
+    state.begin_capture_commit()?;
+    let result = materialize_region_capture(&app, &state, &target, selection.rect).await;
+    let asset = match result {
+        Ok(asset) => asset,
+        Err(error) => {
+            state.finish_capture_commit()?;
+            let _ = shell::restore_selection_window(&app);
+            return Err(error);
+        }
+    };
+    let png_path = PathBuf::from(&asset.path);
+    let committed = commit_copied_capture(
+        &png_path,
+        || {
+            let png = fs::read(&png_path)?;
+            clipboard::copy_png_and_path(&app, &png, &png_path)
+        },
+        || record_screenshot(&app, &asset),
+    );
+    state.finish_capture_commit()?;
+    if let Err(error) = committed {
+        let _ = shell::restore_selection_window(&app);
+        return Err(error);
+    }
+    state.coordinator.complete_copy()?;
+    state.set_selection_pinned(false);
+    state.set_active_selection(None)?;
+    state.set_backdrop(None)?;
+    shell::finish_copied_selection(&app, &target, selection.rect, &asset)?;
+    Ok(asset)
+}
+
+/// Ordem do Copiar: clipboard primeiro, histórico só depois de ele aceitar.
+/// Qualquer falha apaga o PNG recém-gravado, então não sobra arquivo nem item
+/// (RULE-adjustable-selection-05).
+fn commit_copied_capture(
+    png_path: &Path,
+    copy: impl FnOnce() -> AppResult<()>,
+    record: impl FnOnce() -> AppResult<()>,
+) -> AppResult<()> {
+    let result = copy().and_then(|()| record());
+    if result.is_err() {
+        let _ = fs::remove_file(png_path);
+    }
+    result
 }
 
 async fn materialize_region_capture(
@@ -299,6 +368,21 @@ pub fn read_capture_backdrop(
 #[tauri::command]
 pub fn cancel_region_capture(app: AppHandle) -> AppResult<()> {
     shell::cancel_selection(&app)
+}
+
+/// Região marcada no modo print: o seguidor de cursor deixa de trocar o display
+/// (RULE-adjustable-selection-03). Fora de uma seleção ativa não há o que fixar.
+#[tauri::command]
+pub fn set_selection_pinned(state: State<'_, RuntimeState>, pinned: bool) -> AppResult<()> {
+    if pinned && state.coordinator.phase()? != CoordinatorPhase::Selecting {
+        return Err(AppError::new(
+            "capture_state_changed",
+            "A seleção deixou de ser a operação ativa.",
+            true,
+        ));
+    }
+    state.set_selection_pinned(pinned);
+    Ok(())
 }
 
 /// Tab no overlay: leva a seleção ativa para o próximo display na ordem visual.
@@ -1972,6 +2056,66 @@ mod tests {
     #[test]
     fn keeps_the_box_usable_when_the_catalog_records_a_zero() {
         assert_eq!(viewer_preview_bounds(0, 0), (1, 1));
+    }
+
+    fn copied_png() -> (tempfile::TempDir, PathBuf) {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let png = directory.path().join("capture.png");
+        fs::write(&png, b"png").expect("png");
+        (directory, png)
+    }
+
+    /// AC-adjustable-selection-14 / RULE-adjustable-selection-05: o clipboard
+    /// recusou, então o histórico nem é tocado e o PNG some.
+    #[test]
+    fn a_refused_clipboard_leaves_neither_file_nor_history_item() {
+        let (_directory, png) = copied_png();
+        let mut recorded = false;
+        let result = commit_copied_capture(
+            &png,
+            || Err(AppError::new("clipboard_unavailable", "recusado", true)),
+            || {
+                recorded = true;
+                Ok(())
+            },
+        );
+
+        assert_eq!(result.unwrap_err().code, "clipboard_unavailable");
+        assert!(!recorded);
+        assert!(!png.exists());
+    }
+
+    /// AC-adjustable-selection-08: o item só entra no histórico depois de o
+    /// clipboard aceitar, e o PNG permanece.
+    #[test]
+    fn the_history_item_is_recorded_only_after_the_clipboard_accepts() {
+        let (_directory, png) = copied_png();
+        let steps = std::cell::RefCell::new(Vec::new());
+        commit_copied_capture(
+            &png,
+            || {
+                steps.borrow_mut().push("clipboard");
+                Ok(())
+            },
+            || {
+                steps.borrow_mut().push("history");
+                Ok(())
+            },
+        )
+        .expect("copied");
+
+        assert_eq!(*steps.borrow(), ["clipboard", "history"]);
+        assert!(png.is_file());
+    }
+
+    /// Falha ao registrar depois da cópia também não deixa um PNG órfão.
+    #[test]
+    fn a_failed_history_write_removes_the_copied_png() {
+        let (_directory, png) = copied_png();
+        let result = commit_copied_capture(&png, || Ok(()), || Err(AppError::internal("catálogo")));
+
+        assert!(result.is_err());
+        assert!(!png.exists());
     }
 }
 
