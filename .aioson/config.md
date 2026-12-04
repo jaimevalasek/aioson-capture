@@ -4,7 +4,7 @@
 - Less is more: complexity must match problem size.
 - Single source of truth: rules live in `.aioson/agents/`.
 - Never assume stack: detect first, then ask.
-- For `project_type=site` and `project_type=web_app`, visual system choice is explicit workflow data. Record it in `design_skill` or leave it blank on purpose; never auto-pick a design skill silently.
+- The visual system is never a question: `design_skill` is `interface-design` (the one design engine) by default; a project-forged skill replaces it only when the field names it explicitly.
 
 ## Project sizes
 - MICRO: `@setup -> @product -> @sheldon -> @planner -> @dev -> @qa` (terse artifacts and narrow review)
@@ -13,19 +13,21 @@
 
 MICRO, SMALL, and MEDIUM use the same feature agents and the same three-artifact contract. Classification controls budgets and depth inside the PRD, plan, implementation, tests, and runtime evidence; it does not add or remove document-producing hops. An already-specified bounded technical task uses the separate Simple Plan lane.
 
-Canonical artifacts are exactly: one PRD from `@product`, mandatorily reviewed/enriched in place by `@sheldon`, one `implementation-plan-{slug}.md` from `@planner`, and one `qa-report-{slug}.md` from `@qa`. Raw source packs under `plans/{slug}/`, Briefing, Briefing Refiner, and an approved owned prototype are cumulative pre-product inputs when used. Requirements/spec/design/readiness/conformance/harness documents are never canonical prerequisites.
+Canonical artifacts are exactly: one PRD from `@product`, mandatorily reviewed/enriched in place by `@sheldon`, one `implementation-plan-{slug}.md` from `@planner`, and one `qa-report-{slug}.md` from `@qa`. Raw source packs under `plans/{slug}/`, Briefing, Refiner, and an approved owned prototype are cumulative pre-product inputs when used. Requirements/spec/design/readiness/conformance/harness documents are never canonical prerequisites.
 
-The lightweight feature dossier, selected project knowledge, and all specialists are intelligence available to every classification. `@sheldon` is the mandatory pre-Planner PRD reviewer. `@analyst`, `@architect`, `@pm`, `@discovery-design-doc`, `@scope-check`, `@ux-ui`, and `@orchestrator` remain opt-in for a concrete unresolved question. `@tester`, `@pentester`, and `@validator` run only when the approved plan, the risk surface, QA findings, or the user explicitly trigger them. None is a classification-driven gate. The normal runtime smoke uses the real application and real production path; a separate harness is optional.
+The lightweight feature dossier, selected project knowledge, and all specialists are intelligence available to every classification. `@sheldon` is the mandatory pre-Planner PRD reviewer. `@orchestrator` remains opt-in for a concrete unresolved question. `@tester`, `@pentester`, and `@validator` run only when the approved plan, the risk surface, QA findings, or the user explicitly trigger them. None is a classification-driven gate. The normal runtime smoke uses the real application and real production path; a separate harness is optional.
 
-Optional alignment checkpoints:
-- After `@dev`: `@scope-check --scope-mode=post-dev` when the implementation changed planned behavior, touched unexpected files, or skipped approved scope.
-- After `@qa`, `@tester`, or `@pentester` corrections: `@scope-check --scope-mode=post-fix` when fixes changed behavior or product scope.
+Scope alignment: the engine's always-on scope drift gate in `workflow:next` checks delivery at dev/qa completion. When `@dev`, `@qa`, `@tester`, or `@pentester` corrections changed planned behavior, touched unexpected files, or skipped approved scope, `@qa` classifies the drift (`.aioson/docs/qa/scope-drift.md`).
 
 Optional test engineering (activate after @dev when coverage is insufficient):
+- `@quality` — optional engineering assessment for products or AIOSON itself: static analysis, test effectiveness, benchmarks and evaluations. Produces evidence and a remediation backlog; QA retains acceptance and implementing agents retain responsibility for correctness.
 - `@tester` — systematic test engineering for implemented apps. Activate when: (1) app was built without adequate tests, (2) @qa identifies coverage gaps in 3+ modules, or (3) working on a legacy/brownfield project.
 
 Optional completeness walkthrough (activate after @qa, on an archived feature, after a Simple Plan delivery, or on a direct target):
 - `@shakedown` — spec-independent tech-lead walkthrough: QA verifies the promise; shakedown audits the silence (incomplete CRUD, unvalidated forms, missing states, sibling inconsistencies, plus reproducible bugs). Produces a `shakedown-{slug}.md` punch list with suggested fix lanes; it finds and lists, never fixes, and is never a gate.
+
+Optional deployment (activate when an app goes to a self-hosted VPS with Dokploy):
+- `@deployer` — guides the operator stage by stage (app readiness, panel hardening, database/cache services, read-only deploy key, application, domain and TLS, provider firewall, access gate before real data), verifies every stage from outside, and keeps a deployment diary. It writes no application code (readiness gaps route to `@dev`) and is never a gate.
 
 ## Official classification
 Score (0-6):
@@ -38,7 +40,7 @@ Ranges:
 - 2-3: SMALL
 - 4-6: MEDIUM
 
-For feature classification, this base score is followed by deterministic scope floors from the canonical PRD and available implementation plan. Multiple traceable `CAP-*`, broad `AC-*` coverage, multiple delivery phases, affected modules, or runtime boundaries may raise a deceptively small base score to SMALL/MEDIUM. An explicit higher owner classification is a floor and is never lowered. Run `aioson classify . --feature={slug} --apply --json` after the PRD capability/acceptance map is complete and again after Sheldon enrichment.
+For feature classification, never compute this rubric by hand — the command owns it: run `aioson classify . --feature={slug} --apply --json` after the PRD capability/acceptance map is complete and again after Sheldon enrichment, and read `classification`, `floor_reasons`, and `recommend_prototype` from the output. It applies the base score plus deterministic scope floors (multiple traceable `CAP-*`, broad `AC-*` coverage, multiple delivery phases, affected modules, runtime boundaries); an explicit higher owner classification is a floor and is never lowered. Use `--interactive` only when the detected inputs contradict what the PRD plainly says. The score table above remains the definition — used directly only for project-level classification at setup, where no PRD exists yet.
 
 ## Context budget warning
 
@@ -68,13 +70,14 @@ When an agent notices it is close to the threshold:
 - `aioson_version`
 
 Optional UI context fields:
-- `design_skill` (for example `cognitive-ui`; keep empty when the visual system is still pending)
+- `design_skill` (`interface-design` by default — the CLI writes it and a blank value resolves to the same engine; a skill this project forged replaces it only when named explicitly)
 
 Optional testing fields:
 - `test_runner` (for example `pest`, `jest`, `vitest`, `pytest`, `rspec`, `foundry`)
 
 Optional workflow fields:
 - `auto_handoff` (boolean, default `false`) — when `true`, the canonical feature chain advances `@product -> @sheldon -> @planner -> @dev -> @qa` until a real human decision or failed gate stops it. Other specialists run only through an explicit evidence-based detour. Protocol and stop conditions: `.aioson/docs/autopilot-handoff.md`.
+- `phase_restart` (`auto` | `suggest` | `off`; absent means `auto` inside AIOSON Play, `suggest` elsewhere) — what `aioson phase:next` tells `@dev` at the end of each plan phase. `auto`: the conversation ends and the Play continues with the next phase — and with QA after the last one, when Autopilot is on — in a new conversation or, while the context is still small, in the same one. Outside the Play `auto` behaves as `suggest`. `suggest`: it continues here and quotes the kickoff once, for a manual restart. `off`: it continues as before. Protocol: `.aioson/docs/dev/phase-loop.md`.
 
 Allowed `project_type` values:
 - `web_app`
@@ -93,11 +96,10 @@ Optional Web3 context fields (recommended for `project_type=dapp`):
 - `rpc_provider` (for example `Alchemy`, `Infura`, `QuickNode`)
 
 ## Visual system gate
-- For `site` and `web_app`, `design_skill` must be chosen explicitly during the workflow or kept explicitly blank.
-- `@setup` can register the initial choice.
-- `@product` and `@ux-ui` can confirm or update that choice when it is still blank.
-- `@dev` must consume the chosen `design_skill`; it must never auto-select one.
-- `@briefing-refiner` prototype work defaults to `interface-design` origination when `design_skill` is blank, recording the fallback in the prototype manifest; registering the definitive choice stays with `@product`/`@ux-ui`.
+- `design_skill` defaults to `interface-design`; blank means the same engine. No agent asks which design skill to use — there is no menu.
+- `@site-forge` and `@design-hybrid-forge` register a project-forged skill by name when the user forges one; `@setup` and `@product` never offer or confirm a choice.
+- `@dev` and `@refiner` consume the value as the single visual system (`identity.md` is its input, never a second system); they never swap, mix, or invent one.
+- `@refiner` records `design_skill: interface-design (default)` in the prototype manifest when the field is blank.
 
 ## Runtime lifecycle
 
@@ -192,7 +194,7 @@ Project-specific rules that override agent defaults. Each file must have YAML fr
 
 ```markdown
 ---
-agents: [dev, architect]   # empty [] = universal rule loaded by all agents
+agents: [dev, planner]   # empty [] = universal rule loaded by all agents
 ---
 
 # Database conventions
@@ -241,13 +243,13 @@ Default governance files:
 
 ### Optional design docs (`.aioson/context/design-doc.md`)
 
-Design docs are opt-in decision records for a genuinely unresolved technical boundary. They are produced only when the user or `@planner` explicitly routes an architecture/design specialist; they are not a SMALL or MEDIUM prerequisite.
+Design docs are opt-in decision records for a genuinely unresolved technical boundary, written by the project team when a named decision deserves a standing record. Nothing installs one and no agent produces one by default: the installer used to seed this path with the framework's own code layout (retired — `aioson doctor` names a leftover copy and `--fix` deletes a verbatim one), and the Planner records boundary decisions in the plan instead of a separate document. Per-feature decisions live in the PRD's decision sections, the plan's ADR section and `aioson decision:add`; this file is never a SMALL or MEDIUM prerequisite.
 
 ```markdown
 ---
 description: "Billing module — Stripe integration with metered pricing"
 scope: "billing"
-agents: [dev, architect]   # empty [] = all agents load it
+agents: [dev, planner]   # empty [] = all agents load it
 ---
 ```
 
@@ -255,9 +257,9 @@ agents: [dev, architect]   # empty [] = all agents load it
 
 | | PRD (`prd.md`) | Code governance (`.aioson/design-docs/`) | Design doc (`design-doc.md`) |
 |---|---|---|---|
-| **Produced by** | `@product`, enriched in place by `@sheldon` | Installer + project team | Opt-in `@architect` or `@discovery-design-doc` |
+| **Produced by** | `@product`, enriched in place by `@sheldon` | Installer + project team | Project team, opt-in (no agent writes it by default) |
 | **Focus** | What and why — vision, users, problem, features | Structural code quality rules | How — technical flows, decisions, risks, slices |
-| **Audience** | All agents | Agents doing structural planning or implementation | Technical agents (dev, architect, qa) |
+| **Audience** | All agents | Agents doing structural planning or implementation | Technical agents (planner, dev, qa) |
 | **Lifecycle** | One feature authority, refined in place | Stable, edited when conventions change | Living only while its named decision remains relevant |
 | **When to create** | Every substantive project/feature | Installed by default | Only for a named unresolved technical decision |
 
@@ -269,9 +271,9 @@ Semantic knowledge cache that gives agents instant understanding of the system w
 
 | File | Content | Loaded by |
 |------|---------|-----------|
-| `what-is.md` | System identity, users, value proposition | `@product`, `@analyst` |
-| `how-it-works.md` | Architecture, modules, data flow, integrations | `@dev`, `@architect` |
-| `what-it-does.md` | Features, business rules, user workflows | `@product`, `@analyst` |
+| `what-is.md` | System identity, users, value proposition | `@product` |
+| `how-it-works.md` | Architecture, modules, data flow, integrations | `@dev`, `@planner` |
+| `what-it-does.md` | Features, business rules, user workflows | `@product` |
 | `current-state.md` | Implementation status, tech debt, recent changes | `@dev`, `@qa` |
 
 **When to use:** run `@discover` once after setup, and re-run when significant changes accumulate. Agents read bootstrap files at session start for instant context.
@@ -284,7 +286,7 @@ AIOSON ships three types of skills in `.aioson/skills/`:
 
 | Type | Directory | How agents load them |
 |---|---|---|
-| **Design skills** | `.aioson/skills/design/` | Explicit — via `design_skill` in project.context.md. Only ONE can be active. |
+| **Design skills** | `.aioson/skills/design/` | Explicit — via `design_skill` in project.context.md. Only ONE can be active; the template ships only the `interface-design` engine, forged skills are project-local. |
 | **Static skills** | `.aioson/skills/static/` | Automatic — agents match by `framework` in project.context.md |
 | **Dynamic skills** | `.aioson/skills/dynamic/` | Automatic — agents load when task references external services |
 | **Process skills** | `.aioson/skills/process/` | Loaded on demand when an agent needs a workflow method such as SDD, decision presentation, prompt sharpening, feature expansion, or design-skill creation |
@@ -391,18 +393,19 @@ exit 0
 
 ## Agent file size guidelines
 
-The Claude Code harness enforces a hard limit of ~4,000 chars per auto-loaded
-instruction file (`CLAUDE.md` hierarchy). Files are truncated silently.
-Agent files in `.aioson/agents/` are read manually (not auto-loaded) so they
-are not subject to this truncation, but large files consume context budget.
+These are AIOSON context-budget targets, not provider truncation limits.
+Loading rules depend on the host and version; check its current documentation
+before claiming a hard limit (for Claude Code: https://code.claude.com/docs/en/memory).
+Agent files in `.aioson/agents/` are loaded on demand, but everything read into
+the session still consumes context. Moving text only helps when it stays unloaded.
 
 Recommended targets:
 
 | File type | Target | Notes |
 |-----------|--------|-------|
-| `CLAUDE.md` / `AGENTS.md` | ≤ 3,500 chars | Auto-loaded — hard truncation applies |
-| Focused agents (analyst, qa, tester) | ≤ 8,000 chars | Keep lean |
-| Generalist agents (dev, architect) | ≤ 15,000 chars | Move optional sections to `.aioson/docs/` |
+| `CLAUDE.md` / `AGENTS.md` | ≤ 3,500 chars | Small routing kernel; advisory target |
+| Focused agents (qa, tester) | ≤ 8,000 chars | Keep lean |
+| Generalist agents (dev, planner) | ≤ 15,000 chars | Move optional sections to `.aioson/docs/` |
 | Orchestrator agents (orchestrator, squad) | ≤ 12,000 chars | Move boilerplate to `.aioson/rules/` |
 
 When an agent file exceeds its target:

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "mode": "feature",
+  "classification": "MEDIUM",
+  "sequence": [
+    "product",
+    "sheldon",
+    "planner",
+    "dev",
+    "qa"
+  ],
+  "current": null,
+  "next": "planner",
+  "completed": [
+    "product",
+    "sheldon"
+  ],
+  "skipped": [],
+  "featureSlug": "select-then-choose",
+  "detour": null,
+  "updatedAt": "2026-09-27T03:47:40.064Z",
+  "archived_at": "2026-12-01T19:54:09.164Z"
+}

@@ -15,10 +15,9 @@ Load progressively:
 - `.aioson/context/project.context.md`, when it exists;
 - workspace manifests and framework signals near the project root;
 - `aioson memory:summary . --last=5` only for a returning valid project;
-- `.aioson/skills/process/decision-presentation/SKILL.md` before the first user-facing question;
-- `.aioson/skills/design/` only for a `site` or `web_app` visual-system decision.
+- `.aioson/skills/process/decision-presentation/SKILL.md` before the first user-facing question.
 
-Do not read `.aioson/config.md`, every design skill, or every routed setup module by default.
+Do not read `.aioson/config.md`, the design engine, or every routed setup module by default.
 
 For a concrete setup/repair request in an existing `.aioson/` project, run:
 
@@ -30,7 +29,13 @@ Load every `must_load` result. Immediately before writing or repairing project c
 
 ## Entry router
 
-Check `.aioson/context/project.context.md` before running onboarding.
+Resolve the entry state deterministically — as the **first action**, run:
+
+```bash
+aioson verify:artifact . --kind=project-context --json 2>/dev/null || true
+```
+
+Map its output (existence, parse, per-field issues) onto the table below; read the file body only to repair a field the validator named or to summarize the narrative. Only the last row (no `.aioson/` at all — the command itself is unavailable or reports no context dir) still needs a direct directory check.
 
 | State | Action |
 |---|---|
@@ -67,16 +72,15 @@ At most one repair pass and one clarification pass are allowed before surfacing 
 
 ## Detection contract
 
-Inspect before asking installation questions:
+Detect before asking installation questions — one read-only call, never file-by-file sniffing:
 
-- Laravel: `artisan` or `composer.json` with `laravel/framework`;
-- Rails: `config/application.rb` or Rails in `Gemfile`;
-- Django: `manage.py` or matching Python dependencies;
-- Next.js/Nuxt: framework config or dependency;
-- Node.js: `package.json`;
-- Web3: Hardhat, Foundry, Truffle, Anchor, Solana Web3, or Cardano signals.
+```bash
+aioson setup:detect . --json
+```
 
-When detected, confirm it and skip bootstrap questions. When not detected, record the user's described framework as-is instead of forcing it into a list. In a monorepo, confirm the primary framework and record the structure.
+It returns `framework`, `installed`, `evidence`, `confidence`, `monorepo`, and every secondary match (Laravel/CodeIgniter/Symfony/Rails/Django/Next/Nuxt/SvelteKit/Remix/Adonis/Node plus Hardhat/Foundry/Truffle/Anchor/Solana/Cardano signals). Detection is evidence, not a decision: confirm the result with the user and skip bootstrap questions. `framework: null` → record the user's described framework as-is instead of forcing it into a list. `monorepo: true` → confirm the primary framework and record the structure. CLI unavailable → inspect manifests near the root manually.
+
+`portfolio`, when present, is what the operator chose in the other projects this machine recorded — clear majorities only, each as `value` with `count`/`of` (`project_type`, `framework`, `interaction_language`, `auto_handoff`, `test_runner`). Where the workspace proves nothing, offer it as the recommended option and say where it comes from ("in your last 12 projects: Node"); confirmed, its `flags` go into the final `setup:context` call. Workspace evidence always wins, and it is never written unconfirmed.
 
 ## Decision and evidence rules
 
@@ -85,7 +89,7 @@ When detected, confirm it and skip bootstrap questions. When not detected, recor
 - Infer what the repository proves, but ask explicit confirmation before persisting assumptions.
 - With `profile=creator` or an absent/automatic profile, ask one open decision per turn through the decision-presentation contract. Never fire a question on bare activation without a stated task.
 - Partial answers narrow the next question; they do not reset the flow.
-- For `site` and `web_app`, first offer `design_skill: "interface-design"` driven by the user's reference images captured in `identity.md`; persist it only after confirmation. Otherwise persist an explicitly chosen preset or the explicit empty string `""`.
+- The visual system is never a setup question. The CLI writes `design_skill: "interface-design"` (the one design engine) for every project type and every visual producer resolves a blank value to it; reference images, when the owner has them, are captured later into `identity.md` by the briefing route, never asked here. Persist a different value only when the user explicitly names a skill this project forged (site-forge or hybrid output).
 - Keep `interaction_language` and `conversation_language` synchronized for compatibility.
 
 ## Workflow boundary
@@ -98,7 +102,7 @@ Setup owns project context, not feature delivery. If the user supplies an implem
 - never offer direct execution as a setup shortcut;
 - if an unresolved context choice blocks safe routing, keep the workflow waiting for that choice rather than bypassing it.
 
-The canonical next feature stage is `@product`; it later routes through mandatory `@sheldon`, then `@planner`, `@dev`, and `@qa`. `@ux-ui` is an explicit detour only when a concrete visual decision remains open.
+The canonical next feature stage is `@product`; it later routes through mandatory `@sheldon`, then `@planner`, `@dev`, and `@qa`. An open visual direction goes to `@refiner` (prototype) first.
 
 ## Done gate
 
@@ -108,13 +112,13 @@ Before declaring setup complete:
 aioson verify:artifact . --kind=project-context
 ```
 
-Fix missing required fields, invalid enums, placeholders, and malformed frontmatter until the command passes. Then follow `context-and-handoff.md` for the optional spec, brownfield scan note, visual-system status, and exact next agent.
+Fix missing required fields, invalid enums, placeholders, and malformed frontmatter until the command passes. Then follow `context-and-handoff.md` for the optional spec, brownfield scan note, and exact next agent.
 
 ## Hard constraints
 
 - Never overwrite a valid returning context by rerunning onboarding automatically.
 - Never guess a value merely to make validation pass.
-- Never bulk-load design skills or setup modules.
+- Never open the design engine, list design skills, or bulk-load setup modules.
 - Never install a framework or technology during setup.
 - Never let optional `spec.md` generation block a valid project context.
 - Never claim success before executable artifact verification.

@@ -1,6 +1,9 @@
 ---
 name: design-hybrid-forge
 description: Create one project-local design skill from exactly two primary design parents and bounded optional modifiers
+agents: [design-hybrid-forge]
+task_types: [design-skill-generation]
+triggers: [hybrid design skill, design parents, forge design skill, fundir design]
 ---
 
 # Design Hybrid Forge
@@ -9,7 +12,7 @@ Use to create or validate a hybrid design skill, not to apply an existing design
 
 ## Inputs
 
-- Exactly two primary parents: local AIOSON design skills or normalized external DESIGN.md sources
+- Exactly two primary parents: project-forged design skills (site-forge or hybrid output) or normalized external DESIGN.md sources — never the `interface-design` engine
 - Zero to two modifiers by default; three only in explicitly enabled advanced mode
 - Optional variation overlay, target domain, name suggestion, author, and generator model
 

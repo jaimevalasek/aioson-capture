@@ -1,46 +1,40 @@
 {
   "version": "1.0",
-  "protocol_id": "hnd-dev-qa-1790460710916",
-  "created_at": "2026-09-26T22:11:50.916Z",
+  "protocol_id": "hnd-qa-end-1796184981767",
+  "created_at": "2026-12-02T04:16:21.767Z",
   "workflow_mode": "feature",
   "classification": "MEDIUM",
-  "feature_slug": "video-recording",
+  "feature_slug": "adjustable-selection",
   "from": {
-    "agent_id": "dev",
-    "capability_transferred": "implement_feature"
+    "agent_id": "qa",
+    "capability_transferred": "verify_feature"
   },
   "to": {
-    "agent_id": "qa",
-    "capability_required": "verify_feature"
+    "agent_id": null,
+    "capability_required": null
   },
   "capabilities_transferred": [
-    "implement_feature"
+    "verify_feature"
   ],
   "artifact_uris": [
     {
-      "path": ".aioson/context/implementation-plan-video-recording.md",
-      "kind": "plan",
-      "agent": "dev",
-      "added_at": "2026-09-26T22:11:50.915Z"
+      "path": ".aioson/context/qa-report-adjustable-selection.md",
+      "kind": "qa_report",
+      "agent": "qa",
+      "added_at": "2026-12-02T04:16:21.766Z"
     },
     {
-      "path": ".aioson/context/dev-state.md",
+      "path": ".aioson/runtime/technical-evidence.json",
       "kind": "evidence",
-      "agent": "dev",
-      "added_at": "2026-09-26T22:11:50.915Z"
-    },
-    {
-      "path": ".aioson/context/features/video-recording/dossier.md",
-      "kind": "dossier",
-      "agent": "dev",
-      "added_at": "2026-09-26T22:11:50.915Z"
+      "agent": "qa",
+      "added_at": "2026-12-02T04:16:21.766Z"
     }
   ],
   "gate_status": {},
-  "autonomy_mode": "guarded",
+  "autonomy_mode": null,
   "validation": {
     "handoff_contract_ok": true,
     "technical_gate_ok": true,
-    "validated_at": "2026-09-26T22:11:50.916Z"
+    "validated_at": "2026-12-02T04:16:21.767Z"
   }
 }

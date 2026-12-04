@@ -1,7 +1,8 @@
 ---
 name: interface-design
 description: >-
-  Craft-first design package for selecting an intentional visual direction, building a stable token system, and maintaining UI continuity across screens. Use only when `design_skill: interface-design` is selected, the user explicitly chooses this broad package instead of a niche visual system, or a routed AIOSON module declares it as the recorded default for a blank `design_skill`.
+  The framework's single design engine: craft-first selection of an intentional visual direction, a stable token system, and UI continuity across screens. A blank `design_skill` resolves to it; only a project-forged skill (site-forge or hybrid output) that `design_skill` names explicitly replaces it. Never combined with another design skill.
+task_types: [ui, design, prototype, landing-page, visual-direction]
 ---
 
 # Interface Design
@@ -20,7 +21,9 @@ Before visual decisions, resolve authority in this order and stop at the first h
 6. an established repository component language
 7. none — **origination mode**
 
-An identity record is extracted design data: apply its palette, typography, spacing/layout, radius/depth, motion, pillars, signature moves, and `## Component structure notes`. It parameterizes this skill; it is not a second skill and never overrides accessibility or quality gates. Do not fabricate `identity.md`.
+An identity with `source: references` is observed design data: apply its tokens, pillars, signature moves, and `## Component structure notes`. It parameterizes this skill, never accessibility or quality gates. Never fabricate it or imply references that do not exist. Origination may persist an approved reusable system later as `source: intent`; it cannot become authority during its own build.
+
+An identity record answers the token question, never the composition question. Unless conformance mode transfers an approved layout, laying out a new screen is still an origination act: load `references/aesthetic-registers.md`, commit to one register, and write the composition signature before layout — with the identity supplying the token math. Swapping identity tokens over the default generative composition is a re-skin, and a re-skin fails the replaceability test no matter how good the tokens are.
 
 ## Conformance mode
 
@@ -37,11 +40,12 @@ Skip to origination mode only when no prototype, no identity, and no established
 ## Origination mode
 
 1. Confirm explicit activation or a recorded module default.
-2. Load `references/intent-and-domain.md` and `references/design-directions.md`. This is the cold start — the moment a generative system reverts to the average — so also load `references/aesthetic-registers.md` and commit to one register before any token decision. Register sets posture, direction sets the token math; one of each, never two of either.
-3. Name the surface type, domain cues, primary user decision, and one signature move.
-4. Load only the additional references needed below.
-5. Establish tokens and responsive constraints before component styling.
-6. Implement in the active stack, then inspect mobile and desktop before handoff.
+2. Load `references/intent-and-domain.md` and `references/design-directions.md`. This is the cold start — the moment a generative system reverts to the average — so also load `references/aesthetic-registers.md` and commit to one register before any token decision, including its **Premium bar**: the register names its posture and the level it must be executed at; the cheap failure named under each register is never an acceptable reading of it. Register sets posture, direction sets the token math; one of each, never two of either.
+3. With no identity record, run `aioson design:seed . --register=<register> --slug=<feature> --json`. Compare its proposals against the content and assets using the composition decision in `intent-and-domain.md`, then build FROM the best-fitting candidate. The draw proposes hue, pole, scheme, type, hero, material and motion; it diversifies against recent recorded families but cannot judge fit or invent art direction. The draw is recorded, and `kind=visual` names a palette matching no candidate (`palette.origin`). Refine with a product reason; an extracted identity outranks the draw. Carry a consistent tokened finish across routes, including rules or tonal separation when ornament is unnecessary.
+4. Name the surface type, domain cues, primary user decision, and one signature move — and name what the visitor came to do on each screen: **decide, operate, read, or inhabit**. The premium bar flips with the answer: persuade/experience surfaces argue with the expressive repertoire, while operate/read surfaces (dashboards, admin, editors, settings) earn **familiarity** — fixed rem scale, tighter ratio, restrained accent, 150–250ms feedback motion, teaching empty states — with the craft floor spent on precision and density instead of ornament. The mode is per surface, never per project. When the owner supplied anti-references (what this must NOT look like), they bind here as hard avoid-list entries alongside the register's anti-goals.
+5. Load only the additional references needed below. For material, image treatment or motion, use `.aioson/docs/design/visual-effects.md` to choose what serves the direction. Static typography, purposeful negative space and image-led composition can carry premium execution. No mesh, glow, gradient text, tilt, 96px heading or animation quota follows from the word premium. An effect only exists when a real surface applies it; unused CSS is not craft. Inspect the rendered result: telemetry measures source signals and runtime defects, not aesthetic quality.
+6. Establish tokens and responsive constraints before component styling. Typography is delivered, not just named: one real typeface (webfont link or embedded `@font-face`) with a credible fallback stack, and a display scale where the surface argues. Theme the browser's own chrome from the palette — `::selection`, `caret-color`, scrollbars, `:focus-visible`, underline tuning, tabular numerals — stock chrome is the cheapest tell that a page was assembled rather than built, and the telemetry counts it (`browser_surfaces N/6`).
+7. Implement in the active stack, then inspect mobile and desktop before handoff.
 
 ## Reference routing
 
@@ -53,7 +57,7 @@ Skip to origination mode only when no prototype, no identity, and no established
 
 ## Quality gates
 
-- Use intentional font delivery or a credible fallback; preserve hierarchy when a font is unavailable.
+- Deliver one real typeface (webfont link or embedded `@font-face`) with a credible fallback that preserves hierarchy when the face is unavailable. A family named with no delivery mechanism silently renders the OS fallback; typography that never leaves the OS default stacks on a premium-intent surface is a finding, not a style choice.
 - Use tokenized colors, type, spacing, radii, depth, motion, breakpoints, and component states.
 - For marketing surfaces, show the product/place/person/object or literal offer in the first viewport; use meaningful assets when inspection matters.
 - Use the existing icon library or a consistent production icon set, not emoji.
@@ -65,4 +69,4 @@ Skip to origination mode only when no prototype, no identity, and no established
 
 ## Done gate
 
-Reject overlap, clipped text, missing states/assets, raw palette drift, generic template composition, isolated blurred-circle decoration, responsive behavior that only shrinks desktop, any mismatch with an active identity file, or — in conformance mode — any drift from the approved prototype that the PRD does not record as an approved deviation.
+Reject overlap, clipped text, missing states/assets, raw palette drift, generic template composition, isolated blurred-circle decoration, responsive behavior that only shrinks desktop, OS-default typography standing where the chosen face should render, an unaddressed `craft floor` telemetry warning, an unaddressed `cross-project palette repetition` warning (diversify, or record the named brand reason the family is shared), an unaddressed `shallow material system` warning (token the finish so every route inherits it — depth is measured, one wash is not a system), an unaddressed `declared finish never applied` warning (wire each named effect to a surface or delete it), an unaddressed `generation tell` or `copy tell` warning (apply the named counter-move or record the brief/register reason — the kicker alone has no earning-back), a violated owner anti-reference, any mismatch with an active identity file, or — in conformance mode — any drift from the approved prototype that the PRD does not record as an approved deviation.

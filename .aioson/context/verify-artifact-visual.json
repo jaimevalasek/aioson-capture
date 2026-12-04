@@ -1,7 +1,7 @@
 {
   "generator": "aioson verify:artifact@1.0.0",
   "kind": "visual",
-  "slug": "select-then-choose",
+  "slug": null,
   "root": "C:\\dev\\playapps\\aioson-capture",
   "mode": "advisory",
   "ok": true,
@@ -11,10 +11,8 @@
   "warnings": [
     "29 spacing values off the 4px grid (padding: 6px, padding: 7px, gap: 2px, padding: 10px, …) — systemless rhythm is the most visible amateur tell",
     "font families named but never delivered (cascadia mono, segoe ui variable text) — no @font-face and no webfont link in the corpus, so most machines silently render the OS fallback instead of the chosen face; link the typeface (the build contract's font exception) or embed a WOFF2 @font-face, and keep a deliberate fallback stack",
-    "craft floor: 2/5 premium levers active — missing: a delivered typeface (0 @font-face, webfont link absent); motion choreography (1 keyframes, 3 animated declarations, 6 transitions, no scroll reveal, no signature surface); verified evidence imagery (0 verified, 0 awaiting runtime verification). Hygiene alone reads as a default document, not a designed product; each lever is optional, the floor is not (visual-effects.md owns the vocabulary, the register's premium bar owns the shape)",
     "shallow material system: the material lever rests on gradients (finish depth 1/7) — a drawn palette with no system-level finish is the measured shape of generic AI output even when every hue is right. Token the finish so every route inherits it: register-sanctioned depth (rules/tonal steps/overlap where shadows are forbidden; a shadow strategy only where allowed), tinted washes, texture or blend at the declared dosage. The signature material is the top note, never the whole system",
-    "generation tell: 2 hard-offset block shadow(s) (x y 0) — outside a genuinely neobrutalist register the unblurred block shadow is a costume, not a depth system; commit to that register fully or return to the layered soft vocabulary",
-    "visual conformance NOT measured: no recorded prototype evidence for select-then-choose — nothing to hold the implementation to — this surface was not held to any prototype floor; record the outcome instead of assuming it"
+    "generation tell: 2 hard-offset block shadow(s) (x y 0) — outside a genuinely neobrutalist register the unblurred block shadow is a costume, not a depth system; commit to that register fully or return to the layered soft vocabulary"
   ],
   "checks": [
     {
@@ -24,10 +22,19 @@
     }
   ],
   "metrics": {
-    "declarations": 1585,
-    "token_adherence_pct": 89,
-    "tokenized_values": 505,
-    "literal_values": 64,
+    "declarations": 1782,
+    "scoped_declarations": 1782,
+    "css_scope": {
+      "scoped": false,
+      "excluded_selectors": [],
+      "uncertain_selectors": [],
+      "dynamic_markup": false,
+      "limitation": "Source reachability only; cascade, visibility, selector relationships and runtime states require browser inspection."
+    },
+    "composition_signature": null,
+    "token_adherence_pct": 88,
+    "tokenized_values": 549,
+    "literal_values": 73,
     "spacing_on_grid": 17,
     "spacing_off_grid": 29,
     "depth_strategies": [
@@ -35,7 +42,7 @@
       "shadows"
     ],
     "depth_counts": {
-      "borders": 95,
+      "borders": 101,
       "shadows": 3,
       "blur": 0
     },
@@ -59,24 +66,32 @@
     "max_font_size_px": 58,
     "font_size_count": 7,
     "fluid_type": true,
-    "keyframes": 1,
-    "animated_declarations": 3,
+    "keyframes": 5,
+    "animated_declarations": 9,
     "reduced_motion_handled": true,
     "motion": {
-      "designed": false,
+      "designed": true,
       "transition_only": false,
-      "transitions": 6,
-      "keyframes": 1,
+      "transitions": 8,
+      "keyframes": 5,
       "keyframe_names": [
-        "recording-closing-pulse"
+        "capture-ruler-tick",
+        "capture-actions-in",
+        "capture-note-blink",
+        "recording-closing-pulse",
+        "copied-toast-in"
       ],
-      "applied_keyframes": 1,
+      "applied_keyframes": 5,
       "applied_keyframe_names": [
-        "recording-closing-pulse"
+        "capture-ruler-tick",
+        "capture-actions-in",
+        "capture-note-blink",
+        "recording-closing-pulse",
+        "copied-toast-in"
       ],
       "unapplied_keyframes": [],
-      "animated_declarations": 3,
-      "ambient_loops": 1,
+      "animated_declarations": 9,
+      "ambient_loops": 2,
       "signature": false,
       "signature_kinds": [],
       "scroll_reveal": false,
@@ -128,9 +143,9 @@
     "management_surface": false,
     "widget_markers": false,
     "palette": {
-      "color_literals": 267,
-      "chromatic_share_pct": 28,
-      "hue_clusters": 3,
+      "color_literals": 298,
+      "chromatic_share_pct": 30,
+      "hue_clusters": 4,
       "accent_hue": 134,
       "accent_chroma": 0.176,
       "ground": {
@@ -194,13 +209,13 @@
     "craft": {
       "measured": true,
       "mode": "unknown",
-      "active_levers": 2,
+      "active_levers": 3,
       "lever_count": 5,
       "levers": {
         "typeface": false,
         "display_scale": true,
         "material": true,
-        "motion": false,
+        "motion": true,
         "evidence": false
       },
       "material_techniques": [
@@ -209,19 +224,29 @@
       ],
       "material_depth": 1,
       "browser_surfaces": {
-        "count": 1,
+        "count": 2,
         "present": [
-          ":focus-visible"
+          ":focus-visible",
+          "tabular numerals"
         ]
       },
       "weight": {
         "scored": true,
-        "score": 10,
+        "score": 20,
         "bar": 60,
+        "register": null,
+        "applicable_axes": [
+          "typography",
+          "atmosphere",
+          "motion",
+          "composition",
+          "media"
+        ],
+        "limitation": "Technique coverage, not an aesthetic verdict. Inspect hierarchy, composition and domain fit in the browser.",
         "grades": {
           "typography": 0,
           "atmosphere": 0,
-          "motion": 0,
+          "motion": 1,
           "composition": 1,
           "media": 0
         },
@@ -229,7 +254,7 @@
           "hover_transforms": 0,
           "atmospheric_layers": 0,
           "big_blurs": 0,
-          "overlap_signals": 14,
+          "overlap_signals": 18,
           "media_cover": 0,
           "tracked_caps": 1,
           "italic_contrast": false,
@@ -246,9 +271,9 @@
       "grain_noise": false,
       "blend_modes": 0,
       "mask_layers": 0,
-      "modern_color_functions": 3,
+      "modern_color_functions": 4,
       "background_images": 0,
-      "transition_declarations": 6,
+      "transition_declarations": 8,
       "scroll_reveal": false,
       "modern_css": [
         ":has()",
@@ -318,6 +343,7 @@
         "capability_count": 7
       }
     },
+    "design_choices": {},
     "files": [
       "src/styles/account.css",
       "src/styles/base.css",
@@ -335,22 +361,6 @@
       "components": 0,
       "files_total": 9,
       "truncated": 0
-    },
-    "conformance": {
-      "prototype": null,
-      "implementation": null,
-      "state": "not-compared",
-      "compared": [],
-      "not_compared": [
-        "craft",
-        "materials",
-        "tells",
-        "typeface",
-        "display type",
-        "modern CSS"
-      ],
-      "regressed": [],
-      "reason": "no recorded prototype evidence for select-then-choose — nothing to hold the implementation to"
     },
     "fingerprint_recorded": true,
     "assurance": {

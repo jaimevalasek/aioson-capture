@@ -1,7 +1,7 @@
 {
   "generator": "aioson verify:artifact@1.0.0",
   "kind": "prd",
-  "slug": "select-then-choose",
+  "slug": "adjustable-selection",
   "root": "C:\\dev\\playapps\\aioson-capture",
   "mode": "blocking",
   "ok": true,
@@ -20,24 +20,25 @@
     "caps_total": 5,
     "caps_required": 5,
     "fit_rows": 5,
-    "ac_rows": 10,
-    "proms_total": 0,
-    "proms_covered": 0,
+    "ac_rows": 22,
+    "proms_total": 8,
+    "proms_covered": 8,
     "fit_rows_without_path": 0,
     "cited_paths_missing": 0,
     "weak_evidence_rows": 0,
-    "prototype_status": "none",
+    "prototype_status": "current",
     "material_states_missing": [],
     "business_rules": {
-      "rows": 3,
+      "rows": 6,
       "without_ac": 0
     },
     "decision_branches": {
-      "rows": 5,
+      "rows": 9,
       "without_ac": 0
     },
-    "file": ".aioson/context/prd-select-then-choose.md",
-    "briefing_read": false
+    "file": ".aioson/context/prd-adjustable-selection.md",
+    "briefing_read": true,
+    "bytes": 27882
   },
   "exitCode": 0
 }

@@ -1,6 +1,7 @@
 ---
 name: prototype-contract
-agents: [product, sheldon, planner, dev, qa, ux-ui, tester, validator]
+description: "How an approved prototype binds the PRD, the plan, implementation and validation — what it proves, what it never proves, and how each stage cites it."
+agents: [product, sheldon, planner, dev, qa, tester, validator]
 modes: [planning, executing]
 task_types: [prd, implementation-plan, implementation, validation]
 load_tier: trigger
@@ -16,7 +17,7 @@ Prototype authority is feature-owned, never global. A prototype is binding only 
 - the prototype and manifest use the exact feature-owned paths under `.aioson/briefings/{slug}/`;
 - the manifest declares `feature: {slug}`.
 
-An artifact under another briefing folder belongs to that other feature even when its feature is closed. It is historical evidence, not a candidate that Product, Planner, Dev, Deyvin, or QA may silently reactivate.
+An artifact under another briefing folder belongs to that other feature even when its feature is closed. It is historical evidence, not a candidate that Product, Planner, Dev, or QA may silently reactivate.
 
 ## PRD pointer
 
@@ -72,16 +73,16 @@ status: draft
 
 ## Role usage
 
-- Briefing Refiner writes only into the selected briefing slug and stamps the manifest owner.
+- Refiner writes only into the selected briefing slug and stamps the manifest owner.
 - Product resolves the binding from the exact matching folder before writing the PRD. A cross-feature or closed-feature prototype is excluded automatically when the user did not explicitly request a new feature-owned prototype.
 - Sheldon independently checks the same ownership before enriching interactions into ACs.
 - Planner maps only a verified current binding to vertical phases. With `prototype_status: none`, it plans from PRD plus inspected repository behavior.
-- Dev and Deyvin run the ownership check before using a prototype. With no binding prototype, they inspect the current production path and tests to correct approved behavior; they do not resurrect a closed feature's visual artifact.
+- Dev runs the ownership check before using a prototype. With no binding prototype, it inspects the current production path and tests to correct approved behavior; they do not resurrect a closed feature's visual artifact.
 - QA launches the normal application and proves the binding interactions end to end, or records that the feature explicitly has no prototype.
 
 Optional specialists consume the same pointer. They do not create a parallel prototype specification.
 
-Every relevant agent states the resolved binding in chat: `current` plus owner/path, or `none` plus any historical path it excluded. This is an evidence line, not a confirmation prompt. Autopilot applies the safe evidence-backed resolution and pauses only if the user explicitly wants a non-owned prototype to become new product authority.
+**How each agent resolves it:** run `aioson prototype:check . --feature={slug} --json` and transcribe `status` + binding owner/path into the evidence line — never re-derive ownership by cross-reading folders and manifests. The evidence line states: `current` plus owner/path, or `none` plus any historical path the command excluded. This is an evidence line, not a confirmation prompt. What stays with the agent is judgment on a failed check (repair vs. request a new feature-owned prototype) — and runtime parity, which no structural check proves (see Evidence rule). Autopilot applies the safe evidence-backed resolution and pauses only if the user explicitly wants a non-owned prototype to become new product authority.
 
 ## Evidence rule
 

@@ -1,6 +1,10 @@
 ---
 name: secure-tdd
 description: Process skill for focused adversarial TDD when the active PRD/plan or concrete evidence identifies a sensitive attack surface.
+agents: [dev, tester, pentester]
+task_types: [security, sensitive-surface]
+triggers: [authentication, authorization, login, password, payment, checkout, secrets, upload, webhook, untrusted input, autenticacao, autorizacao, pagamento, senha]
+paths: ["**/auth/**", "**/login/**", "**/payment*/**", "**/checkout/**", "**/upload*/**", "**/webhook*/**"]
 activation: |
   Run focused adversarial TDD for the concrete sensitive surface. Read the PRD and approved implementation plan, load only the matching stack reference, write the minimum failing security test, then implement and verify the production boundary.
 ---
@@ -29,7 +33,6 @@ Frontend checks are never the authority for validation, authorization, limits, o
 ## Output boundary
 
 - Produce code and focused adversarial tests only.
-- Do not create or require requirements, spec, architecture, readiness, validation, conformance, or harness documents.
 - Do not broaden product rules beyond the PRD.
 - Do not invoke Pentester automatically. Escalate only when a suspicious finding or risk needs independent adversarial review.
 

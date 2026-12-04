@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIOSON Capture · Seleção ajustável (protótipo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cascadia+Mono:wght@400;500&display=swap">
+<style>
+/* Segoe UI Variable é a face do Windows 11 (alvo do produto); local() a carrega como FontFace real, e fora do Windows vale a pilha de fallback */
+@font-face { font-family: "Segoe UI Variable"; src: local("Segoe UI Variable Text"), local("Segoe UI Variable"), local("SegoeUI-Variable"), local("Segoe UI"); font-weight: 300 700; font-display: swap; }
+:root {
+  --bg-base: #090d11;
+  --bg-surface: #0f151c;
+  --bg-elevated: #151e27;
+  --bg-sunken: #070a0e;
+  --fg-primary: #eef4f8;
+  --fg-secondary: #aab7c3;
+  --fg-muted: #74818d;
+  --border-default: rgba(231, 240, 248, 0.09);
+  --border-mid: rgba(231, 240, 248, 0.18);
+  --border-strong: rgba(166, 239, 112, 0.62);
+  --signal-select: #a6ef70;
+  --signal-select-ink: #11180d;
+  --signal-select-hover: color-mix(in srgb, var(--signal-select) 82%, white);
+  --path-info: #69c7dd;
+  --keep-green: #72d6a0;
+  --expiry-amber: #f0bd62;
+  --danger: #f06f78;
+  --shade: rgba(3, 6, 8, 0.5);
+  --font-ui: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --text-meta: 11px;
+  --text-body: 12px;
+  --text-section: 14px;
+  --text-title: 18px;
+  --text-page: 24px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --r-sm: 4px; --r-md: 8px; --r-lg: 12px;
+  --control: 32px;
+  --control-strong: 36px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-enter: 160ms;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: var(--text-body)/1.45 var(--font-ui);
+  color: var(--fg-primary);
+  background: var(--bg-base);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--signal-select); color: var(--signal-select-ink); }
+:focus-visible { outline: 2px solid var(--signal-select); outline-offset: 2px; }
+button { font: inherit; color: inherit; }
+kbd {
+  font: 500 var(--text-meta)/1 var(--font-mono);
+  padding: 0 4px;
+  border: 1px solid var(--border-mid);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+  color: var(--fg-secondary);
+  background: var(--bg-sunken);
+}
+.mono { font-family: var(--font-mono); }
+
+/* ---------- chrome do protótipo ---------- */
+.proto-bar {
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  min-height: 48px; padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface);
+}
+.brand { display: flex; align-items: center; gap: var(--s2); font-weight: 600; font-size: var(--text-section); }
+.brand-mark { width: 18px; height: 18px; position: relative; }
+.brand-mark::before, .brand-mark::after { content: ""; position: absolute; width: 8px; height: 8px; border-color: var(--signal-select); border-style: solid; }
+.brand-mark::before { top: 0; left: 0; border-width: 2px 0 0 2px; }
+.brand-mark::after { right: 0; bottom: 0; border-width: 0 2px 2px 0; }
+.brand small { font-weight: 400; color: var(--fg-muted); font-size: var(--text-meta); }
+.proto-bar .spacer { flex: 1; }
+.sim-tag { font: 500 var(--text-meta) var(--font-mono); color: var(--expiry-amber); border: 1px dashed rgba(240, 189, 98, 0.5); border-radius: var(--r-sm); padding: 0 4px; }
+.btn {
+  display: inline-flex; align-items: center; gap: var(--s2);
+  height: var(--control); padding: 0 var(--s3);
+  border: 1px solid var(--border-mid); border-radius: var(--r-md);
+  background: var(--bg-elevated); cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.btn:hover { border-color: var(--border-strong); }
+.btn--primary { height: var(--control-strong); background: var(--signal-select); color: var(--signal-select-ink); border-color: var(--signal-select); font-weight: 600; }
+.btn--primary:hover { background: var(--signal-select-hover); }
+.btn--icon { width: var(--control); padding: 0; justify-content: center; }
+.field { display: inline-flex; align-items: center; gap: var(--s2); color: var(--fg-secondary); }
+.field select {
+  height: var(--control); padding: 0 var(--s2);
+  font: inherit; color: var(--fg-primary);
+  background: var(--bg-elevated); border: 1px solid var(--border-mid); border-radius: var(--r-md);
+}
+#clipFail[aria-pressed="true"] { border-color: var(--danger); color: #ffd0d4; }
+.count { font: 500 var(--text-meta) var(--font-mono); padding: 0 4px; border-radius: var(--r-sm); background: var(--bg-sunken); border: 1px solid var(--border-default); }
+
+/* ---------- layout ---------- */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: calc(100% - 49px); }
+.stage-col { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.stage-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.stage-head h1 { margin: 0; font-size: var(--text-page); font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+.stage-head p { margin: 0; color: var(--fg-muted); }
+.status {
+  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
+  min-height: 32px; padding: var(--s2) var(--s3);
+  border: 1px solid var(--border-default); border-radius: var(--r-md);
+  background: var(--bg-surface); color: var(--fg-secondary);
+}
+.status strong { color: var(--fg-primary); font-weight: 600; }
+
+/* ---------- monitor simulado ---------- */
+.monitor-frame { padding: 8px 8px 24px; border: 1px solid var(--border-mid); border-radius: var(--r-lg); background: var(--bg-sunken); position: relative; }
+.monitor-frame::after { content: attr(data-label); position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: var(--text-meta) var(--font-mono); color: var(--fg-muted); }
+.monitor { position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; border-radius: var(--r-sm); background: #1b2733; user-select: none; touch-action: none; }
+.desktop { position: absolute; inset: 0; background: linear-gradient(180deg, #1c2a36 0%, #16212b 100%); }
+.taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 5.5%; background: rgba(9, 13, 17, 0.92); border-top: 1px solid var(--border-default); display: flex; align-items: center; justify-content: center; gap: 1.2%; }
+.taskbar i { width: 2.1%; aspect-ratio: 1; border-radius: 3px; background: rgba(231, 240, 248, 0.16); }
+.taskbar i.on { background: rgba(105, 199, 221, 0.5); }
+.win { position: absolute; border: 1px solid rgba(231, 240, 248, 0.16); border-radius: 6px; overflow: hidden; background: #0d1318; display: flex; flex-direction: column; }
+.win-title { flex: none; height: 7%; min-height: 12px; display: flex; align-items: center; gap: 4px; padding: 0 2.5%; font-size: clamp(5px, 0.85vw, 11px); color: var(--fg-secondary); background: #151d25; border-bottom: 1px solid rgba(231,240,248,0.08); white-space: nowrap; overflow: hidden; }
+.win-title b { width: 7px; height: 7px; border-radius: 50%; background: rgba(231,240,248,0.2); flex: none; }
+.win-body { flex: 1; padding: 2.5% 3%; font-size: clamp(6px, 0.82vw, 11px); line-height: 1.5; overflow: hidden; }
+.term .win-body { font-family: var(--font-mono); color: #c9d4de; background: #0a0f13; }
+.term .ok { color: var(--keep-green); } .term .bad { color: var(--danger); } .term .dim { color: var(--fg-muted); } .term .path { color: var(--path-info); }
+.browser .win-body { background: #f4f6f8; color: #1d2731; font-family: var(--font-ui); }
+.browser .url { flex: none; margin: 1.5% 3% 0; padding: 0.6% 2%; border-radius: 4px; background: #e3e8ed; color: #4b5763; font: clamp(6px,0.75vw,10px) var(--font-mono); }
+.browser h3 { margin: 0 0 3%; font-size: 1.5em; color: #b4232f; }
+.browser .card { border: 1px solid #d5dce3; border-radius: 4px; padding: 3%; margin-top: 3%; background: #fff; }
+.browser .row { display: flex; justify-content: space-between; border-bottom: 1px solid #e6eaee; padding: 1.5% 0; }
+.prot .win-body { position: relative; background: #101820; color: #dfe8ef; }
+.prot .statement { display: grid; gap: 4%; }
+.prot .statement .line { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(231,240,248,0.1); padding-bottom: 2%; }
+.prot .statement .amt { font-family: var(--font-mono); color: var(--keep-green); }
+.prot .blackout { position: absolute; inset: 0; background: #000; display: none; align-items: center; justify-content: center; text-align: center; padding: 6%; color: #4a545d; font: clamp(6px,0.8vw,11px) var(--font-mono); }
+.doc .win-body { background: #f7f5f0; color: #2b2a27; font-family: Georgia, "Times New Roman", serif; }
+.doc h3 { margin: 0 0 3%; font-size: 1.6em; }
+.doc p { margin: 0 0 3%; }
+.doc .fig { border: 1px dashed #b9b2a3; border-radius: 4px; height: 34%; display: flex; align-items: center; justify-content: center; color: #8a8270; font-family: var(--font-ui); }
+
+/* o overlay pinta a imagem congelada: nela, a janela protegida pode ter saído preta */
+.monitor[data-frozen="1"][data-protected="blocked"] .prot .blackout { display: flex; }
+
+/* ---------- overlay de captura ---------- */
+.overlay { position: absolute; inset: 0; display: none; cursor: crosshair; z-index: 5; }
+.monitor[data-mode="selecting"] .overlay, .monitor[data-mode="adjusting"] .overlay { display: block; }
+.overlay-shade { position: absolute; inset: 0; background: var(--shade); }
+.monitor[data-mode="adjusting"] .overlay-shade, .monitor.has-sel .overlay-shade { background: transparent; }
+.hud {
+  position: absolute; top: 3%; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; justify-content: center;
+  max-width: 92%; padding: var(--s2) var(--s3);
+  font-size: var(--text-meta); color: var(--fg-secondary);
+  background: rgba(9, 13, 17, 0.94); border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  pointer-events: none; z-index: 3;
+}
+.hud strong { color: var(--fg-primary); font-size: var(--text-body); }
+.monitor[data-mode="adjusting"] .hud { display: none; }
+
+.sel {
+  position: absolute; display: none;
+  border: 1px solid var(--signal-select);
+  outline: 9999px solid var(--shade);
+  background: rgba(166, 239, 112, 0.03);
+  cursor: move; z-index: 2;
+}
+.monitor.has-sel .sel { display: block; }
+.monitor[data-mode="selecting"] .sel { cursor: crosshair; }
+.sel.is-small { border-color: var(--expiry-amber); }
+.handle { position: absolute; width: 10px; height: 10px; background: var(--signal-select); border: 1px solid var(--signal-select-ink); border-radius: 2px; display: none; }
+.handle::after { content: ""; position: absolute; inset: -9px; } /* área de toque de 28 px */
+.monitor[data-mode="adjusting"] .handle { display: block; }
+.h-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.h-n { left: calc(50% - 5px); top: -6px; cursor: ns-resize; }
+.h-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.h-e { right: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+.h-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.h-s { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
+.h-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.h-w { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+
+/* régua de pixels físicos: a assinatura */
+.ruler {
+  position: absolute; z-index: 4; display: none; align-items: center; gap: 4px;
+  padding: 4px 8px; font: 500 var(--text-meta)/1.2 var(--font-mono);
+  color: var(--fg-primary); background: rgba(9, 13, 17, 0.95);
+  border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  pointer-events: none; white-space: nowrap;
+}
+.monitor.has-sel .ruler { display: inline-flex; }
+.ruler .x { color: var(--fg-muted); }
+.ruler .pos { color: var(--fg-muted); }
+.ruler.pulse { animation: tick var(--t-fast) var(--ease); }
+@keyframes tick { from { border-color: var(--signal-select); transform: translateY(-1px); } to { transform: none; } }
+
+/* barra de ações ancorada à seleção */
+.actionbar {
+  position: absolute; z-index: 4; display: none; flex-direction: column; gap: 0;
+  width: max-content; max-width: min(420px, 96%);
+  background: rgba(15, 21, 28, 0.98); border: 1px solid var(--border-mid); border-radius: var(--r-md);
+  cursor: default;
+  opacity: 0; transform: translateY(2px);
+  transition: opacity var(--t-enter) var(--ease), transform var(--t-enter) var(--ease);
+}
+.monitor[data-mode="adjusting"] .actionbar { display: flex; opacity: 1; transform: none; animation: barin var(--t-enter) var(--ease); }
+@keyframes barin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.actionbar .acts { display: flex; align-items: center; gap: 4px; padding: 4px; }
+.act {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: var(--control); padding: 0 12px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer;
+  color: var(--fg-primary); white-space: nowrap;
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.act:hover { background: var(--bg-elevated); border-color: var(--border-mid); }
+.act svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.act .k { font: var(--text-meta) var(--font-mono); color: var(--fg-muted); }
+.act--save { background: var(--signal-select); color: var(--signal-select-ink); font-weight: 600; }
+.act--save .k { color: rgba(17, 24, 13, 0.7); }
+.act--save:hover { background: var(--signal-select-hover); border-color: transparent; }
+.act--cancel { width: var(--control); padding: 0; justify-content: center; color: var(--fg-secondary); }
+.act:disabled, .act[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+.actionbar .sep { width: 1px; align-self: stretch; margin: 4px 0; background: var(--border-default); }
+.bar-note { display: none; gap: 8px; align-items: flex-start; padding: 8px 12px; border-top: 1px solid var(--border-default); font-size: var(--text-meta); line-height: 1.4; color: var(--fg-secondary); max-width: 400px; }
+.bar-note.show { display: flex; }
+.bar-note .dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 4px; flex: none; }
+.bar-note.is-error { color: #ffd0d4; } .bar-note.is-error .dot { background: var(--danger); }
+.bar-note.warn { color: #ffe3b0; } .bar-note.warn .dot { background: var(--expiry-amber); }
+.bar-note.info .dot { background: var(--path-info); }
+.bar-note.is-loading .dot { background: var(--signal-select); animation: blink 700ms steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+
+/* ---------- painel lateral: histórico ---------- */
+.side { border-left: 1px solid var(--border-default); background: var(--bg-surface); display: flex; flex-direction: column; min-width: 0; }
+.side h2 { margin: 0; padding: var(--s4) var(--s4) var(--s2); font-size: var(--text-section); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.side .sub { padding: 0 var(--s4) var(--s3); color: var(--fg-muted); font-size: var(--text-meta); border-bottom: 1px solid var(--border-default); }
+.hist { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.hist li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border-default); }
+.hist li.new { animation: rowin var(--t-enter) var(--ease); }
+@keyframes rowin { from { background: rgba(166, 239, 112, 0.08); } to { background: transparent; } }
+.thumb { width: 48px; height: 36px; border: 1px solid var(--border-mid); border-radius: var(--r-sm); background: var(--bg-sunken); position: relative; overflow: hidden; }
+.thumb span { position: absolute; border: 1px solid var(--signal-select); background: rgba(166,239,112,0.1); }
+.hist .meta { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; font-size: var(--text-meta); color: var(--fg-secondary); }
+.hist .path { display: block; margin-top: 4px; font: var(--text-meta) var(--font-mono); color: var(--path-info); word-break: break-all; }
+.tag { font-size: var(--text-meta); padding: 0 4px; border-radius: var(--r-sm); border: 1px solid var(--border-mid); color: var(--fg-secondary); }
+.tag--copy { border-color: rgba(105, 199, 221, 0.5); color: var(--path-info); }
+.tag--save { border-color: var(--border-strong); color: var(--signal-select); }
+.empty-state { padding: var(--s5) var(--s4); color: var(--fg-muted); display: grid; gap: var(--s2); }
+.empty-state[hidden] { display: none; }
+.empty-state strong { color: var(--fg-secondary); font-weight: 600; }
+.legend { margin-top: auto; padding: var(--s3) var(--s4); border-top: 1px solid var(--border-default); display: grid; gap: 8px; color: var(--fg-secondary); font-size: var(--text-meta); }
+.legend div { display: flex; justify-content: space-between; gap: var(--s2); }
+
+/* ---------- toast de cópia ---------- */
+.toast {
+  position: fixed; right: var(--s4); bottom: var(--s4); z-index: 30; width: min(380px, calc(100% - 32px));
+  display: none; gap: var(--s2); padding: var(--s3);
+  background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-md);
+}
+.toast.show { display: grid; animation: toastin var(--t-enter) var(--ease); }
+@keyframes toastin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.toast .t-head { display: flex; align-items: center; gap: var(--s2); font-weight: 600; font-size: var(--text-section); }
+.toast .t-head svg { width: 16px; height: 16px; fill: none; stroke: var(--signal-select); stroke-width: 2; }
+.toast .t-path { font: var(--text-meta) var(--font-mono); color: var(--path-info); word-break: break-all; }
+.toast .t-rows { display: grid; gap: 4px; color: var(--fg-secondary); font-size: var(--text-meta); }
+.toast .t-rows span b { color: var(--fg-primary); font-weight: 600; }
+
+/* ---------- editor (mock do fluxo atual) ---------- */
+.scrim { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; padding: var(--s4); background: rgba(3, 6, 8, 0.7); }
+.scrim.show { display: flex; animation: toastin var(--t-enter) var(--ease); }
+.editor { width: min(760px, 100%); max-height: 100%; overflow: auto; background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-lg); display: grid; }
+.editor header { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border-default); }
+.editor header h2 { margin: 0; font-size: var(--text-section); }
+.editor header .spacer { flex: 1; }
+.editor .canvas { padding: var(--s4); background: var(--bg-sunken); display: flex; justify-content: center; }
+.crop { position: relative; overflow: hidden; border: 1px solid var(--border-mid); max-width: 100%; }
+.editor footer { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; padding: var(--s3) var(--s4); border-top: 1px solid var(--border-default); color: var(--fg-secondary); font-size: var(--text-meta); }
+.editor footer .path { color: var(--path-info); font-family: var(--font-mono); word-break: break-all; }
+
+/* ---------- tour ---------- */
+.tour-ring { position: fixed; z-index: 40; border: 2px solid var(--signal-select); border-radius: var(--r-md); pointer-events: none; display: none; transition: all var(--t-enter) var(--ease); box-shadow: 0 0 0 9999px rgba(3, 6, 8, 0.55); }
+.tour-card { position: fixed; z-index: 41; width: min(340px, calc(100% - 24px)); display: none; padding: var(--s4); gap: var(--s3); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-md); }
+.tour-card.show, .tour-ring.show { display: grid; }
+.tour-ring.show { display: block; }
+.tour-card h3 { margin: 0; font-size: var(--text-section); text-wrap: balance; }
+.tour-card p { margin: 0; color: var(--fg-secondary); }
+.tour-card .t-foot { display: flex; align-items: center; gap: var(--s2); }
+.tour-card .t-foot .spacer { flex: 1; }
+.tour-card .t-step { font: var(--text-meta) var(--font-mono); color: var(--fg-secondary); }
+.tour-card .t-prom { font: var(--text-meta) var(--font-mono); color: var(--path-info); }
+
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { border-left: 0; border-top: 1px solid var(--border-default); }
+  .proto-bar .field > span { display: none; }
+}
+@media (max-width: 560px) {
+  .stage-col { padding: var(--s3); }
+  .act .k, .act .lbl-long { display: none; }
+  .stage-head p { display: none; }
+}
+@media (max-width: 560px), (pointer: coarse) {
+  .btn, .field select, .act, .tour-card .btn { min-height: 44px; }
+  .btn--icon, .act--cancel { min-width: 44px; }
+  .act { height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="proto-bar" data-aioson-id="proto-bar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>AIOSON Capture <small>protótipo · seleção ajustável</small></div>
+  <button class="btn btn--primary" type="button" id="startBtn" data-aioson-id="start-capture" data-aioson-tour="start">
+    Capturar região <kbd>Ctrl+Shift+4</kbd>
+  </button>
+  <span class="spacer"></span>
+  <span class="sim-tag" title="Controles que só existem no protótipo">Simulação</span>
+  <label class="field" title="Simula o que a captura consegue numa janela que o Windows protege">
+    <span>Janela protegida:</span>
+    <select id="protScenario" data-aioson-id="protected-scenario">
+      <option value="fallback">caminho alternativo entrega</option>
+      <option value="blocked">bloqueada em todos os caminhos</option>
+    </select>
+  </label>
+  <button class="btn" type="button" id="clipFail" aria-pressed="false" data-aioson-id="clipboard-fail" title="Simula o clipboard recusando a cópia">Clipboard: aceita</button>
+  <button class="btn btn--icon" type="button" id="tourBtn" aria-label="Como funciona (tour)" title="Como funciona" data-aioson-id="tour-open">?</button>
+</header>
+
+<div class="layout">
+  <main class="stage-col">
+    <div class="stage-head">
+      <h1>Ajuste a região, depois decida</h1>
+      <p>Soltar o mouse não grava nada. Copiar ou Salvar é que tiram o print.</p>
+    </div>
+
+    <div class="monitor-frame" id="frame" data-label="Display 1 · 2560 × 1440 · 150 %">
+      <div class="monitor" id="monitor" data-mode="idle" data-display="1" data-frozen="0" data-protected="fallback" data-aioson-primary data-aioson-id="monitor" data-aioson-tour="monitor">
+        <div class="desktop" id="desktop1">
+          <div class="win term" style="left:3%;top:5%;width:46%;height:52%">
+            <div class="win-title"><b></b>PowerShell · C:\dev\loja</div>
+            <div class="win-body">
+              <div><span class="dim">PS</span> <span class="path">C:\dev\loja</span>&gt; npm test</div>
+              <div class="dim">&gt; loja@2.4.1 test</div>
+              <div><span class="ok">PASS</span> src/catalogo.test.ts</div>
+              <div><span class="ok">PASS</span> src/frete.test.ts</div>
+              <div><span class="bad">FAIL</span> src/carrinho.test.ts</div>
+              <div>&nbsp;&nbsp;● carrinho › soma itens com desconto</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;Expected: <span class="ok">3</span></div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;Received: <span class="bad">2</span></div>
+              <div class="dim">&nbsp;&nbsp;&nbsp;&nbsp;at src/carrinho.ts:48:17</div>
+              <div>Tests: <span class="bad">1 failed</span>, <span class="ok">37 passed</span>, 38 total</div>
+              <div><span class="dim">PS</span> <span class="path">C:\dev\loja</span>&gt; _</div>
+            </div>
+          </div>
+          <div class="win browser" style="left:52%;top:5%;width:45%;height:50%">
+            <div class="win-title"><b></b>Checkout · localhost:5173</div>
+            <div class="url">localhost:5173/checkout</div>
+            <div class="win-body">
+              <h3>Erro 500 no checkout</h3>
+              <div>TypeError: Cannot read properties of undefined (reading 'cupom')</div>
+              <div class="card">
+                <div class="row"><span>Teclado mecânico</span><span>R$ 389,90</span></div>
+                <div class="row"><span>Mouse sem fio</span><span>R$ 149,00</span></div>
+                <div class="row"><span>Cupom PRIMEIRA10</span><span>−R$ 53,89</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="win prot" id="protWin" style="left:30%;top:60%;width:40%;height:32%">
+            <div class="win-title"><b></b>Internet Banking · conteúdo protegido</div>
+            <div class="win-body">
+              <div class="statement">
+                <div class="line"><span>Saldo disponível</span><span class="amt">R$ 4.210,33</span></div>
+                <div class="line"><span>PIX recebido · Ana</span><span class="amt">+R$ 120,00</span></div>
+                <div class="line"><span>Boleto · energia</span><span class="amt" style="color:var(--danger)">−R$ 212,47</span></div>
+              </div>
+              <div class="blackout">Esta área saiu preta na imagem congelada.<br>O Windows bloqueou a captura desta janela.</div>
+            </div>
+          </div>
+          <div class="taskbar"><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i></div>
+        </div>
+        <div class="desktop" id="desktop2" hidden>
+          <div class="win doc" style="left:8%;top:6%;width:56%;height:84%">
+            <div class="win-title"><b></b>Especificação · checkout.md</div>
+            <div class="win-body">
+              <h3>Cupom no checkout</h3>
+              <p>O desconto vale por item e nunca deixa o total negativo.</p>
+              <p>Quando o cupom expira entre a montagem do carrinho e o pagamento, a tela avisa e recalcula.</p>
+              <div class="fig">Figura 2 · fluxo do cupom</div>
+            </div>
+          </div>
+          <div class="win term" style="left:67%;top:6%;width:30%;height:40%">
+            <div class="win-title"><b></b>Terminal · git</div>
+            <div class="win-body">
+              <div><span class="dim">$</span> git status</div>
+              <div>modified: <span class="path">src/carrinho.ts</span></div>
+              <div>modified: <span class="path">src/cupom.ts</span></div>
+            </div>
+          </div>
+          <div class="taskbar"><i class="on"></i><i></i><i class="on"></i></div>
+        </div>
+
+        <div class="overlay" id="overlay" tabindex="-1" data-aioson-id="capture-overlay">
+          <div class="overlay-shade"></div>
+          <div class="hud" id="hud"><strong>Arraste para marcar a região</strong><span><kbd>Esc</kbd> cancela · <kbd>Tab</kbd> troca de display</span></div>
+          <div class="sel" id="sel" data-aioson-id="selection" data-aioson-tour="selection">
+            <span class="handle h-nw" data-h="nw"></span><span class="handle h-n" data-h="n"></span><span class="handle h-ne" data-h="ne"></span><span class="handle h-e" data-h="e"></span>
+            <span class="handle h-se" data-h="se"></span><span class="handle h-s" data-h="s"></span><span class="handle h-sw" data-h="sw"></span><span class="handle h-w" data-h="w"></span>
+          </div>
+          <div class="ruler" id="ruler" aria-hidden="true"><span id="rw">0</span><span class="x">×</span><span id="rh">0</span><span class="pos" id="rpos"></span></div>
+          <div class="actionbar" id="bar" role="toolbar" aria-label="Ações da região" data-aioson-id="action-bar" data-aioson-tour="bar">
+            <div class="acts">
+              <button class="act" type="button" id="copyBtn" data-aioson-id="copy" title="Copiar: imagem e caminho no clipboard, sem abrir o editor (Ctrl+C)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+                Copiar <span class="k">Ctrl+C</span>
+              </button>
+              <button class="act act--save" type="button" id="saveBtn" data-aioson-id="save" title="Salvar: grava o PNG e abre o editor (Enter, Ctrl+S ou duplo clique)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="5" rx="0.5"/></svg>
+                Salvar <span class="k">Enter</span>
+              </button>
+              <span class="sep" aria-hidden="true"></span>
+              <button class="act act--cancel" type="button" id="cancelBtn" data-aioson-id="cancel" aria-label="Cancelar (Esc)" title="Cancelar: fecha sem arquivo (Esc)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </div>
+            <div class="bar-note" id="note" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="noteText"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status" id="status" aria-live="polite" data-aioson-id="status-line">
+      <strong>Pronto.</strong> Aperte <kbd>Ctrl+Shift+4</kbd> ou o botão Capturar região.
+    </div>
+  </main>
+
+  <aside class="side" data-aioson-id="history" data-aioson-tour="history">
+    <h2>Histórico desta sessão <span class="count" id="histCount">0</span></h2>
+    <div class="sub">Copiar e Salvar criam o item. Ele some sozinho no prazo de limpeza que o app já usa.</div>
+    <ul class="hist" id="hist"></ul>
+    <div class="empty-state" id="histEmpty" data-state="empty">
+      <strong>Nenhuma captura ainda.</strong>
+      <span>Soltar o mouse não cria arquivo. Só Copiar ou Salvar entram aqui.</span>
+    </div>
+    <div class="legend" aria-label="Atalhos da região marcada">
+      <div><span>Mover</span><span><kbd>←↑→↓</kbd> · <kbd>Shift</kbd> 10 px</span></div>
+      <div><span>Redimensionar</span><span><kbd>Ctrl</kbd>+<kbd>←↑→↓</kbd></span></div>
+      <div><span>Salvar</span><span><kbd>Enter</kbd> · <kbd>Ctrl+S</kbd> · duplo clique</span></div>
+      <div><span>Copiar</span><span><kbd>Ctrl+C</kbd></span></div>
+      <div><span>Trocar display</span><span><kbd>Tab</kbd> (descarta a região)</span></div>
+    </div>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status" data-aioson-id="copy-toast">
+  <div class="t-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Copiado</div>
+  <div class="t-path" id="toastPath"></div>
+  <div class="t-rows">
+    <span><b>Terminal</b> cola o caminho entre aspas.</span>
+    <span><b>Chat ou navegador</b> cola a imagem.</span>
+  </div>
+</div>
+
+<div class="scrim" id="editorScrim" data-aioson-id="editor">
+  <section class="editor" role="dialog" aria-modal="true" aria-labelledby="edTitle">
+    <header>
+      <h2 id="edTitle">Editor</h2>
+      <span class="tag tag--save">fluxo atual</span>
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="edClose" data-aioson-id="editor-close">Fechar editor</button>
+    </header>
+    <div class="canvas"><div class="crop" id="crop"></div></div>
+    <footer>
+      <span id="edDims"></span>
+      <span class="path" id="edPath"></span>
+      <span>O editor é o de hoje (setas, retângulo, texto, ocultar, recortar). Ele não muda nesta feature.</span>
+    </footer>
+  </section>
+</div>
+
+<div class="tour-ring" id="tourRing" aria-hidden="true"></div>
+<div class="tour-card" id="tourCard" role="dialog" aria-modal="false" aria-labelledby="tourTitle" data-aioson-id="tour">
+  <span class="t-step" id="tourStep"></span>
+  <h3 id="tourTitle"></h3>
+  <p id="tourText"></p>
+  <span class="t-prom" id="tourProm"></span>
+  <div class="t-foot">
+    <button class="btn" type="button" id="tourSkip">Fechar</button>
+    <span class="spacer"></span>
+    <button class="btn" type="button" id="tourPrev">Voltar</button>
+    <button class="btn btn--primary" type="button" id="tourNext">Próximo</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const PHYS_W = 2560, PHYS_H = 1440, MIN = 12;
+  const $ = (id) => document.getElementById(id);
+  const monitor = $("monitor"), overlay = $("overlay"), sel = $("sel"), bar = $("bar");
+  const ruler = $("ruler"), note = $("note"), noteText = $("noteText"), statusEl = $("status");
+  const frame = $("frame");
+
+  const st = {
+    mode: "idle",          // idle | selecting | adjusting
+    display: 1,
+    rect: null,            // em pixels físicos
+    drag: null,
+    history: [],
+    seq: 0,
+    busy: false,
+    stickyToast: false,
+    holdSave: false,
+  };
+
+  const scale = () => PHYS_W / monitor.clientWidth;      // físico por px CSS
+  const toPhys = (cx, cy) => {
+    const r = monitor.getBoundingClientRect();
+    const s = scale();
+    return {
+      x: Math.max(0, Math.min(PHYS_W, Math.round((cx - r.left) * s))),
+      y: Math.max(0, Math.min(PHYS_H, Math.round((cy - r.top) * s))),
+    };
+  };
+  const clampRect = (r) => {
+    const w = Math.max(1, Math.min(PHYS_W, r.w)), h = Math.max(1, Math.min(PHYS_H, r.h));
+    return { x: Math.max(0, Math.min(PHYS_W - w, r.x)), y: Math.max(0, Math.min(PHYS_H - h, r.y)), w, h };
+  };
+  const small = (r) => r.w < MIN || r.h < MIN;
+
+  const clipOn = () => $("clipFail").getAttribute("aria-pressed") === "true";
+  function setClip(on) { const b = $("clipFail"); b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "Clipboard: recusa" : "Clipboard: aceita"; }
+  function setStatus(html) { statusEl.innerHTML = html; }
+  function setNote(kind, text) {
+    note.className = "bar-note" + (kind ? " show " + kind : "");
+    note.removeAttribute("data-state"); note.removeAttribute("role");
+    if (kind === "is-error") { note.setAttribute("data-state", "error"); note.setAttribute("role", "alert"); }
+    if (kind === "is-loading") { note.setAttribute("data-state", "loading"); note.setAttribute("aria-busy", "true"); } else { note.removeAttribute("aria-busy"); }
+    noteText.textContent = text || "";
+  }
+
+  function protRect() {
+    // posição da janela protegida no display 1, em pixels físicos
+    return { x: PHYS_W * 0.30, y: PHYS_H * 0.60, w: PHYS_W * 0.40, h: PHYS_H * 0.32 };
+  }
+  function intersectsProt(r) {
+    if (st.display !== 1 || !r) return false;
+    const p = protRect();
+    return r.x < p.x + p.w && r.x + r.w > p.x && r.y < p.y + p.h && r.y + r.h > p.y;
+  }
+
+  function setMode(mode) {
+    st.mode = mode;
+    monitor.dataset.mode = mode;
+    monitor.dataset.frozen = mode === "idle" ? "0" : "1";
+    monitor.classList.toggle("has-sel", !!st.rect && mode !== "idle");
+  }
+
+  function render() {
+    monitor.classList.toggle("has-sel", !!st.rect && st.mode !== "idle");
+    if (!st.rect || st.mode === "idle") return;
+    const s = scale(), r = st.rect;
+    const L = r.x / s, T = r.y / s, W = r.w / s, H = r.h / s;
+    Object.assign(sel.style, { left: L + "px", top: T + "px", width: W + "px", height: H + "px" });
+    sel.classList.toggle("is-small", small(r));
+    $("rw").textContent = r.w; $("rh").textContent = r.h;
+    $("rpos").textContent = "· " + r.x + ", " + r.y;
+    const mw = monitor.clientWidth, mh = monitor.clientHeight;
+    // régua: acima à esquerda; sem espaço, dentro
+    const rh = ruler.offsetHeight || 20;
+    let rt = T - rh - 6; if (rt < 4) rt = T + 6;
+    let rl = Math.min(Math.max(4, L), mw - (ruler.offsetWidth || 120) - 4);
+    Object.assign(ruler.style, { left: rl + "px", top: rt + "px" });
+    // barra: abaixo à direita; sem espaço, acima; sem espaço, dentro do canto inferior
+    if (st.mode === "adjusting") {
+      const bw = bar.offsetWidth || 260, bh = bar.offsetHeight || 40;
+      let bt = T + H + 8;
+      if (bt + bh > mh - 4) bt = T - bh - 8 - (rt < T ? rh + 4 : 0);
+      if (bt < 4) bt = Math.max(4, T + H - bh - 8);
+      let bl = L + W - bw; bl = Math.min(Math.max(4, bl), mw - bw - 4);
+      Object.assign(bar.style, { left: bl + "px", top: bt + "px" });
+      const disabled = small(r) || st.busy;
+      $("copyBtn").disabled = disabled; $("saveBtn").disabled = disabled;
+      refreshNote();
+    }
+  }
+
+  function refreshNote() {
+    if (st.busy) return;
+    const r = st.rect;
+    if (!r) return setNote("", "");
+    if (small(r)) return setNote("is-error", "A região mínima é 12 × 12 px. Arraste uma alça para aumentar.");
+    if (note.dataset.sticky === "clip") return;
+    if (intersectsProt(r)) {
+      return monitor.dataset.protected === "blocked"
+        ? setNote("warn", "Parte da região está protegida pelo Windows e vai sair preta: nenhum caminho de captura entregou esses pixels. Copie ou salve assim mesmo, ou mova a região para fora da janela protegida.")
+        : setNote("info", "A janela protegida saiu preta no primeiro caminho; o caminho alternativo (GDI) entregou os pixels.");
+    }
+    setNote("", "");
+  }
+
+  function pulseRuler() { ruler.classList.remove("pulse"); void ruler.offsetWidth; ruler.classList.add("pulse"); }
+
+  // ---------- fluxo ----------
+  function startCapture() {
+    closeEditor(); hideToast(true);
+    st.rect = null; st.busy = false; note.dataset.sticky = "";
+    setMode("selecting");
+    setNote("", "");
+    setStatus("<strong>Seleção aberta</strong> sobre a imagem congelada do display " + st.display + ". Arraste para marcar.");
+    overlay.focus({ preventScroll: true });
+  }
+  function cancel() {
+    st.rect = null; st.drag = null; st.busy = false;
+    setMode("idle");
+    setStatus("<strong>Cancelado.</strong> Nenhum arquivo nem item de histórico.");
+  }
+  function switchDisplay() {
+    st.display = st.display === 1 ? 2 : 1;
+    $("desktop1").hidden = st.display !== 1;
+    $("desktop2").hidden = st.display !== 2;
+    monitor.dataset.display = String(st.display);
+    frame.dataset.label = st.display === 1 ? "Display 1 · 2560 × 1440 · 150 %" : "Display 2 · 2560 × 1440 · 150 %";
+    st.rect = null; st.drag = null;
+    setMode("selecting");
+    setNote("", "");
+    setStatus("<strong>Display " + st.display + ".</strong> A região anterior foi descartada; arraste de novo.");
+  }
+  function enterAdjust(r) {
+    st.rect = clampRect(r);
+    setMode("adjusting");
+    render();
+    setStatus("<strong>Região marcada.</strong> Nada foi gravado ainda. Copiar põe imagem e caminho no clipboard, sem editor. Salvar grava e abre o editor.");
+  }
+  function pathFor(n) {
+    const pad = (v) => String(v).padStart(2, "0");
+    const d = new Date();
+    return "C:\\Users\\voce\\AppData\\Local\\AIOSON Capture\\captures\\captura-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + "-" + n + ".png";
+  }
+  function addHistory(kind, r, path) {
+    st.history.unshift({ kind, r: { ...r }, path, display: st.display, at: new Date() });
+    renderHistory(true);
+  }
+  function renderHistory(fresh) {
+    const ul = $("hist");
+    ul.innerHTML = "";
+    $("histCount").textContent = st.history.length;
+    $("histEmpty").hidden = st.history.length > 0;
+    st.history.forEach((h, i) => {
+      const li = document.createElement("li");
+      if (fresh && i === 0) li.className = "new";
+      const t = h.at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      li.innerHTML =
+        '<div class="thumb" aria-hidden="true"><span style="left:' + (h.r.x / PHYS_W * 100) + '%;top:' + (h.r.y / PHYS_H * 100) + '%;width:' + Math.max(4, h.r.w / PHYS_W * 100) + '%;height:' + Math.max(4, h.r.h / PHYS_H * 100) + '%"></span></div>' +
+        '<div><div class="meta"><span class="mono">' + h.r.w + ' × ' + h.r.h + '</span>' +
+        (h.kind === "copy" ? '<span class="tag tag--copy">copiado</span>' : '<span class="tag tag--save">editor</span>') +
+        '<span>' + t + '</span></div><span class="path" title="' + h.path + '">' + h.path + '</span></div>';
+      ul.appendChild(li);
+    });
+  }
+
+  function doCopy() {
+    if (st.mode !== "adjusting" || !st.rect || small(st.rect) || st.busy) return;
+    if (clipOn()) {
+      note.dataset.sticky = "clip";
+      setNote("is-error", "O clipboard não aceitou a cópia. Nada foi gravado; a região continua marcada. Tente Copiar de novo ou use Salvar.");
+      setStatus("<strong>Falha ao copiar.</strong> A região continua marcada.");
+      return;
+    }
+    const r = { ...st.rect }, path = pathFor(++st.seq);
+    addHistory("copy", r, path);
+    st.rect = null; setMode("idle");
+    showToast(path);
+    setStatus("<strong>Copiado.</strong> Imagem e caminho estão no clipboard. A seleção fechou e o PNG entrou no histórico.");
+  }
+  function doSave() {
+    if (st.mode !== "adjusting" || !st.rect || small(st.rect) || st.busy) return;
+    st.busy = true;
+    $("copyBtn").disabled = true; $("saveBtn").disabled = true;
+    setNote("is-loading", "Gravando PNG local…");
+    const r = { ...st.rect }, path = pathFor(++st.seq);
+    setTimeout(() => {
+      if (st.holdSave) return;
+      st.busy = false;
+      addHistory("save", r, path);
+      st.rect = null; setMode("idle");
+      setNote("", "");
+      openEditor(r, path);
+      setStatus("<strong>Salvo.</strong> O PNG abriu no editor, como no fluxo de hoje.");
+    }, 450);
+  }
+
+  // ---------- toast ----------
+  let toastTimer = 0;
+  function showToast(path) {
+    $("toastPath").textContent = '"' + path + '"';
+    const t = $("toast");
+    t.classList.add("show"); t.setAttribute("data-state", "success");
+    clearTimeout(toastTimer);
+    if (!st.stickyToast) toastTimer = setTimeout(() => hideToast(), 4500);
+  }
+  function hideToast(force) {
+    if (st.stickyToast && !force) return;
+    const t = $("toast"); t.classList.remove("show"); t.removeAttribute("data-state");
+  }
+
+  // ---------- editor ----------
+  function openEditor(r, path) {
+    const crop = $("crop");
+    crop.innerHTML = "";
+    const maxW = Math.min(680, window.innerWidth - 80), maxH = Math.max(160, window.innerHeight - 260);
+    const k = Math.min(maxW / r.w, maxH / r.h, 1);
+    crop.style.width = Math.round(r.w * k) + "px";
+    crop.style.height = Math.round(r.h * k) + "px";
+    const src = $(st.display === 1 ? "desktop1" : "desktop2");
+    const clone = src.cloneNode(true);
+    clone.hidden = false; clone.removeAttribute("id");
+    const w = PHYS_W * k, h = PHYS_H * k;
+    Object.assign(clone.style, { position: "absolute", width: w + "px", height: h + "px", left: (-r.x * k) + "px", top: (-r.y * k) + "px", inset: "auto" });
+    // a imagem congelada vale também aqui: protegida + bloqueada sai preta
+    if (st.display === 1 && monitor.dataset.protected === "blocked") {
+      clone.querySelectorAll(".blackout").forEach((b) => (b.style.display = "flex"));
+    }
+    crop.appendChild(clone);
+    $("edDims").textContent = r.w + " × " + r.h + " px";
+    $("edPath").textContent = path;
+    const sc = $("editorScrim"); sc.classList.add("show"); sc.setAttribute("data-state", "success");
+    $("edClose").focus({ preventScroll: true });
+  }
+  function closeEditor() { const sc = $("editorScrim"); sc.classList.remove("show"); sc.removeAttribute("data-state"); }
+
+  // ---------- ponteiro ----------
+  const capture = (e) => { try { overlay.setPointerCapture(e.pointerId); } catch (_) { /* evento sem ponteiro ativo */ } };
+  overlay.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || st.busy) return;
+    if (e.target.closest(".actionbar")) return;
+    const p = toPhys(e.clientX, e.clientY);
+    if (st.mode === "selecting") {
+      capture(e);
+      st.drag = { type: "new", ox: p.x, oy: p.y };
+      st.rect = { x: p.x, y: p.y, w: 1, h: 1 };
+      monitor.classList.add("has-sel");
+      render();
+      return;
+    }
+    if (st.mode === "adjusting") {
+      const h = e.target.closest(".handle");
+      if (h) {
+        capture(e);
+        st.drag = { type: "resize", h: h.dataset.h, start: { ...st.rect }, px: p.x, py: p.y };
+        e.preventDefault();
+        return;
+      }
+      if (e.target === sel) {
+        capture(e);
+        st.drag = { type: "move", start: { ...st.rect }, px: p.x, py: p.y };
+        e.preventDefault();
+        return;
+      }
+      // F5: clique ou arraste fora da região marcada é ignorado
+    }
+  });
+  overlay.addEventListener("pointermove", (e) => {
+    const d = st.drag; if (!d) return;
+    const p = toPhys(e.clientX, e.clientY);
+    if (d.type === "new") {
+      st.rect = { x: Math.min(d.ox, p.x), y: Math.min(d.oy, p.y), w: Math.max(1, Math.abs(p.x - d.ox)), h: Math.max(1, Math.abs(p.y - d.oy)) };
+    } else if (d.type === "move") {
+      st.rect = clampRect({ ...d.start, x: d.start.x + (p.x - d.px), y: d.start.y + (p.y - d.py) });
+      note.dataset.sticky = "";
+    } else if (d.type === "resize") {
+      const s = d.start; let x1 = s.x, y1 = s.y, x2 = s.x + s.w, y2 = s.y + s.h;
+      if (d.h.includes("w")) x1 = Math.min(p.x, x2 - 1);
+      if (d.h.includes("e")) x2 = Math.max(p.x, x1 + 1);
+      if (d.h.includes("n")) y1 = Math.min(p.y, y2 - 1);
+      if (d.h.includes("s")) y2 = Math.max(p.y, y1 + 1);
+      st.rect = clampRect({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+      note.dataset.sticky = "";
+    }
+    render();
+  });
+  const endDrag = () => {
+    const d = st.drag; if (!d) return;
+    st.drag = null;
+    if (d.type === "new") {
+      if (st.rect.w < 3 && st.rect.h < 3) { st.rect = null; monitor.classList.remove("has-sel"); return; } // clique sem arraste
+      enterAdjust(st.rect);
+    } else { render(); pulseRuler(); }
+  };
+  overlay.addEventListener("pointerup", endDrag);
+  overlay.addEventListener("pointercancel", endDrag);
+  sel.addEventListener("dblclick", () => doSave());
+
+  // ---------- teclado ----------
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.shiftKey && (e.key === "4" || e.code === "Digit4")) { e.preventDefault(); startCapture(); return; }
+    if ($("editorScrim").classList.contains("show")) { if (e.key === "Escape") closeEditor(); return; }
+    if (tour.open) { if (e.key === "Escape") endTour(); return; }
+    if (st.mode === "idle") return;
+    if (e.key === "Escape") { e.preventDefault(); cancel(); return; }
+    if (e.key === "Tab") { e.preventDefault(); if (!st.drag) switchDisplay(); return; }
+    if (st.mode !== "adjusting" || !st.rect) return;
+    if (e.key === "Enter") { if (e.target.closest && e.target.closest(".act")) return; e.preventDefault(); doSave(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) { e.preventDefault(); doCopy(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) { e.preventDefault(); doSave(); return; }
+    if (e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      const r = st.rect;
+      st.rect = e.ctrlKey
+        ? clampRect({ ...r, w: Math.max(1, r.w + dx), h: Math.max(1, r.h + dy) })
+        : clampRect({ ...r, x: r.x + dx, y: r.y + dy });
+      note.dataset.sticky = "";
+      render(); pulseRuler();
+    }
+  });
+
+  $("startBtn").addEventListener("click", startCapture);
+  $("copyBtn").addEventListener("click", doCopy);
+  $("saveBtn").addEventListener("click", doSave);
+  $("cancelBtn").addEventListener("click", cancel);
+  $("edClose").addEventListener("click", closeEditor);
+  $("protScenario").addEventListener("change", (e) => { monitor.dataset.protected = e.target.value; render(); });
+  $("clipFail").addEventListener("click", () => { setClip(!clipOn()); note.dataset.sticky = ""; render(); });
+  window.addEventListener("resize", () => render());
+
+  // ---------- tour ----------
+  const tour = { open: false, i: 0 };
+  const steps = [
+    { sel: '[data-aioson-tour="start"]', title: "1. Aperte o atalho", text: "Ctrl+Shift+4 abre a seleção sobre uma imagem congelada da tela, como hoje.", prom: "PROM-01", route: "idle" },
+    { sel: '[data-aioson-tour="selection"]', title: "2. Soltar o mouse não tira o print", text: "A região fica marcada. Arraste o interior para mover, use as oito alças para mudar o tamanho. A etiqueta mostra os pixels físicos.", prom: "PROM-01 · PROM-02 · PROM-03", route: "adjust" },
+    { sel: '[data-aioson-tour="bar"]', title: "3. Copiar ou Salvar", text: "Copiar põe imagem e caminho no clipboard e fecha. Salvar (disquete, Enter) grava o PNG e abre o editor, como hoje.", prom: "PROM-04 · PROM-05", route: "adjust" },
+    { sel: '[data-aioson-tour="monitor"]', title: "4. Janela protegida", text: "Se o Windows bloquear uma janela, o app tenta o caminho alternativo. Se nada entregar os pixels, a barra avisa em vez de gravar um preto silencioso. Teste no seletor do topo.", prom: "PROM-06", route: "protected" },
+    { sel: '[data-aioson-tour="history"]', title: "5. Histórico", text: "Só Copiar e Salvar criam arquivo. Cancelar, Esc e soltar o mouse não deixam nada para trás.", prom: "PROM-04 · PROM-05", route: "idle" },
+  ];
+  function placeTour() {
+    const s = steps[tour.i];
+    const el = document.querySelector(s.sel);
+    const ring = $("tourRing"), card = $("tourCard");
+    $("tourStep").textContent = "Passo " + (tour.i + 1) + " de " + steps.length;
+    $("tourTitle").textContent = s.title; $("tourText").textContent = s.text; $("tourProm").textContent = s.prom;
+    $("tourPrev").disabled = tour.i === 0;
+    $("tourNext").textContent = tour.i === steps.length - 1 ? "Concluir" : "Próximo";
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    Object.assign(ring.style, { left: (r.left - 4) + "px", top: (r.top - 4) + "px", width: (r.width + 8) + "px", height: (r.height + 8) + "px" });
+    const cw = Math.min(340, window.innerWidth - 24);
+    let top = r.bottom + 12;
+    const ch = card.offsetHeight || 180;
+    if (top + ch > window.innerHeight - 12) top = Math.max(12, r.top - ch - 12);
+    if (top < 12 || top + ch > window.innerHeight - 12) top = Math.max(12, window.innerHeight - ch - 12);
+    const left = Math.min(Math.max(12, r.left), window.innerWidth - cw - 12);
+    Object.assign(card.style, { left: left + "px", top: top + "px" });
+  }
+  function tourRoute(name) {
+    if (name === "idle") { if (st.mode !== "idle") cancel(); setStatus("<strong>Pronto.</strong> Aperte <kbd>Ctrl+Shift+4</kbd> ou o botão Capturar região."); }
+    if (name === "adjust") { $("protScenario").value = "fallback"; monitor.dataset.protected = "fallback"; presetAdjust(); }
+    if (name === "protected") { $("protScenario").value = "blocked"; monitor.dataset.protected = "blocked"; presetProtected(); }
+  }
+  function showTourStep() { tourRoute(steps[tour.i].route); requestAnimationFrame(() => { placeTour(); requestAnimationFrame(placeTour); }); }
+  function beginTour() { tour.open = true; tour.i = 0; $("tourRing").classList.add("show"); $("tourCard").classList.add("show"); showTourStep(); $("tourNext").focus({ preventScroll: true }); }
+  function endTour() {
+    tour.open = false; $("tourRing").classList.remove("show"); $("tourCard").classList.remove("show");
+    try { localStorage.setItem("aioson-adjustable-selection-tour", "1"); } catch (_) {}
+    if (st.mode !== "idle") cancel();
+    $("protScenario").value = "fallback"; monitor.dataset.protected = "fallback";
+    setStatus("<strong>Pronto.</strong> Aperte <kbd>Ctrl+Shift+4</kbd> ou o botão Capturar região.");
+  }
+  $("tourBtn").addEventListener("click", beginTour);
+  $("tourSkip").addEventListener("click", endTour);
+  $("tourPrev").addEventListener("click", () => { if (tour.i > 0) { tour.i--; showTourStep(); } });
+  $("tourNext").addEventListener("click", () => { if (tour.i < steps.length - 1) { tour.i++; showTourStep(); } else endTour(); });
+  window.addEventListener("resize", () => { if (tour.open) placeTour(); });
+
+  // ---------- rotas (estados demonstráveis) ----------
+  function presetAdjust() {
+    startCapture();
+    enterAdjust({ x: Math.round(PHYS_W * 0.04), y: Math.round(PHYS_H * 0.25), w: Math.round(PHYS_W * 0.36), h: Math.round(PHYS_H * 0.22) });
+  }
+  function presetProtected() {
+    startCapture();
+    enterAdjust({ x: Math.round(PHYS_W * 0.27), y: Math.round(PHYS_H * 0.55), w: Math.round(PHYS_W * 0.36), h: Math.round(PHYS_H * 0.30) });
+  }
+  function applyRoute() {
+    const h = location.hash.replace(/^#\/?/, "");
+    st.stickyToast = false; st.holdSave = false; st.busy = false;
+    hideToast(true); closeEditor();
+    setClip(false);
+    if (st.display !== 1) { st.display = 2; switchDisplay(); }
+    const prot = h === "protegida" ? "blocked" : "fallback";
+    $("protScenario").value = prot; monitor.dataset.protected = prot;
+    if (h === "selecionar") { startCapture(); return; }
+    if (h === "ajustar") { presetAdjust(); return; }
+    if (h === "protegida") { presetProtected(); return; }
+    if (h === "erro") { startCapture(); enterAdjust({ x: 700, y: 500, w: 9, h: 8 }); return; }
+    if (h === "clipboard-erro") { presetAdjust(); setClip(true); doCopy(); return; }
+    if (h === "gravando") { presetAdjust(); st.holdSave = true; doSave(); return; }
+    if (h === "copiado") { presetAdjust(); st.stickyToast = true; doCopy(); return; }
+    if (h === "salvo") {
+      presetAdjust();
+      const r = { ...st.rect }, p = pathFor(++st.seq);
+      addHistory("save", r, p);
+      st.rect = null; setMode("idle");
+      openEditor(r, p);
+      setStatus("<strong>Salvo.</strong> O PNG abriu no editor, como no fluxo de hoje.");
+      return;
+    }
+    if (st.mode !== "idle") cancel();
+    setStatus("<strong>Pronto.</strong> Aperte <kbd>Ctrl+Shift+4</kbd> ou o botão Capturar região.");
+  }
+  window.addEventListener("hashchange", applyRoute);
+
+  window.__aiosonProto = st; // leitura de estado para o walkthrough do protótipo
+  renderHistory(false);
+  applyRoute();
+  let seen = false;
+  try { seen = localStorage.getItem("aioson-adjustable-selection-tour") === "1"; } catch (_) {}
+  if (!seen && !location.hash.replace(/^#\/?/, "")) setTimeout(beginTour, 200);
+})();
+</script>
+</body>
+</html>

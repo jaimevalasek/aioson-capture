@@ -1,7 +1,7 @@
 {
   "generator": "aioson audit:code@1.0.0",
   "root": "C:\\dev\\playapps\\aioson-capture",
-  "scanned_files": 18,
+  "scanned_files": 14,
   "categories": [
     "TODO",
     "ANTI_PATTERN",
@@ -9,16 +9,16 @@
     "DUPLICATION"
   ],
   "scope": "changed",
-  "total": 47,
+  "total": 44,
   "by_severity": {
-    "HIGH": 12,
-    "MED": 2,
-    "LOW": 33
+    "HIGH": 4,
+    "MED": 18,
+    "LOW": 22
   },
   "by_category": {
-    "ANTI_PATTERN": 12,
-    "TODO": 2,
-    "DUPLICATION": 33
+    "ANTI_PATTERN": 4,
+    "TODO": 18,
+    "DUPLICATION": 22
   },
   "ok": false,
   "findings": [
@@ -26,377 +26,353 @@
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/account.ts",
-      "line": 208,
-      "snippet": "this.#root.innerHTML = `"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/app.ts",
-      "line": 22,
+      "line": 23,
       "snippet": "root.innerHTML = `"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/armed-overlay.ts",
-      "line": 129,
-      "snippet": "root.innerHTML = armedHudMarkup();"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
       "file": "src/capture-overlay.ts",
-      "line": 201,
+      "line": 323,
       "snippet": "root.innerHTML = `"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/editor.ts",
-      "line": 258,
-      "snippet": "this.#root.innerHTML = `"
+      "file": "src/copied-toast.ts",
+      "line": 75,
+      "snippet": "host.innerHTML = copiedToastMarkup();"
     },
     {
       "category": "ANTI_PATTERN",
       "severity": "HIGH",
       "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/history.ts",
-      "line": 428,
-      "snippet": "this.#root.innerHTML = `"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/history.ts",
-      "line": 586,
-      "snippet": "detail.innerHTML = selected === undefined"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/history.ts",
-      "line": 845,
-      "snippet": "panel.innerHTML = \"\";"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/history.ts",
-      "line": 870,
-      "snippet": "panel.innerHTML = `${body}<p class=\"history-preview__caption\">${escapeHtml(item.title)} · ${escapeHtml(historyPreviewCap"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/review.ts",
-      "line": 215,
-      "snippet": "this.#root.innerHTML = `"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/video-overlay.ts",
-      "line": 157,
-      "snippet": "root.innerHTML = videoHudMarkup();"
-    },
-    {
-      "category": "ANTI_PATTERN",
-      "severity": "HIGH",
-      "message": "innerHTML assignment (use textContent / safe DOM API)",
-      "file": "src/video-ready.ts",
-      "line": 151,
-      "snippet": "this.#root.innerHTML = `"
+      "file": "src/quick-launcher.ts",
+      "line": 90,
+      "snippet": "root.innerHTML = `"
     },
     {
       "category": "TODO",
       "severity": "MED",
       "message": "TODO/FIXME/placeholder/not-implemented residual",
-      "file": "src/editor.ts",
-      "line": 317,
-      "snippet": "<label><span>Texto da anotação</span><input data-role=\"annotation-text\" maxlength=\"120\" placeholder=\"Digite e clique na "
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 333,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
     },
     {
       "category": "TODO",
       "severity": "MED",
       "message": "TODO/FIXME/placeholder/not-implemented residual",
-      "file": "src/history.ts",
-      "line": 466,
-      "snippet": "<label class=\"library-search\"><span>Buscar título ou path</span><input data-role=\"history-query\" value=\"${escapeHtml(thi"
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 386,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 429,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 482,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 525,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 568,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 591,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 614,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 637,
+      "snippet": "<textarea data-role=\"f-rationale\" rows=\"3\" maxlength=\"2000\" placeholder=\"Por que esta escolha combina com o projeto?\"></"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 672,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 691,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 721,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 749,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 770,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 794,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 846,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 869,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
+    },
+    {
+      "category": "TODO",
+      "severity": "MED",
+      "message": "TODO/FIXME/placeholder/not-implemented residual",
+      "file": ".aioson/briefings/adjustable-selection/review.html",
+      "line": 885,
+      "snippet": "<label class=\"section-note\"><span>Notas</span><textarea data-role=\"note\" rows=\"3\" placeholder=\"Nota em texto puro para e"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"./native-bridge\" repeated 18x across 10 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 2,
-      "snippet": "src/account.ts:2, src/account.ts:3, src/app.ts:4, src/capture-overlay.ts:9"
+      "message": "literal \"></span><span class=\" repeated 7x across 2 files (extract a constant)",
+      "file": ".aioson/briefings/adjustable-selection/prototype.html",
+      "line": 416,
+      "snippet": ".aioson/briefings/adjustable-selection/prototype.html:416, .aioson/briefings/adjustable-selection/prototype.html:416, .aioson/briefings/adjustable-selection/prototype.html:416, .aioson/briefings/adjustable-selection/prototype.html:417"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"surface surface--editor\" repeated 5x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 206,
-      "snippet": "src/account.ts:206, src/editor.ts:257, src/history.ts:417, src/review.ts:214"
+      "message": "literal \"Copiar: imagem e caminho no clipboard, sem abrir o\" repeated 3x across 3 files (extract a constant)",
+      "file": ".aioson/briefings/adjustable-selection/prototype.html",
+      "line": 422,
+      "snippet": ".aioson/briefings/adjustable-selection/prototype.html:422, src/region-adjust.test.ts:326, src/region-adjust.ts:357"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"editor-topbar\" repeated 3x across 3 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 211,
-      "snippet": "src/account.ts:211, src/editor.ts:261, src/history.ts:431"
+      "message": "literal \"<span class=\" repeated 3x across 2 files (extract a constant)",
+      "file": ".aioson/briefings/adjustable-selection/prototype.html",
+      "line": 665,
+      "snippet": ".aioson/briefings/adjustable-selection/prototype.html:665, .aioson/briefings/adjustable-selection/prototype.html:665, src/region-adjust.ts:345"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"brand-lockup\" repeated 6x across 6 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 212,
-      "snippet": "src/account.ts:212, src/app.ts:25, src/editor.ts:262, src/history.ts:432"
+      "message": "literal \"Gravando PNG local…\" repeated 3x across 3 files (extract a constant)",
+      "file": ".aioson/briefings/adjustable-selection/prototype.html",
+      "line": 689,
+      "snippet": ".aioson/briefings/adjustable-selection/prototype.html:689, src/region-adjust.test.ts:210, src/region-adjust.ts:304"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"brand-lockup__mark\" repeated 6x across 6 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 212,
-      "snippet": "src/account.ts:212, src/app.ts:26, src/editor.ts:263, src/history.ts:432"
+      "message": "literal \").addEventListener(\" repeated 14x across 2 files (extract a constant)",
+      "file": ".aioson/briefings/adjustable-selection/prototype.html",
+      "line": 829,
+      "snippet": ".aioson/briefings/adjustable-selection/prototype.html:829, .aioson/briefings/adjustable-selection/prototype.html:830, .aioson/briefings/adjustable-selection/prototype.html:831, .aioson/briefings/adjustable-selection/prototype.html:832"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"editor-topbar__actions\" repeated 5x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 213,
-      "snippet": "src/account.ts:213, src/editor.ts:266, src/history.ts:433, src/review.ts:226"
+      "message": "literal \"./capture-overlay\" repeated 3x across 3 files (extract a constant)",
+      "file": "src/app.ts",
+      "line": 3,
+      "snippet": "src/app.ts:3, src/capture-overlay.test.ts:23, src/region-adjust.test.ts:3"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"button button--primary\" repeated 14x across 7 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 214,
-      "snippet": "src/account.ts:214, src/account.ts:283, src/editor.ts:269, src/editor.ts:291"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"editor-statusbar\" repeated 4x across 4 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 225,
-      "snippet": "src/account.ts:225, src/editor.ts:378, src/history.ts:440, src/review.ts:275"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \" autocomplete=\" repeated 6x across 2 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 279,
-      "snippet": "src/account.ts:279, src/account.ts:280, src/editor.ts:367, src/editor.ts:368"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"<button class=\" repeated 15x across 4 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 284,
-      "snippet": "src/account.ts:284, src/account.ts:285, src/account.ts:301, src/chrome.test.ts:57"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \" data-action=\" repeated 22x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 284,
-      "snippet": "src/account.ts:284, src/account.ts:285, src/account.ts:301, src/chrome.test.ts:57"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"button button--secondary\" repeated 10x across 3 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 302,
-      "snippet": "src/account.ts:302, src/editor.ts:356, src/editor.ts:358, src/editor.ts:371"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"[data-action]\" repeated 7x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 323,
-      "snippet": "src/account.ts:323, src/chrome.ts:138, src/editor.ts:1257, src/editor.ts:1358"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"open-hotkeys\" repeated 5x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 337,
-      "snippet": "src/account.ts:337, src/editor.ts:131, src/history.ts:931, src/review.ts:594"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"open-storage\" repeated 5x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 338,
-      "snippet": "src/account.ts:338, src/editor.ts:132, src/history.ts:930, src/review.ts:598"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"open-account\" repeated 5x across 5 files (extract a constant)",
-      "file": "src/account.ts",
-      "line": 339,
-      "snippet": "src/account.ts:339, src/editor.ts:133, src/history.ts:932, src/review.ts:602"
+      "message": "literal \"./native-bridge\" repeated 6x across 4 files (extract a constant)",
+      "file": "src/app.ts",
+      "line": 5,
+      "snippet": "src/app.ts:5, src/capture-overlay.test.ts:32, src/capture-overlay.ts:10, src/capture-overlay.ts:11"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
       "message": "literal \"play-preview\" repeated 4x across 3 files (extract a constant)",
       "file": "src/app.ts",
-      "line": 23,
-      "snippet": "src/app.ts:23, src/app.ts:122, src/models.ts:176, src/native-bridge.ts:128"
+      "line": 24,
+      "snippet": "src/app.ts:24, src/app.ts:136, src/models.ts:194, src/native-bridge.ts:129"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"Vídeo pronto para gravar\" repeated 4x across 2 files (extract a constant)",
-      "file": "src/armed-overlay.test.ts",
-      "line": 57,
-      "snippet": "src/armed-overlay.test.ts:57, src/armed-overlay.test.ts:88, src/armed-overlay.test.ts:128, src/armed-overlay.ts:16"
+      "message": "literal \"./region-adjust\" repeated 4x across 3 files (extract a constant)",
+      "file": "src/capture-overlay.test.ts",
+      "line": 33,
+      "snippet": "src/capture-overlay.test.ts:33, src/capture-overlay.ts:41, src/capture-overlay.ts:43, src/region-adjust.test.ts:26"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"Sequência pronta para gravar\" repeated 3x across 2 files (extract a constant)",
-      "file": "src/armed-overlay.test.ts",
-      "line": 58,
-      "snippet": "src/armed-overlay.test.ts:58, src/armed-overlay.test.ts:106, src/armed-overlay.ts:16"
+      "message": "literal \"Esc cancela · setas posicionam · Enter confirma\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/capture-overlay.test.ts",
+      "line": 289,
+      "snippet": "src/capture-overlay.test.ts:289, src/capture-overlay.test.ts:304, src/capture-overlay.ts:220"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \" aria-hidden=\" repeated 23x across 3 files (extract a constant)",
+      "message": "literal \"Disco cheio.\" repeated 4x across 2 files (extract a constant)",
+      "file": "src/capture-overlay.test.ts",
+      "line": 455,
+      "snippet": "src/capture-overlay.test.ts:455, src/capture-overlay.test.ts:458, src/region-adjust.test.ts:215, src/region-adjust.test.ts:217"
+    },
+    {
+      "category": "DUPLICATION",
+      "severity": "LOW",
+      "message": "literal \"completeRegionCapture\" repeated 7x across 2 files (extract a constant)",
       "file": "src/capture-overlay.ts",
-      "line": 203,
-      "snippet": "src/capture-overlay.ts:203, src/capture-overlay.ts:205, src/chrome.ts:11, src/chrome.ts:14"
+      "line": 303,
+      "snippet": "src/capture-overlay.ts:303, .aioson/briefings/adjustable-selection/review.html:665, .aioson/briefings/adjustable-selection/review.html:738, .aioson/briefings/adjustable-selection/review.html:918"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"data-action=\" repeated 15x across 3 files (extract a constant)",
-      "file": "src/chrome.test.ts",
-      "line": 8,
-      "snippet": "src/chrome.test.ts:8, src/chrome.test.ts:9, src/chrome.test.ts:10, src/chrome.test.ts:23"
+      "message": "literal \" aria-label=\" repeated 12x across 5 files (extract a constant)",
+      "file": "src/capture-overlay.ts",
+      "line": 324,
+      "snippet": "src/capture-overlay.ts:324, src/quick-launcher.ts:97, src/quick-launcher.ts:101, .aioson/briefings/adjustable-selection/prototype.html:336"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"window-minimize\" repeated 3x across 2 files (extract a constant)",
-      "file": "src/chrome.test.ts",
-      "line": 28,
-      "snippet": "src/chrome.test.ts:28, src/chrome.ts:77, src/chrome.ts:150"
+      "message": "literal \" aria-hidden=\" repeated 17x across 4 files (extract a constant)",
+      "file": "src/capture-overlay.ts",
+      "line": 325,
+      "snippet": "src/capture-overlay.ts:325, src/capture-overlay.ts:327, .aioson/briefings/adjustable-selection/prototype.html:322, .aioson/briefings/adjustable-selection/prototype.html:419"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"<svg viewBox=\" repeated 19x across 2 files (extract a constant)",
-      "file": "src/chrome.ts",
-      "line": 11,
-      "snippet": "src/chrome.ts:11, src/chrome.ts:20, src/chrome.ts:24, src/chrome.ts:28"
+      "message": "literal \"cycle-display\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/capture-overlay.ts",
+      "line": 786,
+      "snippet": "src/capture-overlay.ts:786, src/region-adjust.ts:254, src/region-adjust.ts:281"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \" aria-label=\" repeated 25x across 5 files (extract a constant)",
-      "file": "src/chrome.ts",
-      "line": 77,
-      "snippet": "src/chrome.ts:77, src/chrome.ts:78, src/chrome.ts:79, src/chrome.ts:89"
+      "message": "literal \"<svg viewBox=\" repeated 4x across 2 files (extract a constant)",
+      "file": "src/copied-toast.ts",
+      "line": 21,
+      "snippet": "src/copied-toast.ts:21, src/region-adjust.ts:338, src/region-adjust.ts:340, src/region-adjust.ts:341"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"settings-menu\" repeated 6x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 128,
-      "snippet": "src/editor.ts:128, src/editor.ts:128, src/editor.ts:140, src/editor.ts:585"
+      "message": "literal \"begin_region_capture\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/native-bridge.ts",
+      "line": 171,
+      "snippet": "src/native-bridge.ts:171, src/quick-launcher.test.ts:38, src/quick-launcher.test.ts:54"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"button button--ghost\" repeated 17x across 6 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 268,
-      "snippet": "src/editor.ts:268, src/editor.ts:360, src/editor.ts:361, src/history.ts:434"
+      "message": "literal \"begin_recording\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/native-bridge.ts",
+      "line": 175,
+      "snippet": "src/native-bridge.ts:175, src/quick-launcher.test.ts:41, src/quick-launcher.test.ts:62"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"open-history\" repeated 5x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 268,
-      "snippet": "src/editor.ts:268, src/review.ts:227, src/review.ts:591, src/video-ready.ts:163"
+      "message": "literal \"begin_video_recording\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/native-bridge.ts",
+      "line": 179,
+      "snippet": "src/native-bridge.ts:179, src/quick-launcher.test.ts:44, src/quick-launcher.test.ts:62"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"empty-reticle\" repeated 3x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 288,
-      "snippet": "src/editor.ts:288, src/history.ts:451, src/review.ts:479"
+      "message": "literal \"complete_region_capture\" repeated 4x across 2 files (extract a constant)",
+      "file": "src/native-bridge.ts",
+      "line": 187,
+      "snippet": "src/native-bridge.ts:187, .aioson/briefings/adjustable-selection/review.html:820, .aioson/briefings/adjustable-selection/review.html:918, .aioson/briefings/adjustable-selection/review.html:918"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \" aria-pressed=\" repeated 5x across 2 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 295,
-      "snippet": "src/editor.ts:295, src/editor.ts:350, src/history.ts:434, src/history.ts:467"
+      "message": "literal \" aria-labelledby=\" repeated 3x across 2 files (extract a constant)",
+      "file": "src/quick-launcher.ts",
+      "line": 91,
+      "snippet": "src/quick-launcher.ts:91, .aioson/briefings/adjustable-selection/prototype.html:474, .aioson/briefings/adjustable-selection/prototype.html:491"
     },
     {
       "category": "DUPLICATION",
       "severity": "LOW",
-      "message": "literal \"[data-action=\" repeated 33x across 5 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 472,
-      "snippet": "src/editor.ts:472, src/editor.ts:503, src/editor.ts:518, src/editor.ts:523"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \")?.addEventListener(\" repeated 14x across 2 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 503,
-      "snippet": "src/editor.ts:503, src/editor.ts:523, src/editor.ts:526, src/editor.ts:527"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"aria-pressed\" repeated 8x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 757,
-      "snippet": "src/editor.ts:757, src/editor.ts:1336, src/editor.ts:1340, src/editor.ts:1379"
-    },
-    {
-      "category": "DUPLICATION",
-      "severity": "LOW",
-      "message": "literal \"A operação não foi concluída.\" repeated 3x across 3 files (extract a constant)",
-      "file": "src/editor.ts",
-      "line": 1605,
-      "snippet": "src/editor.ts:1605, src/history.ts:1008, src/review.ts:750"
+      "message": "literal \" data-action=\" repeated 4x across 2 files (extract a constant)",
+      "file": "src/quick-launcher.ts",
+      "line": 97,
+      "snippet": "src/quick-launcher.ts:97, src/region-adjust.ts:357, src/region-adjust.ts:360, src/region-adjust.ts:364"
     }
   ]
 }
