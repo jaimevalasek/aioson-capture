@@ -11,7 +11,7 @@ design_skill: "interface-design"
 test_runner: "cargo test"
 auto_handoff: true
 web3_enabled: false
-aioson_version: "1.47.0"
+aioson_version: "1.90.0"
 generated_at: "2026-08-08T20:00:30.9515608-03:00"
 ---
 

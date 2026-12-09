@@ -33,10 +33,6 @@ Thumbs.db
 
 # Local-only files (API keys, personal tool settings, logs and research caches).
 # Kept after the `!/.claude/**` exception so it takes precedence.
-aioson-models.json
-aioson-logs/
 .claude/settings.local.json
-researchs/
 mappings/
-squad-searches/
 *:Zone.Identifier
