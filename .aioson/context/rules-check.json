@@ -3,7 +3,7 @@
   "root": "C:\\dev\\playapps\\aioson-capture",
   "scope": "changed",
   "scope_fallback": null,
-  "scanned_files": 21,
+  "scanned_files": 1,
   "rules_total": 230,
   "coverage": {
     "rules": {
@@ -28,8 +28,8 @@
       "enforcement": "file-size",
       "surface": "code",
       "summary": "a file stays under its logic-line limit — a God object is a measured finding, not a feeling",
-      "violations": 4,
-      "ok": false,
+      "violations": 0,
+      "ok": true,
       "accepted_debt": 0
     },
     {
@@ -40,8 +40,8 @@
       "enforcement": "function-size",
       "surface": "code",
       "summary": "a function stays under its logic-line limit — one responsibility per named body",
-      "violations": 8,
-      "ok": false,
+      "violations": 0,
+      "ok": true,
       "accepted_debt": 0
     },
     {
@@ -76,8 +76,8 @@
       "enforcement": "duplicate-declaration",
       "surface": "code",
       "summary": "a top-level helper is written once — the same name and body in two source files is a copy",
-      "violations": 1,
-      "ok": false,
+      "violations": 0,
+      "ok": true,
       "accepted_debt": 0
     },
     {
@@ -344,237 +344,15 @@
     "variation-library"
   ],
   "misdeclared": [],
-  "total": 13,
+  "total": 0,
   "accepted_debt": 0,
   "baseline": null,
   "divergence": null,
   "by_severity": {
     "HIGH": 0,
-    "MED": 12,
-    "LOW": 1
+    "MED": 0,
+    "LOW": 0
   },
   "ok": true,
-  "findings": [
-    {
-      "category": "FILE_SIZE",
-      "severity": "MED",
-      "message": "1759 logic lines (limit 500) — split by responsibility before writing more here; design-docs/file-size.md lists the split strategies",
-      "file": "src-tauri/src/commands.rs",
-      "line": 1,
-      "token": "file-size",
-      "snippet": "1759 logic lines",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "file-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FILE_SIZE|file:src-tauri/src/commands.rs|file-size",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`start_video` has 117 logic lines (limit 60, lines 664-828) — extract the steps it narrates into named functions",
-      "file": "src-tauri/src/commands.rs",
-      "line": 664,
-      "token": "start_video",
-      "snippet": "async fn start_video(app: &AppHandle, armed: &ArmedRecording) -> AppResult<VideoSession> {",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src-tauri/src/commands.rs|start_video",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`finalize_video` has 72 logic lines (limit 60, lines 933-1021) — extract the steps it narrates into named functions",
-      "file": "src-tauri/src/commands.rs",
-      "line": 933,
-      "token": "finalize_video",
-      "snippet": "fn finalize_video<R: Runtime>(",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src-tauri/src/commands.rs|finalize_video",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`run_sequence_worker` has 100 logic lines (limit 60, lines 1091-1239) — extract the steps it narrates into named functions",
-      "file": "src-tauri/src/commands.rs",
-      "line": 1091,
-      "token": "run_sequence_worker",
-      "snippet": "fn run_sequence_worker<R: Runtime>(",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src-tauri/src/commands.rs|run_sequence_worker",
-      "baselined": false
-    },
-    {
-      "category": "FILE_SIZE",
-      "severity": "MED",
-      "message": "1446 logic lines (limit 500) — split by responsibility before writing more here; design-docs/file-size.md lists the split strategies",
-      "file": "src-tauri/src/shell.rs",
-      "line": 1,
-      "token": "file-size",
-      "snippet": "1446 logic lines",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "file-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FILE_SIZE|file:src-tauri/src/shell.rs|file-size",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`run` has 157 logic lines (limit 60, lines 695-885) — extract the steps it narrates into named functions",
-      "file": "src-tauri/src/shell.rs",
-      "line": 695,
-      "token": "run",
-      "snippet": "pub fn run() {",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src-tauri/src/shell.rs|run",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`open_selection` has 64 logic lines (limit 60, lines 1129-1214) — extract the steps it narrates into named functions",
-      "file": "src-tauri/src/shell.rs",
-      "line": 1129,
-      "token": "open_selection",
-      "snippet": "fn open_selection<R: Runtime>(",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src-tauri/src/shell.rs|open_selection",
-      "baselined": false
-    },
-    {
-      "category": "FILE_SIZE",
-      "severity": "MED",
-      "message": "679 logic lines (limit 500) — split by responsibility before writing more here; design-docs/file-size.md lists the split strategies",
-      "file": "src/capture-overlay.ts",
-      "line": 1,
-      "token": "file-size",
-      "snippet": "679 logic lines",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "file-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FILE_SIZE|file:src/capture-overlay.ts|file-size",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`mountCaptureOverlay` has 461 logic lines (limit 60, lines 332-984) — extract the steps it narrates into named functions",
-      "file": "src/capture-overlay.ts",
-      "line": 332,
-      "token": "mountCaptureOverlay",
-      "snippet": "export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): void {",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src/capture-overlay.ts|mountCaptureOverlay",
-      "baselined": false
-    },
-    {
-      "category": "FILE_SIZE",
-      "severity": "MED",
-      "message": "1268 logic lines (limit 500) — split by responsibility before writing more here; design-docs/file-size.md lists the split strategies",
-      "file": "src/editor.ts",
-      "line": 1,
-      "token": "file-size",
-      "snippet": "1268 logic lines",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "file-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FILE_SIZE|file:src/editor.ts|file-size",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`mount` has 145 logic lines (limit 60, lines 253-408) — extract the steps it narrates into named functions",
-      "file": "src/editor.ts",
-      "line": 253,
-      "token": "mount",
-      "snippet": "mount(): void {",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src/editor.ts|mount",
-      "baselined": false
-    },
-    {
-      "category": "FUNCTION_SIZE",
-      "severity": "MED",
-      "message": "`mountQuickLauncher` has 80 logic lines (limit 60, lines 88-199) — extract the steps it narrates into named functions",
-      "file": "src/quick-launcher.ts",
-      "line": 88,
-      "token": "mountQuickLauncher",
-      "snippet": "export function mountQuickLauncher(root: HTMLElement, bridge: NativeBridge): void {",
-      "authority": "advisory",
-      "rule": "code-size-limits",
-      "checker": "function-size",
-      "declared_by": [
-        "code-size-limits"
-      ],
-      "key": "code-size-limits|FUNCTION_SIZE|file:src/quick-launcher.ts|mountQuickLauncher",
-      "baselined": false
-    },
-    {
-      "category": "DUPLICATE_DECLARATION",
-      "severity": "LOW",
-      "message": "`PNG_SIGNATURE` has the same body in 2 other file(s): src-tauri/src/assets/atomic_file.rs:11, src-tauri/src/editor.rs:9 — import one of them instead of keeping another copy",
-      "file": "src-tauri/src/assets/mod.rs",
-      "line": 18,
-      "token": "PNG_SIGNATURE",
-      "snippet": "const PNG_SIGNATURE: &[u8; 8] = b\"\\x89PNG\\r\\n\\x1a\\n\";",
-      "authority": "advisory",
-      "rule": "duplicate-declarations",
-      "checker": "duplicate-declaration",
-      "declared_by": [
-        "duplicate-declarations"
-      ],
-      "key": "duplicate-declarations|DUPLICATE_DECLARATION|file:src-tauri/src/assets/mod.rs|PNG_SIGNATURE",
-      "baselined": false
-    }
-  ]
+  "findings": []
 }
