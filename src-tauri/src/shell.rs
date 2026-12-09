@@ -69,6 +69,30 @@ pub struct CaptureSelectionContext {
     /// da barra (AC-adjustable-selection-16/17).
     #[serde(default)]
     pub capture_notes: CaptureNotes,
+    /// Seleção aberta pelo atalho "Selecionar e escolher": a região marcada
+    /// oferece Copiar, Salvar, 30 s e Vídeo na mesma barra
+    /// (CAP-select-then-choose-entry). O modo continua `Screenshot` até o
+    /// operador escolher 30 s ou Vídeo. `serde(default)` mantém os contextos
+    /// sem o campo valendo como seleção comum.
+    #[serde(default)]
+    pub choose_mode: bool,
+}
+
+impl CaptureSelectionContext {
+    /// O mesmo contexto em outro display: só alvo, imagem congelada e notas
+    /// mudam. O modo e a escolha da barra continuam os da seleção aberta
+    /// (AC-select-then-choose-01).
+    pub fn moved_to(
+        mut self,
+        target: CaptureTarget,
+        backdrop: Option<BackdropInfo>,
+        capture_notes: CaptureNotes,
+    ) -> Self {
+        self.target = target;
+        self.backdrop = backdrop;
+        self.capture_notes = capture_notes;
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +265,17 @@ impl CaptureCoordinator {
             ));
         }
         *phase = CoordinatorPhase::Recording;
+        Ok(())
+    }
+
+    /// Armar pela barra "Selecionar e escolher" falhou antes de o painel
+    /// aparecer: a região volta a ficar marcada sobre a imagem congelada, com o
+    /// motivo na barra (AC-select-then-choose-08). Fora de `Armed`, nada muda.
+    pub fn return_to_selecting(&self) -> AppResult<()> {
+        let mut phase = lock(&self.phase)?;
+        if *phase == CoordinatorPhase::Armed {
+            *phase = CoordinatorPhase::Selecting;
+        }
         Ok(())
     }
 
@@ -673,7 +708,9 @@ pub fn run() {
                 return;
             };
             if shortcut == &launcher {
-                let _ = show_launcher(app, "screenshot");
+                // "Selecionar e escolher": a seleção abre direto, e o modo é
+                // escolhido na barra da região marcada (AC-select-then-choose-01).
+                let _ = begin_choice_selection(app);
             } else if shortcut == &screenshot {
                 let _ = begin_selection(app, CaptureMode::Screenshot);
             } else if shortcut == &recording || shortcut == &video {
@@ -686,7 +723,12 @@ pub fn run() {
                     CaptureMode::Video => state.active_video().ok().flatten().is_some(),
                     _ => state.active_sequence().ok().flatten().is_some(),
                 };
-                match duration_hotkey_action(mode, recording_active, armed_mode(&state)) {
+                match duration_hotkey_action(
+                    mode,
+                    recording_active,
+                    armed_mode(&state),
+                    choice_open(&state),
+                ) {
                     DurationHotkeyAction::Stop if mode == CaptureMode::Video => {
                         let _ = state.signal_video(RECORDING_STOP);
                     }
@@ -694,6 +736,9 @@ pub fn run() {
                         let _ = state.signal_sequence(RECORDING_STOP);
                     }
                     DurationHotkeyAction::StartArmed => commands::spawn_start_armed(app.clone()),
+                    DurationHotkeyAction::ChooseOnRegion => {
+                        let _ = choose_on_region(app, mode);
+                    }
                     DurationHotkeyAction::BeginSelection => {
                         let _ = begin_selection(app, mode);
                     }
@@ -1068,6 +1113,24 @@ pub fn begin_selection<R: Runtime>(
     app: &AppHandle<R>,
     mode: CaptureMode,
 ) -> AppResult<CaptureSelectionContext> {
+    open_selection(app, mode, false)
+}
+
+/// Atalho "Selecionar e escolher": a mesma seleção congelada do print, sem
+/// pedir modo antes. A barra da região marcada oferece Copiar, Salvar, 30 s e
+/// Vídeo (CAP-select-then-choose-entry). Com outra operação ativa, só traz a
+/// superfície dela para a frente, como `begin_selection`.
+pub fn begin_choice_selection<R: Runtime>(
+    app: &AppHandle<R>,
+) -> AppResult<CaptureSelectionContext> {
+    open_selection(app, CaptureMode::Screenshot, true)
+}
+
+fn open_selection<R: Runtime>(
+    app: &AppHandle<R>,
+    mode: CaptureMode,
+    choose_mode: bool,
+) -> AppResult<CaptureSelectionContext> {
     let state = app.state::<RuntimeState>();
     match state.coordinator.request_selection()? {
         StartDecision::FocusExisting(CoordinatorPhase::Selecting) => {
@@ -1106,6 +1169,7 @@ pub fn begin_selection<R: Runtime>(
             display_count,
             backdrop,
             capture_notes,
+            choose_mode,
         };
         let editor = required_window(app, "editor")?;
         state.set_restore_editor(editor.is_visible().unwrap_or(false))?;
@@ -1154,6 +1218,11 @@ pub fn begin_selection<R: Runtime>(
 pub enum DurationHotkeyAction {
     Stop,
     StartArmed,
+    /// A seleção "Selecionar e escolher" está aberta: o overlay vem para a
+    /// frente e escolhe o modo da tecla sobre a região marcada. Sem região
+    /// marcada, ou com outra ação em andamento, ele só fica na frente
+    /// (AC-select-then-choose-06).
+    ChooseOnRegion,
     /// Abre a seleção do modo. Com outra operação ativa, `begin_selection` só
     /// traz o painel dela para a frente (BR-video-recording-21).
     BeginSelection,
@@ -1163,18 +1232,49 @@ pub enum DurationHotkeyAction {
 /// captura o painel pode estar atrás de outra janela e os botões fora de
 /// alcance (BR-video-recording-09 e BR-video-recording-19). A tecla de um
 /// modo nunca inicia nem para a região ou a gravação do outro.
+///
+/// `choice_open` é a seleção aberta pelo atalho do fluxo de escolha. Com a
+/// barra do print aberta ele é `false`, e a tecla continua só trazendo o
+/// overlay para a frente (AC-select-then-choose-10).
 pub fn duration_hotkey_action(
     mode: CaptureMode,
     recording_active: bool,
     armed_mode: Option<CaptureMode>,
+    choice_open: bool,
 ) -> DurationHotkeyAction {
     if recording_active {
         DurationHotkeyAction::Stop
     } else if armed_mode == Some(mode) {
         DurationHotkeyAction::StartArmed
+    } else if choice_open {
+        DurationHotkeyAction::ChooseOnRegion
     } else {
         DurationHotkeyAction::BeginSelection
     }
+}
+
+/// A seleção ativa é a do atalho "Selecionar e escolher".
+fn choice_open(state: &RuntimeState) -> bool {
+    state.coordinator.phase().ok() == Some(CoordinatorPhase::Selecting)
+        && state
+            .active_selection()
+            .ok()
+            .flatten()
+            .is_some_and(|selection| selection.choose_mode)
+}
+
+/// `Ctrl+Shift+5/6` com a seleção do fluxo aberta: traz o overlay para a frente
+/// e pede a escolha do modo. O overlay arma só com a região marcada e livre,
+/// pelo mesmo caminho do clique; o backend recusa um segundo armado
+/// (RULE-select-then-choose-03).
+fn choose_on_region<R: Runtime>(app: &AppHandle<R>, mode: CaptureMode) -> AppResult<()> {
+    focus_active(app)?;
+    app.emit_to(
+        "capture",
+        "capture-choose-mode",
+        serde_json::json!({ "mode": mode }),
+    )?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1305,6 +1405,21 @@ pub fn restore_selection_window<R: Runtime>(app: &AppHandle<R>) -> AppResult<()>
     capture.show()?;
     capture.set_focus()?;
     Ok(())
+}
+
+/// Armar pela barra "Selecionar e escolher" falhou ao mostrar a moldura e o
+/// painel: nada foi gravado, a região sai de `armed` e o overlay volta com a
+/// imagem congelada e a região ainda marcada (AC-select-then-choose-08). O
+/// motivo vai de volta para a barra pelo erro do próprio comando.
+pub fn return_to_choice<R: Runtime>(app: &AppHandle<R>) {
+    let state = app.state::<RuntimeState>();
+    let _ = state.coordinator.return_to_selecting();
+    let _ = state.set_armed(None);
+    region_frame::hide(app);
+    if let Some(recording) = app.get_webview_window("recording") {
+        let _ = recording.hide();
+    }
+    let _ = restore_selection_window(app);
 }
 
 /// Tamanho com que a janela `recording` nasce, o dos HUDs de gravação.
@@ -1769,18 +1884,18 @@ pub fn retarget_selection<R: Runtime>(
             true,
         ));
     }
-    let mut selection = state
+    let selection = state
         .active_selection()?
         .ok_or_else(|| AppError::internal("A seleção ativa perdeu a referência do display."))?;
     if selection.target.id == target.id {
         return Ok(selection);
     }
-    selection.target = target.clone();
     // Outro display descarta a região marcada (AC-adjustable-selection-11).
     state.set_selection_pinned(false);
     // O overlay é excluído da captura, então o display de destino é fotografado
     // limpo mesmo com o overlay aberto no display de origem.
-    (selection.backdrop, selection.capture_notes) = capture_backdrop(app, &target);
+    let (backdrop, capture_notes) = capture_backdrop(app, &target);
+    let selection = selection.moved_to(target.clone(), backdrop, capture_notes);
 
     let capture = required_window(app, "capture")?;
     state.set_active_selection(Some(selection.clone()))?;

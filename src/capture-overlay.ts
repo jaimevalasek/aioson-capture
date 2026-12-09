@@ -4,6 +4,7 @@ import type {
   CaptureNotes,
   CaptureSelectionContext,
   CaptureTarget,
+  HotkeySettings,
   PhysicalRect,
   RegionSelection,
 } from "./models";
@@ -39,6 +40,16 @@ import {
   rulerLabel,
   type ToolbarView,
 } from "./region-adjust";
+import {
+  CHOICE_ARMING_NOTE,
+  type ChoiceMode,
+  choiceActionLabel,
+  choiceAdjustingStatus,
+  choiceReleaseStatus,
+  createChoiceHotkeyHandler,
+  createRegionChooser,
+  offersChoice,
+} from "./region-choice";
 
 export type { Point } from "./region-adjust";
 
@@ -359,6 +370,11 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   const copyButton = actionButton("copy");
   const saveButton = actionButton("save");
   const cancelButton = actionButton("cancel");
+  // 30 s e Vídeo só aparecem na barra do atalho "Selecionar e escolher".
+  const armButtons: ReadonlyArray<[ChoiceMode, HTMLButtonElement | null]> = [
+    ["recording", actionButton("arm-recording")],
+    ["video", actionButton("arm-video")],
+  ];
 
   let context: CaptureSelectionContext | null = null;
   // Modos com duração (30 s e Vídeo): seleção em px CSS, armada ao soltar.
@@ -370,6 +386,8 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   let region: PhysicalRect | null = null;
   let drag: RegionDrag | null = null;
   let saveError: string | null = null;
+  // Nota da ação em andamento quando ela não é gravar o PNG (armar 30 s ou Vídeo).
+  let pendingNote: string | undefined;
 
   /**
    * Pinta a imagem congelada do display por baixo da sombra. Com ela o overlay
@@ -388,6 +406,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
 
   const viewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
   const adjustable = (): boolean => context?.mode === "screenshot";
+  const choosing = (): boolean => offersChoice(context);
   const displayBounds = (target: CaptureTarget): Size => ({
     width: target.width,
     height: target.height,
@@ -458,9 +477,15 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
       saving: phase === "saving",
       error: saveError,
       captureNote: protectedAreaNote(region, context.captureNotes),
+      pendingNote,
     });
     if (saveButton !== null) saveButton.disabled = view.saveDisabled;
     if (copyButton !== null) copyButton.disabled = view.copyDisabled;
+    for (const [, button] of armButtons) {
+      if (button === null) continue;
+      button.hidden = !choosing();
+      button.disabled = view.armDisabled;
+    }
     if (cancelButton !== null) cancelButton.disabled = phase === "saving";
     if (noteNode !== null && noteTextNode !== null) {
       noteNode.hidden = view.note.tone === "none";
@@ -492,6 +517,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     region = null;
     drag = null;
     saveError = null;
+    pendingNote = undefined;
     renderRegion();
   };
 
@@ -505,7 +531,8 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     region = clampRegion(next, displayBounds(context.target));
     phase = "adjusting";
     saveError = null;
-    setStatus(adjustingStatus(context.backdrop != null));
+    const hasBackdrop = context.backdrop != null;
+    setStatus(choosing() ? choiceAdjustingStatus(hasBackdrop) : adjustingStatus(hasBackdrop));
     renderRegion();
     pulseRuler();
     void bridge.setSelectionPinned(true).catch(() => undefined);
@@ -541,6 +568,58 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
   };
   const saveRegion = (): Promise<void> => commitRegion("save");
   const copyRegion = (): Promise<void> => commitRegion("copy");
+
+  /**
+   * 30 s e Vídeo na barra do fluxo de escolha: armam a região ajustada no modo
+   * escolhido, como soltar o mouse arma nos próprios modos. A barra fica
+   * bloqueada até o backend responder; a falha mantém a região com o motivo
+   * (AC-select-then-choose-04/05/08).
+   */
+  const chooseRecording = createRegionChooser(bridge, {
+    current: () => ({ phase, region: choosing() ? region : null }),
+    selection: () =>
+      context === null || region === null
+        ? null
+        : regionSelectionFor(
+            context,
+            cssRectFromPhysical(region, cssToPhysicalScale(context.target, viewport())),
+            viewport(),
+          ),
+    pending: () => {
+      phase = "saving";
+      saveError = null;
+      pendingNote = CHOICE_ARMING_NOTE;
+      renderRegion();
+    },
+    armed: () => {
+      // O overlay já saiu da tela; a imagem congelada não reaparece na próxima.
+      resetRegion();
+      paintBackdrop(null);
+      setStatus("Região pronta; inicie pelo painel ou pelo atalho.");
+    },
+    failed: (error) => {
+      phase = "adjusting";
+      saveError = error;
+      pendingNote = undefined;
+      renderRegion();
+    },
+  });
+
+  // `Ctrl+Shift+5/6` com a seleção do fluxo na frente: o mesmo escolhedor do
+  // clique, só com a região marcada e livre (AC-select-then-choose-06).
+  const chooseFromHotkey = createChoiceHotkeyHandler(chooseRecording, () =>
+    choosing() ? { phase, busy, region } : null,
+  );
+
+  let hotkeys: HotkeySettings | null = null;
+  const renderChoiceLabels = (): void => {
+    for (const [mode, button] of armButtons) {
+      if (button === null) continue;
+      const label = choiceActionLabel(mode, hotkeys);
+      button.setAttribute("aria-label", label.ariaLabel);
+      button.title = label.title;
+    }
+  };
 
   const cancelSelection = (): void => {
     void bridge.cancelRegionCapture().then(resetRegion, (error: unknown) => {
@@ -626,7 +705,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
         drag = { kind: "draw", origin: point };
         region = regionFromPoints(point, point);
         phase = "drawing";
-        setStatus(overlayReleaseStatus("screenshot"));
+        setStatus(choosing() ? choiceReleaseStatus() : overlayReleaseStatus("screenshot"));
       } else if (region !== null) {
         event.preventDefault();
         drag =
@@ -726,6 +805,10 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
       void saveRegion();
     } else if (action === "copy") {
       void copyRegion();
+    } else if (action === "arm-recording") {
+      void chooseRecording("recording");
+    } else if (action === "arm-video") {
+      void chooseRecording("video");
     } else if (action === "cancel" && phase === "adjusting") {
       cancelSelection();
     }
@@ -860,6 +943,7 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     busy = false;
     if (surface !== null) {
       surface.dataset.flow = nextContext.mode === "screenshot" ? "screenshot" : "recording";
+      surface.dataset.choice = String(nextContext.chooseMode === true);
     }
     // Contexto novo (outra seleção ou outro display): a região marcada some.
     resetRegion();
@@ -874,7 +958,19 @@ export function mountCaptureOverlay(root: HTMLElement, bridge: NativeBridge): vo
     setStatus(overlayContextStatus(nextContext));
   };
 
+  // Tooltips de 30 s e Vídeo com o atalho configurado de cada modo.
+  const applyHotkeys = (settings: HotkeySettings): void => {
+    hotkeys = settings;
+    renderChoiceLabels();
+  };
+  renderChoiceLabels();
+  void bridge.onHotkeysUpdated(applyHotkeys);
+  void bridge.getHotkeySettings().then(applyHotkeys).catch(() => undefined);
+
   void bridge.onCaptureContext(acceptContext);
+  void bridge.onCaptureChooseMode(({ mode }) => {
+    void chooseFromHotkey(mode);
+  });
   // Cancelamento vindo de fora do overlay (Esc, tray, Alt+F4, painel armado).
   void bridge.onRecordingDisarmed(() => {
     paintBackdrop(null);

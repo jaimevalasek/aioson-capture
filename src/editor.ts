@@ -2,7 +2,7 @@ import type { CaptureAsset, HotkeySettings } from "./models";
 import type { NativeBridge } from "./native-bridge";
 import { NativeBridgeError, isNativeRuntime } from "./native-bridge";
 import { appChromeMarkup, wireAppChrome } from "./chrome";
-import { formatHotkey } from "./hotkeys";
+import { HOTKEY_FIELD_LABELS, captureEntryHint } from "./hotkeys";
 import {
   DEFAULT_SHAPE_STYLE,
   DEFAULT_TEXT_STYLE,
@@ -287,7 +287,7 @@ export class CaptureEditor {
             <div class="editor-stage__empty" data-role="empty">
               <span class="empty-reticle" aria-hidden="true"></span>
               <h2 data-role="empty-title">Pronto no tray</h2>
-              <p data-role="empty-copy">Use o atalho de captura ou abra o launcher para selecionar uma região.</p>
+              <p data-role="empty-copy">${captureEntryHint(null)}</p>
               <button class="button button--primary" data-action="empty-capture" type="button">Capturar região</button>
             </div>
             <figure class="editor-canvas" data-role="canvas-shell" hidden>
@@ -364,10 +364,10 @@ export class CaptureEditor {
             <details class="hotkey-settings">
               <summary>Atalhos globais</summary>
               <div class="hotkey-settings__fields">
-                <label><span>Launcher</span><input data-hotkey="launcher" autocomplete="off" spellcheck="false" /></label>
-                <label><span>Screenshot</span><input data-hotkey="screenshot" autocomplete="off" spellcheck="false" /></label>
-                <label><span>Gravação</span><input data-hotkey="recording" autocomplete="off" spellcheck="false" /></label>
-                <label><span>Vídeo</span><input data-hotkey="video" autocomplete="off" spellcheck="false" /></label>
+                <label><span>${HOTKEY_FIELD_LABELS.launcher}</span><input data-hotkey="launcher" autocomplete="off" spellcheck="false" /></label>
+                <label><span>${HOTKEY_FIELD_LABELS.screenshot}</span><input data-hotkey="screenshot" autocomplete="off" spellcheck="false" /></label>
+                <label><span>${HOTKEY_FIELD_LABELS.recording}</span><input data-hotkey="recording" autocomplete="off" spellcheck="false" /></label>
+                <label><span>${HOTKEY_FIELD_LABELS.video}</span><input data-hotkey="video" autocomplete="off" spellcheck="false" /></label>
                 <button class="button button--secondary" data-action="save-hotkeys" type="button">Salvar atalhos</button>
                 <p data-role="hotkey-status">A configuração anterior é preservada se houver conflito.</p>
               </div>
@@ -1548,10 +1548,7 @@ export class CaptureEditor {
     // é reescrito no estado ocioso para não cobrir mensagens de erro/carga.
     const emptyTitle = this.#root.querySelector<HTMLElement>('[data-role="empty-title"]');
     if (emptyTitle?.textContent === "Pronto no tray") {
-      this.#setText(
-        "empty-copy",
-        `Use ${formatHotkey(settings.screenshot)} ou abra o launcher para selecionar uma região.`,
-      );
+      this.#setText("empty-copy", captureEntryHint(settings));
     }
   }
 

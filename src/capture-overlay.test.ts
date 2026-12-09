@@ -396,6 +396,52 @@ describe("Copy and Save from the marked region", () => {
       error: "A cópia não pôde ser concluída.",
     });
   });
+
+  // AC-select-then-choose-03 / RULE-select-then-choose-02: no fluxo de escolha, Copiar
+  // e Salvar mandam a mesma região física pelos mesmos comandos do print.
+  describe("in the select-and-choose flow", () => {
+    const print: CaptureSelectionContext = { mode: "screenshot", target, displayCount: 2 };
+    const flow: CaptureSelectionContext = { ...print, chooseMode: true };
+    const viewport = { width: 2048, height: 1152 };
+    const scale = cssToPhysicalScale(target, viewport);
+    const marked = { x: 160, y: 100, width: 640, height: 360 };
+    const css = { x: marked.x / scale.x, y: marked.y / scale.y, width: 512, height: 288 };
+
+    it.each(["copy", "save"] as const)(
+      "AC-select-then-choose-03 %s sends the print's exact region through the print's command",
+      async (action) => {
+        const fromFlow = regionSelectionFor(flow, css, viewport);
+        expect(fromFlow).toEqual(regionSelectionFor(print, css, viewport));
+        expect(fromFlow).toEqual(selection);
+
+        const { bridge, calls } = recordingBridge();
+        await expect(commitRegionSelection(bridge, action, fromFlow)).resolves.toMatchObject({
+          closed: true,
+        });
+        expect(calls).toEqual([action]);
+      },
+    );
+
+    it("AC-select-then-choose-03 keeps one Copy/Save path for both toolbars", () => {
+      const overlay = readFileSync(new URL("./capture-overlay.ts", import.meta.url), "utf8");
+      const commit = overlay.slice(
+        overlay.indexOf("const commitRegion = async"),
+        overlay.indexOf("const saveRegion ="),
+      );
+      expect(commit).toContain("commitRegionSelection(bridge, action, payload)");
+      expect(commit).not.toMatch(/choosing\(\)|chooseMode|armRecording/);
+    });
+
+    it("AC-select-then-choose-08 a refused Copy in the flow keeps the region with the reason", async () => {
+      const reason = "O clipboard não aceitou a cópia.";
+      const { bridge } = recordingBridge(
+        new NativeBridgeError({ code: "clipboard_unavailable", message: reason, recoverable: true }),
+      );
+      await expect(
+        commitRegionSelection(bridge, "copy", regionSelectionFor(flow, css, viewport)),
+      ).resolves.toEqual({ closed: false, error: reason });
+    });
+  });
 });
 
 describe("protected area note on the marked region", () => {
@@ -523,6 +569,24 @@ describe("reduced motion on the marked region", () => {
     expect(animationOf(reducedRules, ".capture-actions")).toBe("none");
     expect(animationOf(reducedRules, ".capture-ruler.is-pulsing")).toBe("none");
   });
+
+  // AC-select-then-choose-02: 30 s e Vídeo usam `.capture-action`, então herdam a
+  // transição, o foco visível e o corte de movimento das ações existentes.
+  it("AC-select-then-choose-02 gives every toolbar action a visible focus and no motion when reduced", () => {
+    expect(baseRules.some((rule) => rule.selectors.includes(".capture-action:focus-visible"))).toBe(
+      true,
+    );
+    const reducedAction = reducedRules.find((rule) => rule.selectors.includes(".capture-action"));
+    expect(reducedAction?.body).toMatch(/transition:\s*none/);
+  });
+
+  // AC-select-then-choose-02: a barra de cinco controles só é limitada pelo display,
+  // nunca por uma largura fixa menor do que a linha de botões.
+  it("AC-select-then-choose-02 caps the toolbar width only by the display", () => {
+    const bar = baseRules.find((rule) => rule.selectors.includes(".capture-actions"));
+    expect(bar?.body).toMatch(/max-width:\s*calc\(100% - 8px\);/);
+    expect(bar?.body).toMatch(/width:\s*max-content;/);
+  });
 });
 
 describe("region follows the pointer up to the release", () => {
@@ -568,5 +632,23 @@ describe("region follows the pointer up to the release", () => {
       width: 240,
       height: 160,
     });
+  });
+});
+
+describe("mode hotkeys in the select-and-choose flow", () => {
+  const source = (file: string): string =>
+    readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+  // AC-select-then-choose-06: `capture-choose-mode` passa pelo mesmo escolhedor do
+  // clique, só no fluxo de escolha e com a fase, a trava e a região atuais.
+  it("AC-select-then-choose-06 routes capture-choose-mode through the click's chooser", () => {
+    const overlay = source("./capture-overlay.ts");
+    expect(overlay).toContain(
+      "createChoiceHotkeyHandler(chooseRecording, () =>\n    choosing() ? { phase, busy, region } : null,\n  );",
+    );
+    expect(overlay).toMatch(
+      /bridge\.onCaptureChooseMode\(\(\{ mode \}\) => \{\s*void chooseFromHotkey\(mode\);/,
+    );
+    expect(source("./native-bridge.ts")).toContain('subscribe("capture-choose-mode", handler)');
   });
 });

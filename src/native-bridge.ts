@@ -217,9 +217,17 @@ export const nativeBridge = {
   /**
    * Fixa a região de uma gravação sem iniciá-la. O worker só nasce em
    * `startArmedRecording`, pelo botão, pelo Enter ou pelo atalho do modo.
+   * `mode` só vem da barra "Selecionar e escolher" (30 s ou Vídeo); as
+   * seleções de 30 s e de Vídeo armam no próprio modo.
    */
-  armRecording(selection: RegionSelection): Promise<ArmedRecording> {
-    return callNative<ArmedRecording>("arm_recording", { selection });
+  armRecording(
+    selection: RegionSelection,
+    mode?: Exclude<CaptureMode, "screenshot">,
+  ): Promise<ArmedRecording> {
+    return callNative<ArmedRecording>(
+      "arm_recording",
+      mode === undefined ? { selection } : { selection, mode },
+    );
   },
 
   startArmedRecording(): Promise<void> {
@@ -454,6 +462,16 @@ export const nativeBridge = {
     handler: (context: CaptureSelectionContext) => void,
   ): Promise<UnlistenFn> {
     return subscribe("capture-context", handler);
+  },
+
+  /**
+   * `Ctrl+Shift+5/6` com a seleção "Selecionar e escolher" aberta: o overlay
+   * decide se arma o modo sobre a região marcada ou só fica na frente.
+   */
+  onCaptureChooseMode(
+    handler: (payload: { mode: Exclude<CaptureMode, "screenshot"> }) => void,
+  ): Promise<UnlistenFn> {
+    return subscribe("capture-choose-mode", handler);
   },
 
   onCaptureReady(handler: (asset: CaptureAsset) => void): Promise<UnlistenFn> {

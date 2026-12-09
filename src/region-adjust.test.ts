@@ -205,6 +205,7 @@ describe("Save action", () => {
     expect(regionToolbarView(region, { saving: true, error: null })).toEqual({
       saveDisabled: true,
       copyDisabled: true,
+      armDisabled: true,
       note: { tone: "loading", text: SAVING_NOTE },
     });
     expect(SAVING_NOTE).toBe("Gravando PNG local…");
@@ -326,5 +327,94 @@ describe("copy and markup", () => {
       'title="Copiar: imagem e caminho no clipboard, sem abrir o editor (Ctrl+C)"',
     );
     expect(regionToolbarView(region, { saving: false, error: null }).copyDisabled).toBe(false);
+  });
+});
+
+describe("choice toolbar of the select-and-choose flow", () => {
+  const buttons = (markup: string): string[] =>
+    [...markup.matchAll(/<button[^>]*>/g)].map((match) => match[0]);
+  const actionOf = (button: string): string => /data-action="([^"]+)"/.exec(button)?.[1] ?? "";
+
+  // AC-select-then-choose-02: Copiar, Salvar, 30 s, Vídeo e Cancelar, nessa ordem.
+  it("AC-select-then-choose-02 orders Copy, Save, 30 s, Video and Cancel in one toolbar", () => {
+    expect(buttons(regionToolbarMarkup()).map(actionOf)).toEqual([
+      "copy",
+      "save",
+      "arm-recording",
+      "arm-video",
+      "cancel",
+    ]);
+  });
+
+  // AC-select-then-choose-02 / D3: a barra do print continua com três ações até o
+  // overlay mostrar as escolhas; Salvar segue como a ação primária.
+  it("AC-select-then-choose-02 keeps 30 s and Video hidden outside the flow and Save as the primary action", () => {
+    const markup = buttons(regionToolbarMarkup());
+    for (const button of markup.filter((candidate) => actionOf(candidate).startsWith("arm-"))) {
+      expect(button).toMatch(/\shidden[\s>]/);
+      // Mesma classe das ações existentes: tamanho, foco visível e movimento.
+      expect(button).toContain('class="capture-action"');
+    }
+    const save = markup.find((button) => actionOf(button) === "save") ?? "";
+    expect(save).toContain("capture-action--save");
+    expect(markup.filter((button) => button.includes("capture-action--save"))).toHaveLength(1);
+  });
+
+  // AC-select-then-choose-02: abaixo de 12 × 12 px as quatro ações ficam desabilitadas.
+  it("AC-select-then-choose-02 disables the four actions below 12 × 12 px", () => {
+    const tiny = { x: 0, y: 0, width: 40, height: 11 };
+    expect(regionToolbarView(tiny, { saving: false, error: null })).toEqual({
+      saveDisabled: true,
+      copyDisabled: true,
+      armDisabled: true,
+      note: { tone: "error", text: MINIMUM_NOTE },
+    });
+    expect(regionToolbarView({ ...tiny, height: 12 }, { saving: false, error: null }).armDisabled).toBe(
+      false,
+    );
+  });
+
+  // AC-select-then-choose-02 / RULE-select-then-choose-03: com uma ação em andamento,
+  // as outras ficam bloqueadas, com o texto da ação em curso.
+  it("AC-select-then-choose-02 blocks every action while one is running, with its own note", () => {
+    expect(
+      regionToolbarView(region, { saving: true, error: null, pendingNote: "Preparando…" }),
+    ).toEqual({
+      saveDisabled: true,
+      copyDisabled: true,
+      armDisabled: true,
+      note: { tone: "loading", text: "Preparando…" },
+    });
+  });
+
+  // AC-select-then-choose-08: a recusa ao armar aparece na barra e a região segue utilizável.
+  it("AC-select-then-choose-08 shows an arming refusal and keeps every action available", () => {
+    const view = regionToolbarView(region, { saving: false, error: "Painel indisponível." });
+    expect(view).toMatchObject({ saveDisabled: false, copyDisabled: false, armDisabled: false });
+    expect(view.note).toEqual({ tone: "error", text: "Painel indisponível." });
+  });
+
+  // AC-select-then-choose-02: com cinco controles a barra fica inteira no display,
+  // com a região pequena encostada em cada borda e em cada canto.
+  it.each([
+    ["top-left", { x: 0, y: 0, width: 12, height: 12 }],
+    ["top-right", { x: 1268, y: 0, width: 12, height: 12 }],
+    ["bottom-left", { x: 0, y: 708, width: 12, height: 12 }],
+    ["bottom-right", { x: 1268, y: 708, width: 12, height: 12 }],
+    ["left edge", { x: 0, y: 340, width: 40, height: 40 }],
+    ["right edge", { x: 1240, y: 340, width: 40, height: 40 }],
+    ["top edge", { x: 620, y: 0, width: 40, height: 40 }],
+    ["bottom edge", { x: 620, y: 680, width: 40, height: 40 }],
+    ["whole display", { x: 0, y: 0, width: 1280, height: 720 }],
+  ])("AC-select-then-choose-02 keeps the five-control bar whole at the %s", (_place, cssRegion) => {
+    const viewport = { width: 1280, height: 720 };
+    const ruler = { width: 120, height: 22 };
+    const wideBar = { width: 560, height: 88 };
+    const rulerBox = placeRuler(cssRegion, ruler, viewport);
+    const barBox = placeToolbar(cssRegion, wideBar, viewport, { ...rulerBox, ...ruler });
+    expect(barBox.left).toBeGreaterThanOrEqual(0);
+    expect(barBox.top).toBeGreaterThanOrEqual(0);
+    expect(barBox.left + wideBar.width).toBeLessThanOrEqual(viewport.width);
+    expect(barBox.top + wideBar.height).toBeLessThanOrEqual(viewport.height);
   });
 });

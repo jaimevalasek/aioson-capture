@@ -72,6 +72,16 @@ impl MediaKind {
     }
 }
 
+/// Nome visível da ação do atalho `launcher`: o atalho abre a seleção e o modo
+/// é escolhido na barra da região marcada (CAP-select-then-choose-hotkeys). A
+/// chave persistida continua `launcher`, para o valor salvo continuar valendo.
+pub const CHOOSE_FLOW_LABEL: &str = "Selecionar e escolher";
+
+/// Mensagem de atalhos repetidos, a mesma no texto salvo e no acelerador já
+/// interpretado (AC-select-then-choose-10).
+pub const HOTKEY_CONFLICT_MESSAGE: &str =
+    "Selecionar e escolher, screenshot, gravação e vídeo precisam de atalhos diferentes.";
+
 fn default_video_hotkey() -> String {
     "Ctrl+Shift+6".to_string()
 }
@@ -129,11 +139,7 @@ impl HotkeySettings {
         let normalized = values.map(|value| value.trim().to_ascii_lowercase());
         for (index, current) in normalized.iter().enumerate() {
             if normalized[index + 1..].contains(current) {
-                return Err(AppError::new(
-                    "hotkey_conflict",
-                    "Launcher, screenshot, gravação e vídeo precisam de atalhos diferentes.",
-                    true,
-                ));
+                return Err(AppError::new("hotkey_conflict", HOTKEY_CONFLICT_MESSAGE, true));
             }
         }
         Ok(())

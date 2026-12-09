@@ -39,6 +39,12 @@ export interface CaptureSelectionContext {
    * display. Ausente em contextos antigos ou sem imagem congelada.
    */
   captureNotes?: CaptureNotes | null;
+  /**
+   * Seleção aberta pelo atalho "Selecionar e escolher": o modo é `screenshot`
+   * e a barra da região marcada também oferece 30 s e Vídeo. Ausente nas
+   * seleções comuns.
+   */
+  chooseMode?: boolean;
 }
 
 /** Espelha `capture::protection::CaptureNotes`. */

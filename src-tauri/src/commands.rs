@@ -37,7 +37,7 @@ use crate::{
             scheduled_probe_offset,
         },
     },
-    clipboard, editor, review,
+    clipboard, editor, region_choice, review,
     settings::{self, StorageSettings},
     shell::{
         self, ArmedRecording, CaptureMode, CaptureSelectionContext, CaptureTarget,
@@ -397,11 +397,15 @@ pub fn cycle_capture_display(app: AppHandle) -> AppResult<CaptureSelectionContex
 /// A região é validada e fixada aqui, a moldura verde aparece e o painel oferece
 /// Iniciar. O worker só nasce em `start_armed_recording`, pelo botão, pelo Enter
 /// ou pelo mesmo atalho global do modo — o operador prepara a tela primeiro.
+///
+/// `mode` só vem da barra "Selecionar e escolher" (30 s ou Vídeo); as seleções
+/// de 30 s e de Vídeo mandam `None` e armam no próprio modo.
 #[tauri::command]
 pub fn arm_recording(
     app: AppHandle,
     state: State<'_, RuntimeState>,
     selection: RegionSelection,
+    mode: Option<CaptureMode>,
 ) -> AppResult<ArmedRecording> {
     let context = state.active_selection()?.ok_or_else(|| {
         AppError::new(
@@ -410,13 +414,7 @@ pub fn arm_recording(
             true,
         )
     })?;
-    if context.mode == CaptureMode::Screenshot {
-        return Err(AppError::new(
-            "invalid_mode",
-            "A seleção atual foi iniciada para um screenshot.",
-            true,
-        ));
-    }
+    let mode = region_choice::resolve_arm_mode(context.mode, context.choose_mode, mode)?;
     if context.target.id != selection.target_id {
         return Err(AppError::invalid_selection(
             "A região pertence a outro display ou a uma seleção antiga.",
@@ -425,25 +423,37 @@ pub fn arm_recording(
     validate_selection(selection.rect, context.target.bounds())?;
     // AC-video-recording-17: uma região de lado ímpar grava sem erro; NV12 exige
     // blocos pares e o ajuste sai daqui, não de uma faixa preta no encoder.
-    let region = if context.mode == CaptureMode::Video {
+    let region = if mode == CaptureMode::Video {
         video::frame::even_region(selection.rect)?
     } else {
         selection.rect
     };
     let armed = ArmedRecording {
-        mode: context.mode,
+        mode,
         target: context.target,
         region,
     };
 
     state.coordinator.arm_recording()?;
     state.set_armed(Some(armed.clone()))?;
-    // A imagem congelada só servia para escolher a região; daqui em diante a
-    // tela fica livre e viva.
-    state.set_backdrop(None)?;
-    if let Err(error) = shell::show_armed_surfaces(&app, &armed) {
-        let _ = shell::cancel_selection(&app);
-        return Err(error);
+    if context.choose_mode {
+        // AC-select-then-choose-08: a imagem congelada só sai depois de a
+        // moldura e o painel aparecerem. Se eles falharem, a região volta a
+        // ficar marcada sobre ela, com o motivo na barra.
+        if let Err(error) = shell::show_armed_surfaces(&app, &armed) {
+            shell::return_to_choice(&app);
+            return Err(error);
+        }
+        // O painel já está na tela: liberar a imagem não pode desfazer o armado.
+        let _ = state.set_backdrop(None);
+    } else {
+        // A imagem congelada só servia para escolher a região; daqui em diante a
+        // tela fica livre e viva.
+        state.set_backdrop(None)?;
+        if let Err(error) = shell::show_armed_surfaces(&app, &armed) {
+            let _ = shell::cancel_selection(&app);
+            return Err(error);
+        }
     }
     app.emit("recording-armed", &armed)?;
     Ok(armed)
@@ -2237,7 +2247,7 @@ pub(crate) fn parse_hotkey_settings(settings: &HotkeySettings) -> AppResult<[Sho
         })
     };
     let shortcuts = [
-        parse(&settings.launcher, "launcher")?,
+        parse(&settings.launcher, assets::CHOOSE_FLOW_LABEL)?,
         parse(&settings.screenshot, "screenshot")?,
         parse(&settings.recording, "gravação")?,
         parse(&settings.video, "vídeo")?,
@@ -2248,7 +2258,7 @@ pub(crate) fn parse_hotkey_settings(settings: &HotkeySettings) -> AppResult<[Sho
         if shortcuts[index + 1..].contains(current) {
             return Err(AppError::new(
                 "hotkey_conflict",
-                "Launcher, screenshot, gravação e vídeo precisam de atalhos diferentes.",
+                assets::HOTKEY_CONFLICT_MESSAGE,
                 true,
             ));
         }

@@ -25,6 +25,13 @@ describe("quick launcher contract", () => {
     expect(optionForMode("video").shortcut).toBe("Ctrl+Shift+6");
   });
 
+  // AC-select-then-choose-10: o cartão do print descreve a barra Copiar / Salvar.
+  it("AC-select-then-choose-10 describes the Copy/Save bar on the region card", () => {
+    const { description } = optionForMode("screenshot");
+    expect(description).toBe("Marque a região e escolha Copiar ou Salvar.");
+    expect(description).not.toMatch(/editor/i);
+  });
+
   it("gives each mode its own accelerator", () => {
     const shortcuts = LAUNCHER_OPTIONS.map(({ shortcut }) => shortcut);
     expect(new Set(shortcuts).size).toBe(shortcuts.length);

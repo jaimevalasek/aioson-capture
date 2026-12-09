@@ -16,7 +16,7 @@ export const LAUNCHER_OPTIONS: readonly LauncherOption[] = [
     mode: "screenshot",
     label: "Capturar região",
     shortcut: "Ctrl+Shift+4",
-    description: "Arraste e siga direto para o editor.",
+    description: "Marque a região e escolha Copiar ou Salvar.",
   },
   {
     mode: "recording",
@@ -71,7 +71,7 @@ function videoIcon(): string {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/><circle cx="7.5" cy="12" r="1.6"/></svg>';
 }
 
-function iconForMode(mode: CaptureMode): string {
+export function iconForMode(mode: CaptureMode): string {
   if (mode === "screenshot") return cameraIcon();
   return mode === "recording" ? recordingIcon() : videoIcon();
 }

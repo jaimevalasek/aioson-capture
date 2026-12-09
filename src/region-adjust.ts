@@ -1,4 +1,5 @@
 import type { PhysicalRect } from "./models";
+import { iconForMode } from "./quick-launcher";
 
 /**
  * Geometria da região marcada no modo print (CAP-adjustable-selection-hold /
@@ -298,6 +299,8 @@ export type NoteTone = "none" | "info" | "warning" | "error" | "loading";
 export interface ToolbarView {
   saveDisabled: boolean;
   copyDisabled: boolean;
+  /** 30 s e Vídeo da barra "Selecionar e escolher": mesma regra de Copiar e Salvar. */
+  armDisabled: boolean;
   note: { tone: NoteTone; text: string };
 }
 
@@ -307,22 +310,39 @@ export const MINIMUM_NOTE = `A região mínima é ${MIN_REGION_EDGE} × ${MIN_RE
 /**
  * `captureNote` é a nota de área protegida da região (AC-adjustable-selection-16/17):
  * informa, sem bloquear Copiar nem Salvar. Um erro da última ação tem prioridade.
+ * Com uma ação em andamento, todas as outras ficam bloqueadas; `pendingNote`
+ * troca o "Gravando PNG" pelo texto da ação em curso (armar 30 s ou Vídeo).
  */
 export function regionToolbarView(
   region: PhysicalRect,
-  state: { saving: boolean; error: string | null; captureNote?: ToolbarView["note"] | null },
+  state: {
+    saving: boolean;
+    error: string | null;
+    captureNote?: ToolbarView["note"] | null;
+    pendingNote?: string | undefined;
+  },
 ): ToolbarView {
   if (state.saving) {
-    return { saveDisabled: true, copyDisabled: true, note: { tone: "loading", text: SAVING_NOTE } };
+    return {
+      saveDisabled: true,
+      copyDisabled: true,
+      armDisabled: true,
+      note: { tone: "loading", text: state.pendingNote ?? SAVING_NOTE },
+    };
   }
   if (!regionMeetsMinimum(region)) {
-    return { saveDisabled: true, copyDisabled: true, note: { tone: "error", text: MINIMUM_NOTE } };
+    return {
+      saveDisabled: true,
+      copyDisabled: true,
+      armDisabled: true,
+      note: { tone: "error", text: MINIMUM_NOTE },
+    };
   }
   const note: ToolbarView["note"] =
     state.error !== null
       ? { tone: "error", text: state.error }
       : (state.captureNote ?? { tone: "none", text: "" });
-  return { saveDisabled: false, copyDisabled: false, note };
+  return { saveDisabled: false, copyDisabled: false, armDisabled: false, note };
 }
 
 /** Status depois de soltar o mouse (AC-01, AC-18). */
@@ -359,6 +379,12 @@ export function regionToolbarMarkup(): string {
         </button>
         <button class="capture-action capture-action--save" type="button" data-action="save" aria-label="Salvar (Enter)" title="Salvar: grava o PNG e abre o editor (Enter, Ctrl+S ou duplo clique)">
           ${SAVE_ICON}Salvar <span class="capture-action__key">Enter</span>
+        </button>
+        <button class="capture-action" type="button" data-action="arm-recording" aria-label="Preparar 30 s" title="30 s: prepara a sequência de 30 s nesta região, sem começar a gravar" hidden>
+          ${iconForMode("recording")}30 s
+        </button>
+        <button class="capture-action" type="button" data-action="arm-video" aria-label="Preparar vídeo" title="Vídeo: prepara o vídeo MP4 nesta região, sem começar a gravar" hidden>
+          ${iconForMode("video")}Vídeo
         </button>
         <span class="capture-actions__sep" aria-hidden="true"></span>
         <button class="capture-action capture-action--cancel" type="button" data-action="cancel" aria-label="Cancelar (Esc)" title="Cancelar: fecha sem arquivo (Esc)">

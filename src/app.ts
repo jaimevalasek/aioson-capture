@@ -2,6 +2,7 @@ import type { AppSurface } from "./models";
 import { mountArmedHud } from "./armed-overlay";
 import { mountCaptureOverlay } from "./capture-overlay";
 import { mountCopiedToast } from "./copied-toast";
+import { CHOOSE_FLOW_LABEL } from "./hotkeys";
 import { isNativeRuntime, nativeBridge, type NativeBridge } from "./native-bridge";
 import { mountQuickLauncher } from "./quick-launcher";
 import { mountRecordingHud } from "./recording-overlay";
@@ -38,7 +39,7 @@ function renderPlayPreview(root: HTMLElement): void {
           <h2>O caminho nativo permanece no Windows</h2>
           <p>${PLAY_PREVIEW_MESSAGE}</p>
           <div class="shortcut-strip" aria-label="Atalhos planejados">
-            <span><kbd>Ctrl Shift Space</kbd> launcher</span>
+            <span><kbd>Ctrl Shift Space</kbd> ${CHOOSE_FLOW_LABEL}</span>
             <span><kbd>Ctrl Shift 4</kbd> screenshot</span>
             <span><kbd>Ctrl Shift 5</kbd> sequência</span>
           </div>
