@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-02T04:20:20.175Z
+last_updated: 2026-12-09T17:21:48.731Z
 last_agent: qa
 last_gate: Gate D: approved
 active_feature: (none)
@@ -21,6 +21,6 @@ next_recommendation: "@product start the next feature"
 
 ## Recent Activity
 
-- 2026-12-02 @dev → adjustable-selection: Correção do AC-16 passou nas suítes Rust e Vitest
-- 2026-12-02 @qa → adjustable-selection VERDICT: PASS: QA aprovou o release 0.4.0 e o Gate D
-- 2026-12-02 @qa → adjustable-selection (Gate D: approved) VERDICT: PASS
+- 2026-12-08 @planner → select-then-choose: Plano executavel aprovado (Gate C)
+- 2026-12-09 @qa → select-then-choose: QA verdict PASS from production-path evidence
+- 2026-12-09 @qa → select-then-choose (Gate D: approved) VERDICT: PASS

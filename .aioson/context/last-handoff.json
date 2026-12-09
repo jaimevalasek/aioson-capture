@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "session_ended_at": "2026-12-02T04:16:21.768Z",
+  "session_ended_at": "2026-12-09T17:20:21.442Z",
   "last_agent": "@qa",
   "last_stage": "qa",
   "what_was_done": "Stage @qa completed.",
@@ -10,6 +10,6 @@
   "context_files_updated": [],
   "workflow_mode": "feature",
   "classification": "MEDIUM",
-  "feature_slug": "adjustable-selection",
+  "feature_slug": "select-then-choose",
   "optional_handoffs": []
 }

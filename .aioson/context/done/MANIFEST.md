@@ -5,4 +5,5 @@
 
 | slug | completed | files | summary |
 |------|-----------|-------|---------|
+| select-then-choose | 2026-12-09 | 4 | — |
 | adjustable-selection | 2026-12-02 | 3 | — |
